@@ -69,8 +69,23 @@ export class MockOdooClient implements OdooClient {
     return quotation;
   }
 
+  /** Two sample trucks, so orders can be placed on local and test servers (an order needs at least one). */
   async listDriverRecords(): Promise<OdooDriverRecord[]> {
-    return [];
+    const truck = (id: number, driverName: string, driverNo: string, truckPlate: string, capacityLitres: number) => ({
+      id,
+      driverName,
+      driverNo,
+      driverEpra: `EPRA-D-${id}`,
+      truckPlate,
+      truckEpra: `EPRA-T-${id}`,
+      truckDetails: null,
+      assignedTruckName: truckPlate,
+      capacityLitres,
+      contactId: null,
+      contactName: null,
+      fleetTruckId: id,
+    });
+    return [truck(1, "Sample Driver One", "D-001", "KDA 101A", 20_000), truck(2, "Sample Driver Two", "D-002", "KDB 202B", 15_000)];
   }
 
   async getQuotation(quotationId: string): Promise<OdooQuotation | null> {
