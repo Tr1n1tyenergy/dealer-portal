@@ -839,7 +839,8 @@ a.ot__crumb:hover {
 
 @media (max-width: 1024px) {
   .ot__grid {
-    grid-template-columns: 1fr;
+    /* minmax(0, …): the wide truck table scrolls inside its card instead of stretching the page */
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

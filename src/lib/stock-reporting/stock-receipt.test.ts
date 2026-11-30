@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { receiptLevelLitres, validateReceiptAllocation } from "./stock-receipt";
+import { receiptLevelLitres, receiptWindowStart, validateReceiptAllocation } from "./stock-receipt";
 
 const tanks = [
   {
@@ -108,5 +108,23 @@ describe("validateReceiptAllocation", () => {
     });
     assert.equal(result.ok, false);
     if (!result.ok) assert.match(result.fieldErrors["PMS-1"] ?? "", /capacity/i);
+  });
+});
+
+describe("receiptWindowStart", () => {
+  it("starts at Nairobi midnight after the last closed report's day", () => {
+    // Report for 25 Nov closed: its dips hold everything delivered up to the end of 25 Nov (Nairobi).
+    const start = receiptWindowStart(new Date("2026-11-25T00:00:00Z"), new Date("2026-10-01T08:00:00Z"));
+    assert.equal(start.toISOString(), "2026-11-25T21:00:00.000Z");
+  });
+
+  it("with no closed report, starts when the station's tanks were set up", () => {
+    const tanksSetUp = new Date("2026-11-10T08:30:00Z");
+    assert.equal(receiptWindowStart(null, tanksSetUp).toISOString(), tanksSetUp.toISOString());
+  });
+
+  it("with no closed report and no tanks, starts now, so nothing old is offered", () => {
+    const now = new Date("2026-11-30T09:00:00Z");
+    assert.equal(receiptWindowStart(null, null, now).toISOString(), now.toISOString());
   });
 });
