@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import "@/app/intelligence/login/login.css";
 
 type ActivatePasswordFormProps = {
-  portal: "staff" | "dealer";
+  portal: "staff" | "dealer" | "depot";
   loginHref: string;
   title: string;
   subtitle: string;
@@ -78,19 +78,37 @@ export function ActivatePasswordForm({
     router.push(loginHref);
   }
 
-  const badge = portal === "dealer" ? "Dealer Activation" : "Staff Activation";
+  const badge =
+    portal === "dealer" ? "Dealer Activation" : portal === "depot" ? "Depot Activation" : "Staff Activation";
+  const brand =
+    portal === "dealer"
+      ? {
+          kicker: "Dealer Portal",
+          headline: "Welcome,",
+          highlight: "partner.",
+          lede: "Activate your dealer portal account with a strong password.",
+        }
+      : portal === "depot"
+        ? {
+            kicker: "Depot & Operations",
+            headline: "Welcome,",
+            highlight: "operator.",
+            lede: "Activate your depot account with a strong password.",
+          }
+        : {
+            kicker: "Trinity Staff",
+            headline: "Secure access to",
+            highlight: "TRI.",
+            lede: "Activate your staff account to use Trinity Retail Intelligence.",
+          };
 
   return (
     <div className="login-shell">
       <BrandPanel
-        kicker={portal === "dealer" ? "Dealer Portal" : "Trinity Staff"}
-        headline={portal === "dealer" ? "Welcome," : "Secure access to"}
-        highlight={portal === "dealer" ? "partner." : "TRI."}
-        lede={
-          portal === "dealer"
-            ? "Activate your dealer portal account with a strong password."
-            : "Activate your staff account to use Trinity Retail Intelligence."
-        }
+        kicker={brand.kicker}
+        headline={brand.headline}
+        highlight={brand.highlight}
+        lede={brand.lede}
       />
       <section className="login-panel">
         <div className="login-card-wrap">

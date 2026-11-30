@@ -83,13 +83,15 @@ describe(
       assert.match(result.ok ? result.activateUrl : "", /\/intelligence\/activate\?token=/);
     });
 
-    it("refuses depot accounts, which have no activation page", async () => {
+    it("sends depot managers the depot activation link", async () => {
       process.env.TRI_ALLOW_DEV_EMAIL_SKIP = "1";
       const u = await user("depot", "DEPOT");
       const result = await resendInvite(u);
-      assert.equal(result.ok, false);
-      assert.equal(result.ok ? 0 : result.status, 400, "retrying will never work for a depot account");
-      assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: u.id } })).passwordHash, "existing-hash");
+      assert.equal(result.ok, true);
+      assert.match(result.ok ? result.activateUrl : "", /\/depot\/activate\?token=/);
+      const after = await prisma.user.findUniqueOrThrow({ where: { id: u.id } });
+      assert.equal(after.passwordHash, null);
+      assert.equal(after.status, "PENDING");
     });
   },
 );

@@ -54,6 +54,7 @@ const PUBLIC_PATHS = [
   "/dealer/login",
   "/dealer/activate",
   "/depot/login",
+  "/depot/activate",
   "/intelligence/login",
   "/intelligence/forgot-password",
   "/intelligence/reset-password",

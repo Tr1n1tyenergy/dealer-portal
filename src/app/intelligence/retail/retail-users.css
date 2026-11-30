@@ -65,6 +65,8 @@
   margin-bottom: var(--tri-space-xs, 0.65rem);
 }
 
+/* Invite header styles live in retail-invite-header.css (imported by users/page.tsx). */
+
 .ru-card__icon {
   align-self: stretch;
   aspect-ratio: 1 / 1;
@@ -123,6 +125,11 @@
   gap: var(--tri-space-xs, 0.62rem);
   min-width: 0;
   width: 100%;
+}
+
+/* Keep Dealer ↔ Depot Manager switch from jumping the card height. */
+#invite-user .ru-form {
+  min-height: 11.5rem;
 }
 
 .ru-form__row {
@@ -247,6 +254,24 @@
   justify-content: flex-end;
   gap: 0.5rem;
   margin-top: 0;
+}
+
+.ru-form__foot--split {
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.ru-form__foot--split .ru-info {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+.ru-form__foot--split .ru-btn {
+  flex: 0 0 auto;
+  align-self: center;
+  margin-left: auto;
 }
 
 .ru-btn {
@@ -867,6 +892,11 @@
   border-radius: 999px;
   font-size: var(--tri-font-xs, 0.72rem);
   font-weight: 750;
+}
+
+.ru-type--depot {
+  background: #eef2ff;
+  color: #3551a5;
 }
 
 .ru-type--dealer {
@@ -1823,6 +1853,7 @@
   .ru-invites {
     gap: var(--tri-space-sm, 0.75rem);
   }
+
 }
 
 @media (max-width: 820px) {
@@ -1837,4 +1868,5 @@
   .ru-form__row--5 {
     grid-template-columns: 1fr;
   }
+
 }

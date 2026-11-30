@@ -13,7 +13,7 @@ const updateSchema = z.object({
   firstName: z.string().min(1).max(100).optional(),
   lastName: z.string().min(1).max(100).optional(),
   department: z.string().min(1).max(100).optional(),
-  role: z.enum([...STAFF_ROLES, "DEALER_ADMIN", "DEALER_USER"]).optional(),
+  role: z.enum([...STAFF_ROLES, "DEALER_ADMIN", "DEALER_USER", "DEPOT_MANAGER"]).optional(),
   status: z.enum(["PENDING", "ACTIVE", "DISABLED"]).optional(),
 });
 
@@ -33,8 +33,8 @@ export async function PATCH(req: Request, ctx: Ctx) {
   if (!user) return jsonError("User not found", 404);
   const notAdmin = adminTargetRefusal(auth.session.user, user);
   if (notAdmin) return jsonError(notAdmin.message, notAdmin.status);
-  if (user.accountType !== "INTERNAL" && user.accountType !== "DEALER") {
-    return jsonError("Only retail (internal/dealer) users can be edited here.", 400);
+  if (user.accountType !== "INTERNAL" && user.accountType !== "DEALER" && user.accountType !== "DEPOT") {
+    return jsonError("Only retail (internal/dealer/depot) users can be edited here.", 400);
   }
 
   if (parsed.data.role === "SUPER_ADMIN" && auth.session.user.role !== "SUPER_ADMIN") {
@@ -47,6 +47,9 @@ export async function PATCH(req: Request, ctx: Ctx) {
     }
     if (user.accountType === "DEALER" && role !== "DEALER_ADMIN" && role !== "DEALER_USER") {
       return jsonError("Dealer users may only be Dealer Admin or Dealer User.", 400);
+    }
+    if (user.accountType === "DEPOT" && role !== "DEPOT_MANAGER") {
+      return jsonError("Depot users may only be Depot Manager.", 400);
     }
   }
 
@@ -83,6 +86,9 @@ export async function PATCH(req: Request, ctx: Ctx) {
           stations: { select: { name: true, tradingName: true, code: true }, take: 3 },
         },
       },
+      depot: {
+        select: { id: true, name: true, code: true },
+      },
     },
   });
   invalidateUserSessionCache(id);
@@ -110,8 +116,8 @@ export async function DELETE(_req: Request, ctx: Ctx) {
   if (!user) return jsonError("User not found", 404);
   const notAdmin = adminTargetRefusal(auth.session.user, user);
   if (notAdmin) return jsonError(notAdmin.message, notAdmin.status);
-  if (user.accountType !== "INTERNAL" && user.accountType !== "DEALER") {
-    return jsonError("Only retail (internal/dealer) users can be deleted here.", 400);
+  if (user.accountType !== "INTERNAL" && user.accountType !== "DEALER" && user.accountType !== "DEPOT") {
+    return jsonError("Only retail (internal/dealer/depot) users can be deleted here.", 400);
   }
 
   if (!mayDeleteProtectedAdmin(auth.session.user.email ?? "", user.email)) {

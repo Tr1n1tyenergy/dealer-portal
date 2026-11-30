@@ -108,6 +108,13 @@ Move portal → Odoo quotation create from numeric/hardcoded IDs to **Odoo Exter
 | `src/components/ui/brand-loaders.css` | Portal/orbit loaders only (splash styles removed) |
 | `src/components/ui/view-change-loader.tsx` | Route overlay loader + inert lock |
 | `src/lib/ui/loader-routes.ts` | Loader kind/labels + `preparingMessage()` for page skeleton |
+| `src/lib/depots/catalog.ts` | Operational depot codes/names + ensure/list for invites |
+| `src/lib/depots/depot-invite.ts` | Create pending DEPOT_MANAGER + invite token |
+| `src/lib/depots/depot-invite.test.ts` | Catalog unit tests |
+| `src/app/api/retail/depots/route.ts` | Depots for invite picker |
+| `src/app/api/retail/invite/depot/route.ts` | Depot Manager invite + email |
+| `src/app/depot/activate/page.tsx` | Depot activation password setup |
+| `src/lib/users/resend-invite.ts` | Portal paths incl. `/depot/activate` |
 
 ### Mapping captured
 
@@ -153,6 +160,11 @@ Other product.template candidates kept for reference only.
 ---
 
 ## Entry log
+
+### 2026-11-30 — Depot Manager invites on Users page
+- Left invite card is now “Invite User” with a Dealer / Depot Manager segmented switch. Depot Manager invites create `DEPOT` / `DEPOT_MANAGER` users bound to an operational depot (`KPC_*` / `LAKE_OIL_NRB`), email `/depot/activate`, and appear in Users lists/filters. Staff invite card unchanged. Dealer invites preserved.
+- Invite header polish: isolated `ru-invite-head` / `ru-invite-switch` classes + dedicated `retail-invite-header.css` imported from `users/page.tsx` (Turbopack was serving a stale `retail-users.css` bundle without the new rules, so the markup rendered unstyled).
+- Files: `src/components/retail/retail-users-client.tsx`, `src/app/intelligence/retail/retail-users.css`, `src/lib/depots/catalog.ts`, `src/lib/depots/depot-invite.ts`, `src/app/api/retail/depots/route.ts`, `src/app/api/retail/invite/depot/route.ts`, `src/app/depot/activate/page.tsx`, `src/components/auth/activate-password-form.tsx`, `src/lib/access.ts`, `src/lib/email.ts`, `src/lib/users/resend-invite.ts`, `src/lib/users/resend-invite.db.test.ts`, `src/app/api/retail/users/route.ts`, `src/app/api/retail/users/[id]/route.ts`, `src/lib/depots/depot-invite.test.ts`.
 
 ### 2026-11-27 — All brand loaders dismiss the instant the destination is live
 - Orbit/skeleton overlay and welcome splash now share content-root fingerprinting that prefers the current portal shell (so leftover login nodes cannot keep a loader up). Splash unmounts immediately when the post-login view is ready (no fade). ViewChangeLoader does not stack under the splash, watches the DOM with a MutationObserver, and flushSync-hides as soon as arrival rules pass.
