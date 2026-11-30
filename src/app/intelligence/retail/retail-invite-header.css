@@ -1,0 +1,175 @@
+/* Loaded from users/page.tsx — keep separate so Turbopack cannot serve a stale retail-users.css without these rules. */
+
+.ru-invite-head {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem 0.85rem;
+  padding-bottom: var(--tri-space-xs, 0.7rem);
+  margin-bottom: var(--tri-space-xs, 0.75rem);
+  border-bottom: 1px solid rgba(226, 232, 240, 0.95);
+}
+
+.ru-invite-head__main {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--tri-space-xs, 0.55rem);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ru-invite-head__icon {
+  flex: 0 0 2.4rem;
+  box-sizing: border-box;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 0.55rem;
+  display: grid;
+  place-items: center;
+  background: #fff4c2;
+  color: #1a1a1a;
+}
+
+.ru-invite-head__icon svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.ru-invite-head__text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.ru-invite-head__text h2 {
+  margin: 0;
+  font-size: var(--tri-font-lg, 1.02rem);
+  font-weight: 750;
+  color: var(--ru-navy, #0a235b);
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.ru-invite-head__text p {
+  margin: 0.12rem 0 0;
+  font-size: var(--tri-font-xs, 0.78rem);
+  line-height: 1.35;
+  color: var(--ru-muted, #64748b);
+}
+
+.ru-invite-switch {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 0.15rem;
+  padding: 0.18rem;
+  border: 1px solid var(--ru-border, #e2e8f0);
+  border-radius: 0.65rem;
+  background: #fff;
+}
+
+.ru-invite-switch__btn {
+  display: inline-flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.35rem;
+  height: 1.9rem;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--ru-muted, #64748b);
+  font: inherit;
+  font-size: var(--tri-font-xs, 0.74rem);
+  font-weight: 650;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+}
+
+.ru-invite-switch__btn svg {
+  flex: 0 0 auto;
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.ru-invite-switch__btn.is-active {
+  background: #3551a5;
+  color: #fff;
+}
+
+.ru-invite-switch__btn:focus-visible {
+  outline: 2px solid #3551a5;
+  outline-offset: 1px;
+}
+
+.ru-invite-section {
+  margin: 0 0 0.15rem;
+}
+
+.ru-invite-section h3 {
+  margin: 0;
+  font-size: var(--tri-font-body, 0.92rem);
+  font-weight: 750;
+  color: var(--ru-navy, #0a235b);
+  letter-spacing: -0.01em;
+}
+
+.ru-invite-section p {
+  margin: 0.2rem 0 0;
+  font-size: var(--tri-font-xs, 0.76rem);
+  line-height: 1.4;
+  color: var(--ru-muted, #64748b);
+}
+
+.ru-form__foot--split {
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.ru-form__foot--split .ru-info {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+.ru-form__foot--split .ru-btn {
+  flex: 0 0 auto;
+  align-self: center;
+  margin-left: auto;
+}
+
+.ru-type--depot {
+  background: #eef2ff;
+  color: #3551a5;
+}
+
+@media (max-width: 820px) {
+  .ru-invite-head {
+    flex-wrap: wrap;
+  }
+
+  .ru-invite-switch {
+    width: 100%;
+  }
+
+  .ru-invite-switch__btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .ru-form__foot--split .ru-btn {
+    width: 100%;
+    margin-left: 0;
+  }
+}

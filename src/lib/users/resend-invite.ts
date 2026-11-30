@@ -6,9 +6,16 @@ import { invalidateUserSessionCache } from "@/lib/security/session-cache";
 const PORTAL = {
   INTERNAL: { path: "/intelligence/activate", subject: "Welcome to Trinity Retail Intelligence" },
   DEALER: { path: "/dealer/activate", subject: "Activate your Trinity Dealer Portal account" },
+  DEPOT: { path: "/depot/activate", subject: "Activate your Trinity Depot & Operations account" },
 } as const;
 
-type Target = { id: string; email: string; firstName: string; accountType: string };
+type Target = {
+  id: string;
+  email: string;
+  firstName: string;
+  accountType: string;
+  depotId?: string | null;
+};
 
 /**
  * Email a fresh activation link for the person's own portal. The account is reset (password
@@ -19,7 +26,23 @@ export async function resendInvite(
 ): Promise<{ ok: true; activateUrl: string } | { ok: false; status: 400 | 503; message: string }> {
   const portal = PORTAL[user.accountType as keyof typeof PORTAL];
   if (!portal) {
-    return { ok: false, status: 400, message: "Depot accounts are set up by an Admin script, not by invitation." };
+    return { ok: false, status: 400, message: "This account type cannot receive invitation emails." };
+  }
+
+  let roleLabel: string | undefined;
+  let detail: string | undefined;
+  if (user.accountType === "DEPOT") {
+    roleLabel = "Depot Manager";
+    const depot =
+      user.depotId != null
+        ? await prisma.depot.findUnique({
+            where: { id: user.depotId },
+            select: { name: true },
+          })
+        : null;
+    detail = depot?.name
+      ? `You have been invited to manage ${depot.name} on the Depot & Operations portal.`
+      : "You have been invited to the Depot & Operations portal.";
   }
 
   const token = generateSecureToken();
@@ -30,7 +53,7 @@ export async function resendInvite(
     await sendEmail({
       to: user.email,
       subject: portal.subject,
-      html: invitationEmailHtml({ firstName: user.firstName, activateUrl }),
+      html: invitationEmailHtml({ firstName: user.firstName, activateUrl, roleLabel, detail }),
     });
   } catch (err) {
     await prisma.invitationToken.deleteMany({ where: { token: hashToken(token) } });

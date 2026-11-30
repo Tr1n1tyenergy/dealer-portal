@@ -16,6 +16,7 @@ import {
   Filter,
   Info,
   Mail,
+  MapPin,
   MoreVertical,
   Pencil,
   Search,
@@ -25,13 +26,13 @@ import {
   Trash2,
   UserRound,
   Users,
+  Warehouse,
   X,
 } from "lucide-react";
 import {
   isProtectedSuperAdminEmail,
   mayDeleteProtectedAdmin,
 } from "@/lib/security/protected-admins";
-import "@/app/intelligence/retail/retail-users.css";
 import { checkStationSelection } from "@/lib/dealers/station-selection";
 import { roleLabel, STAFF_ROLES, type StaffRole } from "@/lib/access";
 import { matchesUserQuery } from "@/lib/users/user-search";
@@ -66,7 +67,10 @@ type RetailUser = {
     code: string;
     stations: { name: string; tradingName: string | null; code: string | null }[];
   } | null;
+  depot?: { id: string; name: string; code: string } | null;
 };
+
+type DepotOpt = { id: string; code: string; name: string };
 
 type RoleItem = {
   id: string;
@@ -81,7 +85,8 @@ type RoleItem = {
   status: "active";
 };
 
-type TypeFilter = "ALL" | "DEALER" | "INTERNAL";
+type TypeFilter = "ALL" | "DEALER" | "INTERNAL" | "DEPOT";
+type InviteKind = "dealer" | "depot";
 type TabKey = "active" | "pending" | "roles";
 
 type EditForm = {
@@ -109,6 +114,9 @@ function orgLabel(u: RetailUser) {
   if (u.accountType === "INTERNAL") {
     return u.department?.trim() || "Head Office";
   }
+  if (u.accountType === "DEPOT") {
+    return u.depot?.name || "Depot";
+  }
   const stations = u.dealerOrganization?.stations ?? [];
   const stationNames = stations
     .map((s) => s.tradingName || s.name)
@@ -128,6 +136,18 @@ function matchesQuery(u: RetailUser, q: string) {
   return matchesUserQuery({ ...u, organization: orgLabel(u) }, q);
 }
 
+function accountTypeLabel(type: string) {
+  if (type === "DEALER") return "Dealer";
+  if (type === "DEPOT") return "Depot Manager";
+  return "Internal";
+}
+
+function accountTypeClass(type: string) {
+  if (type === "DEALER") return "ru-type--dealer";
+  if (type === "DEPOT") return "ru-type--depot";
+  return "ru-type--internal";
+}
+
 export function RetailUsersClient() {
   const { data: session } = useSession();
   const canManageUsers = canUser(session?.user, "adminUsers", "act");
@@ -136,16 +156,24 @@ export function RetailUsersClient() {
   const canEditRolePerms = canActRetailUsers || canManageUsers;
 
   const [stations, setStations] = useState<StationOpt[]>([]);
+  const [depots, setDepots] = useState<DepotOpt[]>([]);
   const [users, setUsers] = useState<RetailUser[]>([]);
   const [roles, setRoles] = useState<RoleItem[]>([]);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const [inviteKind, setInviteKind] = useState<InviteKind>("dealer");
+
   const [stationCodes, setStationCodes] = useState<string[]>([]);
   const [dealerEmail, setDealerEmail] = useState("");
   const [dealerFirst, setDealerFirst] = useState("");
   const [dealerLast, setDealerLast] = useState("");
+
+  const [depotId, setDepotId] = useState("");
+  const [depotEmail, setDepotEmail] = useState("");
+  const [depotFirst, setDepotFirst] = useState("");
+  const [depotLast, setDepotLast] = useState("");
 
   const [staffEmail, setStaffEmail] = useState("");
   const [staffFirst, setStaffFirst] = useState("");
@@ -177,14 +205,19 @@ export function RetailUsersClient() {
   const [editRoleDesc, setEditRoleDesc] = useState("");
 
   const load = useCallback(async () => {
-    const [sRes, uRes, rRes] = await Promise.all([
+    const [sRes, dRes, uRes, rRes] = await Promise.all([
       fetch("/api/retail/stations"),
+      fetch("/api/retail/depots"),
       fetch("/api/retail/users"),
       fetch("/api/retail/roles"),
     ]);
     if (sRes.ok) {
       const data = await sRes.json();
       setStations(data.stations ?? []);
+    }
+    if (dRes.ok) {
+      const data = await dRes.json();
+      setDepots(data.depots ?? []);
     }
     if (uRes.ok) {
       const data = await uRes.json();
@@ -428,6 +461,39 @@ export function RetailUsersClient() {
     setTab("pending");
     await load();
   }
+
+  async function inviteDepot(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    setOk("");
+    const res = await fetch("/api/retail/invite/depot", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        depotId,
+        email: depotEmail,
+        firstName: depotFirst,
+        lastName: depotLast,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setBusy(false);
+    if (!res.ok) {
+      setError(typeof data.error === "string" ? data.error : "Depot manager invite failed");
+      return;
+    }
+    setOk(`Depot manager invite sent to ${depotEmail}.`);
+    setDepotId("");
+    setDepotEmail("");
+    setDepotFirst("");
+    setDepotLast("");
+    setTab("pending");
+    await load();
+  }
+
+  const depotInviteReady =
+    Boolean(depotId) && Boolean(depotEmail.trim()) && Boolean(depotFirst.trim()) && Boolean(depotLast.trim());
 
   async function inviteStaff(e: React.FormEvent) {
     e.preventDefault();
@@ -674,8 +740,8 @@ export function RetailUsersClient() {
           <div className="ru-hero__eyebrow">Staff Portal</div>
           <h1>Users</h1>
           <p>
-            Manage access to the Trinity platform. Invite dealers and internal staff, and monitor
-            user status.
+            Manage access to the Trinity platform. Invite dealers, depot managers and internal
+            staff, and monitor user status.
           </p>
         </div>
       </header>
@@ -685,113 +751,230 @@ export function RetailUsersClient() {
         {ok ? <div className="ru-flash ru-flash--ok">{ok}</div> : null}
 
         <div className="ru-invites">
-          <article className="ru-card" id="invite-dealer">
+          <article className="ru-card" id="invite-user">
             <div className="ru-card__inner">
-              <div className="ru-card__head">
-                <span className="ru-card__icon ru-card__icon--gold">
-                  <Store size={16} strokeWidth={1.75} />
-                </span>
-                <div>
-                  <h2>Invite Dealer</h2>
-                  <p>Send an invitation to a dealer for one or more of their stations.</p>
+              <div className="ru-invite-head">
+                <div className="ru-invite-head__main">
+                  <span className="ru-invite-head__icon" aria-hidden>
+                    <Store size={16} strokeWidth={1.75} />
+                  </span>
+                  <div className="ru-invite-head__text">
+                    <h2>Invite User</h2>
+                    <p>Create access for a dealer or a depot manager.</p>
+                  </div>
+                </div>
+                <div className="ru-invite-switch" role="group" aria-label="Invitation type">
+                  <button
+                    type="button"
+                    aria-pressed={inviteKind === "dealer"}
+                    className={`ru-invite-switch__btn${inviteKind === "dealer" ? " is-active" : ""}`}
+                    onClick={() => setInviteKind("dealer")}
+                  >
+                    <Users size={14} strokeWidth={1.85} aria-hidden />
+                    <span>Dealer</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={inviteKind === "depot"}
+                    className={`ru-invite-switch__btn${inviteKind === "depot" ? " is-active" : ""}`}
+                    onClick={() => setInviteKind("depot")}
+                  >
+                    <Warehouse size={14} strokeWidth={1.85} aria-hidden />
+                    <span>Depot Manager</span>
+                  </button>
                 </div>
               </div>
 
-              <form onSubmit={inviteDealer} className="ru-form">
-                <div className="ru-form__row ru-form__row--4">
-                  <div className="ru-field">
-                    <label htmlFor="station">Station</label>
-                    <StationMultiSelect
-                      id="station"
-                      stations={stations}
-                      value={stationCodes}
-                      onChange={setStationCodes}
-                    />
+              {inviteKind === "dealer" ? (
+                <form onSubmit={inviteDealer} className="ru-form">
+                  <div className="ru-invite-section">
+                    <h3>Invite Dealer</h3>
+                    <p>Send an invitation to a dealer for one or more of their stations.</p>
                   </div>
-                  <div className="ru-field">
-                    <label htmlFor="d-email">Email Address</label>
-                    <div className="ru-field__control">
-                      <Mail size={15} strokeWidth={1.75} />
-                      <input
-                        id="d-email"
-                        type="email"
-                        required
-                        placeholder="dealer@company.com"
-                        value={dealerEmail}
-                        onChange={(e) => setDealerEmail(e.target.value)}
+                  <div className="ru-form__row ru-form__row--4">
+                    <div className="ru-field">
+                      <label htmlFor="station">Station</label>
+                      <StationMultiSelect
+                        id="station"
+                        stations={stations}
+                        value={stationCodes}
+                        onChange={setStationCodes}
                       />
                     </div>
-                  </div>
-                  <div className="ru-field">
-                    <label htmlFor="d-first">First Name</label>
-                    <div className="ru-field__control">
-                      <UserRound size={15} strokeWidth={1.75} />
-                      <input
-                        id="d-first"
-                        required
-                        placeholder="First name"
-                        value={dealerFirst}
-                        onChange={(e) => setDealerFirst(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                  <div className="ru-field">
-                    <label htmlFor="d-last">Last Name</label>
-                    <div className="ru-field__control">
-                      <UserRound size={15} strokeWidth={1.75} />
-                      <input
-                        id="d-last"
-                        required
-                        placeholder="Last name"
-                        value={dealerLast}
-                        onChange={(e) => setDealerLast(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {selection ? (
-                  selection.ok ? (
-                    <div className="ru-selection" role="status">
-                      <span className="ru-selection__icon" aria-hidden>
-                        <Building2 size={16} strokeWidth={1.75} />
-                      </span>
-                      <span className="ru-selection__rule" aria-hidden />
-                      <div className="ru-selection__meta">
-                        <strong>{selection.orgName}</strong>
-                        <span className="ru-selection__pill">
-                          {selection.rows.length} station
-                          {selection.rows.length === 1 ? "" : "s"}:{" "}
-                          {selection.rows.map((r) => r.stationName).join(", ")}
-                        </span>
+                    <div className="ru-field">
+                      <label htmlFor="d-email">Email Address</label>
+                      <div className="ru-field__control">
+                        <Mail size={15} strokeWidth={1.75} />
+                        <input
+                          id="d-email"
+                          type="email"
+                          required
+                          placeholder="dealer@company.com"
+                          value={dealerEmail}
+                          onChange={(e) => setDealerEmail(e.target.value)}
+                        />
                       </div>
                     </div>
-                  ) : (
-                    <div className="ru-selection ru-selection--error" role="alert">
-                      {selection.message}
+                    <div className="ru-field">
+                      <label htmlFor="d-first">First Name</label>
+                      <div className="ru-field__control">
+                        <UserRound size={15} strokeWidth={1.75} />
+                        <input
+                          id="d-first"
+                          required
+                          placeholder="First name"
+                          value={dealerFirst}
+                          onChange={(e) => setDealerFirst(e.target.value)}
+                        />
+                      </div>
                     </div>
-                  )
-                ) : null}
+                    <div className="ru-field">
+                      <label htmlFor="d-last">Last Name</label>
+                      <div className="ru-field__control">
+                        <UserRound size={15} strokeWidth={1.75} />
+                        <input
+                          id="d-last"
+                          required
+                          placeholder="Last name"
+                          value={dealerLast}
+                          onChange={(e) => setDealerLast(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  </div>
 
-                <div className="ru-form__foot">
-                  <button
-                    type="submit"
-                    className="ru-btn ru-btn--gold"
-                    disabled={busy || !canActRetailUsers || !selection?.ok}
-                  >
-                    <Send size={15} strokeWidth={1.75} />
-                    Send dealer invite
-                  </button>
-                </div>
+                  {selection ? (
+                    selection.ok ? (
+                      <div className="ru-selection" role="status">
+                        <span className="ru-selection__icon" aria-hidden>
+                          <Building2 size={16} strokeWidth={1.75} />
+                        </span>
+                        <span className="ru-selection__rule" aria-hidden />
+                        <div className="ru-selection__meta">
+                          <strong>{selection.orgName}</strong>
+                          <span className="ru-selection__pill">
+                            {selection.rows.length} station
+                            {selection.rows.length === 1 ? "" : "s"}:{" "}
+                            {selection.rows.map((r) => r.stationName).join(", ")}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="ru-selection ru-selection--error" role="alert">
+                        {selection.message}
+                      </div>
+                    )
+                  ) : null}
 
-                <div className="ru-info">
-                  <Info size={15} strokeWidth={1.75} />
-                  <span>
-                    The dealer will receive an invitation email with instructions to create their
-                    account. Station External IDs bind automatically.
-                  </span>
-                </div>
-              </form>
+                  <div className="ru-form__foot ru-form__foot--split">
+                    <div className="ru-info">
+                      <Info size={15} strokeWidth={1.75} />
+                      <span>
+                        The dealer will receive an invitation email with instructions to create their
+                        account. Station External IDs bind automatically.
+                      </span>
+                    </div>
+                    <button
+                      type="submit"
+                      className="ru-btn ru-btn--gold"
+                      disabled={busy || !canActRetailUsers || !selection?.ok}
+                    >
+                      <Send size={15} strokeWidth={1.75} />
+                      Send dealer invite
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <form onSubmit={inviteDepot} className="ru-form">
+                  <div className="ru-invite-section">
+                    <h3>Invite Depot Manager</h3>
+                    <p>
+                      Send an invitation to a depot manager to access the Depot &amp; Operations
+                      portal for a specific depot.
+                    </p>
+                  </div>
+                  <div className="ru-form__row ru-form__row--4">
+                    <div className="ru-field">
+                      <label htmlFor="depot">Depot</label>
+                      <div className="ru-field__control">
+                        <MapPin size={15} strokeWidth={1.75} />
+                        <select
+                          id="depot"
+                          required
+                          value={depotId}
+                          onChange={(e) => setDepotId(e.target.value)}
+                        >
+                          <option value="">Select depot...</option>
+                          {depots.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <div className="ru-field">
+                      <label htmlFor="dm-email">Email Address</label>
+                      <div className="ru-field__control">
+                        <Mail size={15} strokeWidth={1.75} />
+                        <input
+                          id="dm-email"
+                          type="email"
+                          required
+                          placeholder="Email address"
+                          value={depotEmail}
+                          onChange={(e) => setDepotEmail(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                    <div className="ru-field">
+                      <label htmlFor="dm-first">First Name</label>
+                      <div className="ru-field__control">
+                        <UserRound size={15} strokeWidth={1.75} />
+                        <input
+                          id="dm-first"
+                          required
+                          placeholder="First name"
+                          value={depotFirst}
+                          onChange={(e) => setDepotFirst(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                    <div className="ru-field">
+                      <label htmlFor="dm-last">Last Name</label>
+                      <div className="ru-field__control">
+                        <UserRound size={15} strokeWidth={1.75} />
+                        <input
+                          id="dm-last"
+                          required
+                          placeholder="Last name"
+                          value={depotLast}
+                          onChange={(e) => setDepotLast(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="ru-form__foot ru-form__foot--split">
+                    <div className="ru-info">
+                      <Info size={15} strokeWidth={1.75} />
+                      <span>
+                        The depot manager will receive an invitation email with instructions to create
+                        their account and access the Depot &amp; Operations portal for the selected
+                        depot.
+                      </span>
+                    </div>
+                    <button
+                      type="submit"
+                      className="ru-btn ru-btn--gold"
+                      disabled={busy || !canActRetailUsers || !depotInviteReady}
+                    >
+                      <Send size={15} strokeWidth={1.75} />
+                      Send depot invite
+                    </button>
+                  </div>
+                </form>
+              )}
             </div>
           </article>
 
@@ -982,6 +1165,7 @@ export function RetailUsersClient() {
                   >
                     <option value="ALL">All types</option>
                     <option value="DEALER">Dealer</option>
+                    <option value="DEPOT">Depot Manager</option>
                     <option value="INTERNAL">Internal</option>
                   </select>
                 </label>
@@ -1005,7 +1189,7 @@ export function RetailUsersClient() {
                         <th>Name</th>
                         <th>Email</th>
                         <th>Type</th>
-                        <th>Org / Station</th>
+                        <th>Org / Location</th>
                         <th>Role</th>
                         <th>Status</th>
                         <th>Last Active</th>
@@ -1023,12 +1207,8 @@ export function RetailUsersClient() {
                           </td>
                           <td>{u.email}</td>
                           <td>
-                            <span
-                              className={`ru-type ${
-                                u.accountType === "DEALER" ? "ru-type--dealer" : "ru-type--internal"
-                              }`}
-                            >
-                              {u.accountType === "DEALER" ? "Dealer" : "Internal"}
+                            <span className={`ru-type ${accountTypeClass(u.accountType)}`}>
+                              {accountTypeLabel(u.accountType)}
                             </span>
                           </td>
                           <td>{orgLabel(u)}</td>
@@ -1102,6 +1282,7 @@ export function RetailUsersClient() {
                   >
                     <option value="ALL">All types</option>
                     <option value="DEALER">Dealer</option>
+                    <option value="DEPOT">Depot Manager</option>
                     <option value="INTERNAL">Internal</option>
                   </select>
                 </label>
@@ -1125,7 +1306,7 @@ export function RetailUsersClient() {
                         <th>Name</th>
                         <th>Email</th>
                         <th>Type</th>
-                        <th>Org / Station</th>
+                        <th>Org / Location</th>
                         <th>Role</th>
                         <th>Invited On</th>
                         <th>Status</th>
@@ -1143,12 +1324,8 @@ export function RetailUsersClient() {
                           </td>
                           <td>{u.email}</td>
                           <td>
-                            <span
-                              className={`ru-type ${
-                                u.accountType === "DEALER" ? "ru-type--dealer" : "ru-type--internal"
-                              }`}
-                            >
-                              {u.accountType === "DEALER" ? "Dealer" : "Internal"}
+                            <span className={`ru-type ${accountTypeClass(u.accountType)}`}>
+                              {accountTypeLabel(u.accountType)}
                             </span>
                           </td>
                           <td>{orgLabel(u)}</td>
@@ -1419,7 +1596,9 @@ export function RetailUsersClient() {
                     >
                       {(editing.accountType === "INTERNAL"
                         ? STAFF_ROLES
-                        : (["DEALER_ADMIN", "DEALER_USER"] as const)
+                        : editing.accountType === "DEPOT"
+                          ? (["DEPOT_MANAGER"] as const)
+                          : (["DEALER_ADMIN", "DEALER_USER"] as const)
                       ).map((r) => (
                         <option key={r} value={r}>
                           {roleLabel(r)}

@@ -8,7 +8,7 @@ export async function GET() {
 
   const users = await prisma.user.findMany({
     where: {
-      accountType: { in: ["INTERNAL", "DEALER"] },
+      accountType: { in: ["INTERNAL", "DEALER", "DEPOT"] },
     },
     orderBy: { createdAt: "desc" },
     select: {
@@ -28,6 +28,9 @@ export async function GET() {
           code: true,
           stations: { select: { name: true, tradingName: true, code: true }, take: 3 },
         },
+      },
+      depot: {
+        select: { id: true, name: true, code: true },
       },
     },
   });
