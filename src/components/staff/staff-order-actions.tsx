@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, FileText, Landmark, Lock, RefreshCw, Truck } from "lucide-react";
 import { internalOrderAction } from "@/lib/orders/actions";
+import { PendingSubmit } from "@/components/staff/pending-submit";
 
 export type StaffWaitingPayment = {
   id: string;
@@ -174,9 +175,10 @@ export function StaffOrderActions({
           {bookingError ? <p className="sod-paycard__alert">{bookingError}</p> : null}
           <form action={internalOrderAction}>
             <input type="hidden" name="orderId" value={orderId} />
-            <button className="so-btn so-btn--blue" name="action" value="continue-booking">
+            <input type="hidden" name="action" value="continue-booking" />
+            <PendingSubmit className="so-btn so-btn--blue" pendingLabel="Booking in Odoo…">
               Book order
-            </button>
+            </PendingSubmit>
           </form>
         </div>
       ) : null}
