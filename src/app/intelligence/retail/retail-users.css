@@ -770,10 +770,6 @@
   min-width: 8.5rem;
 }
 
-.ru-filter > svg {
-  position: relative;
-  z-index: 1;
-  flex-shrink: 0;
 .ru-filter {
   flex: 0 1 auto;
   max-width: 100%;
