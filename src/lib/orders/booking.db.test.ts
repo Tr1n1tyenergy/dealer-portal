@@ -1,0 +1,174 @@
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import type { PrismaClient } from "@prisma/client";
+import type { OdooClient, PaidOrderFulfillment } from "@/lib/integrations/odoo/types";
+
+// Integration tests: these need a real PostgreSQL database whose name ends in `_test`
+// (see .env.test.local and `npm run test:db`). They never run against tri_dev or Neon.
+const databaseUrl = process.env.DATABASE_URL ?? "";
+const usingTestDatabase = /\/[a-z0-9_]+_test(\?|$)/i.test(databaseUrl);
+
+const pdf = Buffer.from("%PDF-1.4 test");
+const ALL_DOCUMENTS: PaidOrderFulfillment["documents"] = (["etims-invoice", "sale-order", "loading-order", "gate-pass"] as const).map(
+  (kind) => ({ kind, fileName: `${kind}.pdf`, bytes: pdf })
+);
+
+function fulfilled(): PaidOrderFulfillment {
+  return {
+    approvalStatus: "approved",
+    saleState: "sale",
+    invoiceId: 7,
+    invoiceNumber: "INV/2026/0007",
+    pickingId: 9,
+    etimsInvoiceNumber: "KRA-7",
+    etimsReceiptNumber: "R-7",
+    documents: ALL_DOCUMENTS,
+    documentError: null,
+  };
+}
+
+/** A live Odoo stand-in: only the booking call is used. */
+function fakeOdoo(fulfillPaidOrder: () => Promise<PaidOrderFulfillment>) {
+  let calls = 0;
+  const client = {
+    mode: "live",
+    fulfillPaidOrder: async () => {
+      calls += 1;
+      return fulfillPaidOrder();
+    },
+  } as unknown as OdooClient;
+  return { client, calls: () => calls };
+}
+
+describe(
+  "booking a paid order in Odoo",
+  { skip: usingTestDatabase ? false : "DATABASE_URL must point at a *_test database" },
+  () => {
+    let prisma: PrismaClient;
+    let service: typeof import("./service");
+    const run = `b${Date.now()}`;
+    let actorId = "";
+    let organizationId = "";
+    let eldoretStationId = "";
+    let nairobiStationId = "";
+    let eldoretDepotId = "";
+    let createdEldoretDepot = false;
+    let sequence = 0;
+
+    async function paidOrder(stationId: string) {
+      sequence += 1;
+      return prisma.dealerOrder.create({
+        data: {
+          reference: `TEST-${run}-${sequence}`,
+          odooSyncKey: `test:${run}:${sequence}`,
+          odooQuotationId: String(1000 + sequence),
+          status: "PAYMENT_CONFIRMED",
+          dealerOrganizationId: organizationId,
+          stationId,
+          createdById: actorId,
+        },
+      });
+    }
+
+    async function station(code: string, name: string) {
+      const existing = await prisma.station.findUnique({ where: { code } });
+      return existing
+        ? (await prisma.station.update({ where: { id: existing.id }, data: { dealerOrganizationId: organizationId } })).id
+        : (await prisma.station.create({ data: { code, name, dealerOrganizationId: organizationId } })).id;
+    }
+
+    before(async () => {
+      ({ prisma } = await import("@/lib/prisma"));
+      service = await import("./service");
+      organizationId = (await prisma.dealerOrganization.create({ data: { name: `Test Dealer ${run}`, code: `TEST-${run}` } })).id;
+      // kitale loads at KPC Eldoret (KPCED); dagoretti at Lake Oil (LakeO), which gets no depot here.
+      eldoretStationId = await station("kitale", "Kitale");
+      nairobiStationId = await station("dagoretti", "Dagoretti");
+      await prisma.depot.deleteMany({ where: { code: "LakeO", orders: { none: {} }, users: { none: {} } } });
+      const eldoret = await prisma.depot.findUnique({ where: { code: "KPCED" } });
+      createdEldoretDepot = !eldoret;
+      eldoretDepotId = (eldoret ?? (await prisma.depot.create({ data: { code: "KPCED", name: "KPC Eldoret Terminal" } }))).id;
+      actorId = (
+        await prisma.user.create({
+          data: {
+            firstName: "Test",
+            lastName: "Executive",
+            email: `booking.${run}@example.test`,
+            department: "Sales",
+            role: "SALES_PERSON_EXECUTIVE",
+            status: "ACTIVE",
+          },
+        })
+      ).id;
+    });
+
+    after(async () => {
+      const orders = await prisma.dealerOrder.findMany({ where: { dealerOrganizationId: organizationId }, select: { id: true } });
+      for (const order of orders) await prisma.storedFile.deleteMany({ where: { key: { startsWith: `order-doc/${order.id}/` } } });
+      await prisma.dealerOrder.deleteMany({ where: { dealerOrganizationId: organizationId } });
+      await prisma.activityLog.deleteMany({ where: { actorId } });
+      await prisma.user.delete({ where: { id: actorId } });
+      if (createdEldoretDepot) await prisma.depot.delete({ where: { id: eldoretDepotId } });
+      await prisma.dealerOrganization.delete({ where: { id: organizationId } });
+      await prisma.$disconnect();
+    });
+
+    it("hands a booked order to the depot of its station's loading terminal", async () => {
+      const order = await paidOrder(eldoretStationId);
+      const odoo = fakeOdoo(async () => fulfilled());
+
+      await service.continuePaidOrder(order.id, actorId, odoo.client);
+
+      const saved = await prisma.dealerOrder.findUniqueOrThrow({ where: { id: order.id } });
+      assert.equal(saved.status, "DEPOT_DOCS_RECEIVED");
+      assert.equal(saved.depotId, eldoretDepotId);
+      assert.equal(saved.fulfillmentError, null);
+      assert.equal(saved.bookingStartedAt, null);
+    });
+
+    it("waits at the KRA invoice, saying why, when no depot is set up for the terminal", async () => {
+      const order = await paidOrder(nairobiStationId);
+
+      await service.continuePaidOrder(order.id, actorId, fakeOdoo(async () => fulfilled()).client);
+
+      const saved = await prisma.dealerOrder.findUniqueOrThrow({ where: { id: order.id } });
+      assert.equal(saved.status, "KRA_INVOICE_RECEIVED");
+      assert.equal(saved.depotId, null);
+      assert.match(saved.fulfillmentError ?? "", /LakeO/);
+    });
+
+    it("books once when Book order is pressed twice at the same moment", async () => {
+      const order = await paidOrder(eldoretStationId);
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const odoo = fakeOdoo(async () => {
+        await gate;
+        return fulfilled();
+      });
+
+      const first = service.continuePaidOrder(order.id, actorId, odoo.client);
+      const second = service.continuePaidOrder(order.id, actorId, odoo.client);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      release();
+      await Promise.all([first, second]);
+
+      assert.equal(odoo.calls(), 1);
+      assert.equal((await prisma.dealerOrder.findUniqueOrThrow({ where: { id: order.id } })).status, "DEPOT_DOCS_RECEIVED");
+    });
+
+    it("lets Book order try again after Odoo fails", async () => {
+      const order = await paidOrder(eldoretStationId);
+
+      await service.continuePaidOrder(order.id, actorId, fakeOdoo(async () => Promise.reject(new Error("Odoo is down"))).client);
+      const failed = await prisma.dealerOrder.findUniqueOrThrow({ where: { id: order.id } });
+      assert.equal(failed.status, "PAYMENT_CONFIRMED");
+      assert.equal(failed.fulfillmentError, "Odoo is down");
+      assert.equal(failed.bookingStartedAt, null);
+
+      const retry = fakeOdoo(async () => fulfilled());
+      await service.continuePaidOrder(order.id, actorId, retry.client);
+      assert.equal(retry.calls(), 1);
+      assert.equal((await prisma.dealerOrder.findUniqueOrThrow({ where: { id: order.id } })).status, "DEPOT_DOCS_RECEIVED");
+    });
+  }
+);

@@ -116,7 +116,7 @@ export default async function StaffOrderDetailsPage({
   const bookingReady =
     bookingStatuses.includes(order.status) ||
     (order.status === "KRA_INVOICE_RECEIVED" &&
-      (!documentKinds.has("loading-order") || !documentKinds.has("gate-pass") || !documentKinds.has("sale-order")));
+      (!order.depotId || !documentKinds.has("loading-order") || !documentKinds.has("gate-pass") || !documentKinds.has("sale-order")));
   const depotNoteStatuses = ["DEPOT_DOCS_RECEIVED", "RELEASED_TO_DEPOT", "LOADING", "LOADED", "DISPATCHED", "IN_TRANSIT"];
   const actorName = (actor: { firstName: string | null; lastName: string | null } | null) =>
     actor ? [actor.firstName, actor.lastName].filter(Boolean).join(" ") || "Staff" : "System";

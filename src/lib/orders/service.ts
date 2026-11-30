@@ -8,7 +8,7 @@ import { getOdooClient } from "@/lib/integrations/odoo/client";
 import { putStoredFile } from "@/lib/files/stored-files";
 import { odooPaymentsEnabled } from "@/lib/integrations/odoo/config";
 import type { OdooClient, OdooDriverRecord } from "@/lib/integrations/odoo/types";
-import { fulfillmentForStation } from "@/lib/integrations/odoo/quotation-contract";
+import { fulfillmentForStation, LOADING_WAREHOUSES } from "@/lib/integrations/odoo/quotation-contract";
 import { dealerUnitPriceForStation } from "@/lib/integrations/odoo/dealer-prices";
 import { PFI_SIGNATORIES } from "@/lib/company/pfi-settings";
 import { pfiTotals, PFI_VAT_RATE } from "@/lib/orders/pfi-totals";
@@ -922,7 +922,7 @@ async function saveOrderDocument(orderId: string, kind: string, fileName: string
  */
 export async function continuePaidOrder(orderId: string, actorId: string, odoo: OdooClient = getOdooClient()) {
   if (odoo.mode !== "live") return;
-  const order = await prisma.dealerOrder.findUnique({ where: { id: orderId } });
+  const order = await prisma.dealerOrder.findUnique({ where: { id: orderId }, include: { station: true } });
   if (!order || !BOOKING_PATH.includes(order.status as (typeof BOOKING_PATH)[number])) return;
   const saleOrderId = Number(order.odooQuotationId);
   if (!Number.isFinite(saleOrderId)) {
@@ -933,6 +933,35 @@ export async function continuePaidOrder(orderId: string, actorId: string, odoo: 
     return;
   }
 
+  // One run at a time: two runs side by side would both see "no invoice yet" and invoice twice.
+  // A run cut off by the 60 s limit leaves its claim behind; it expires after 2 minutes.
+  const claimed = await prisma.dealerOrder.updateMany({
+    where: { id: orderId, OR: [{ bookingStartedAt: null }, { bookingStartedAt: { lt: new Date(Date.now() - 120_000) } }] },
+    data: { bookingStartedAt: new Date() },
+  });
+  if (claimed.count === 0) return;
+  try {
+    await bookClaimedOrder(order, saleOrderId, actorId, odoo);
+  } finally {
+    await prisma.dealerOrder.update({ where: { id: orderId }, data: { bookingStartedAt: null } });
+  }
+}
+
+/** The depot of the station's loading terminal: Depot.code is the Odoo warehouse code. */
+async function terminalDepot(stationCode: string | null) {
+  const fulfillment = stationCode ? fulfillmentForStation(stationCode) : null;
+  if (!fulfillment) return { depot: null, terminal: "this station's loading terminal" };
+  const code = LOADING_WAREHOUSES[fulfillment.warehouseKey].odooWarehouseCode;
+  return { depot: await prisma.depot.findUnique({ where: { code } }), terminal: `${fulfillment.warehouseName} (${code})` };
+}
+
+async function bookClaimedOrder(
+  order: { id: string; depotId: string | null; station: { code: string | null } },
+  saleOrderId: number,
+  actorId: string,
+  odoo: OdooClient
+) {
+  const orderId = order.id;
   let result;
   try {
     result = await odoo.fulfillPaidOrder(saleOrderId);
@@ -955,17 +984,25 @@ export async function continuePaidOrder(orderId: string, actorId: string, odoo: 
   const documentError = [result.documentError, ...saveProblems].filter(Boolean).join(" ") || null;
   const hasEtims = Boolean(result.etimsInvoiceNumber) && savedKinds.has("etims-invoice");
   const hasDepotDocs = savedKinds.has("loading-order") && savedKinds.has("gate-pass") && savedKinds.has("sale-order");
-  const target = hasEtims ? (hasDepotDocs ? "DEPOT_DOCS_RECEIVED" : "KRA_INVOICE_RECEIVED") : "WAITING_KRA_INVOICE";
+  let target: (typeof BOOKING_PATH)[number] = hasEtims ? (hasDepotDocs ? "DEPOT_DOCS_RECEIVED" : "KRA_INVOICE_RECEIVED") : "WAITING_KRA_INVOICE";
+  const { depot, terminal } = order.depotId ? { depot: { id: order.depotId }, terminal: "" } : await terminalDepot(order.station.code);
+  const noDepot = target === "DEPOT_DOCS_RECEIVED" && !depot;
+  if (noDepot) target = "KRA_INVOICE_RECEIVED";
 
   await prisma.dealerOrder.update({
     where: { id: orderId },
     data: {
+      depotId: depot?.id,
       odooInvoiceId: result.invoiceId,
       odooInvoiceNumber: result.invoiceNumber,
       odooPickingId: result.pickingId,
       etimsInvoiceNumber: result.etimsInvoiceNumber,
       etimsReceiptNumber: result.etimsReceiptNumber,
-      fulfillmentError: target === "DEPOT_DOCS_RECEIVED" ? null : documentError ?? (hasEtims ? null : "KRA has not returned the invoice yet."),
+      fulfillmentError: noDepot
+        ? `No depot is set up for ${terminal}, so the depot cannot see this order. Add that depot, then press Book order.`
+        : target === "DEPOT_DOCS_RECEIVED"
+          ? null
+          : documentError ?? (hasEtims ? null : "KRA has not returned the invoice yet."),
     },
   });
 
@@ -987,31 +1024,6 @@ export async function continuePaidOrder(orderId: string, actorId: string, odoo: 
     );
     current = next;
   }
-}
-
-export async function releaseToDepot(orderId: string, actorId: string, depotId: string) {
-  const order = await prisma.dealerOrder.findUnique({ where: { id: orderId } });
-  if (!order) throw new Error("Order not found.");
-  const depot = await prisma.depot.findUnique({ where: { id: depotId } });
-  if (!depot) throw new Error("Depot not found.");
-  const saved = await prisma.$transaction((tx) =>
-    recordTransition(tx, {
-      orderId,
-      from: order.status,
-      to: "RELEASED_TO_DEPOT",
-      actorId,
-      note: `Released to ${depot.name}`,
-      data: { depotId: depot.id },
-    })
-  );
-  await logActivity({
-    actorId,
-    action: "ORDER_RELEASED_TO_DEPOT",
-    entity: "DealerOrder",
-    entityId: orderId,
-    meta: { depotId },
-  });
-  return saved;
 }
 
 export async function applyDepotAction(

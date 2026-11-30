@@ -587,6 +587,8 @@ model DealerOrder {
   etimsReceiptNumber   String?
   /// Last booking / KRA / document error. Cleared when that step succeeds.
   fulfillmentError     String?
+  /// Set while Book order runs in Odoo, so a second click waits instead of booking twice.
+  bookingStartedAt     DateTime?
   /// When the quotation was saved; the PFI's "SO DATE"
   quotedAt             DateTime?
   odooSyncError        String?
