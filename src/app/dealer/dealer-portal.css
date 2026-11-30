@@ -387,6 +387,13 @@ button.dp-sidebar__link {
   -webkit-overflow-scrolling: touch;
 }
 
+/* On phones the floating accessibility button sits bottom-left: room so the last line can scroll clear of it. */
+@media (max-width: 640px) {
+  .dp-content {
+    padding-bottom: 5rem;
+  }
+}
+
 @media (min-width: 1100px) {
   .dp-topbar {
     grid-template-columns: auto minmax(0, 1fr) auto;

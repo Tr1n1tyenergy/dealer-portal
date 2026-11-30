@@ -2554,7 +2554,8 @@
 
 @media (max-width: 860px) {
   .ds__workspace {
-    grid-template-columns: 1fr;
+    /* minmax(0, …): the wide ticket table scrolls inside its card instead of stretching the page */
+    grid-template-columns: minmax(0, 1fr);
     margin-top: -1.35rem;
   }
 
