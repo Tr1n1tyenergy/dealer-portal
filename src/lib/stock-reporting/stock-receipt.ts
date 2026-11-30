@@ -106,6 +106,29 @@ export function validateReceiptAllocation(params: {
   return { ok: true };
 }
 
+/**
+ * The earliest delivery a station may still receipt. A closed report's dips already hold every
+ * delivery up to the end of its day (Nairobi); before any closed report, the opening stock entered
+ * when the tanks were set up holds the earlier ones.
+ */
+export function receiptWindowStart(lastClosedReportDate: Date | null, firstTankCreatedAt: Date | null, now = new Date()): Date {
+  // Report dates are UTC midnight of the Nairobi day; Nairobi is UTC+3 all year, so its next midnight is +21 h.
+  if (lastClosedReportDate) return new Date(lastClosedReportDate.getTime() + 21 * 3_600_000);
+  return firstTankCreatedAt ?? now;
+}
+
+async function receiptWindowFor(stationId: string, reportingDate: Date) {
+  const [lastClosed, firstTank] = await Promise.all([
+    prisma.stockSaleReport.findFirst({
+      where: { stationId, status: "CLOSED", reportingDate: { lt: reportingDate } },
+      orderBy: { reportingDate: "desc" },
+      select: { reportingDate: true },
+    }),
+    prisma.stationTank.findFirst({ where: { stationId }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
+  ]);
+  return receiptWindowStart(lastClosed?.reportingDate ?? null, firstTank?.createdAt ?? null);
+}
+
 export async function onReportReceiptLitres(stationId: string, reportingDate: Date) {
   const lines = await prisma.stockReceiptLine.findMany({
     where: {
@@ -144,6 +167,7 @@ export async function listStockReceiptWorkspace(params: {
   stationId: string;
   reportingDate: Date;
 }): Promise<{ tanks: StockReceiptTankDto[]; orders: StockReceiptOrderDto[]; reportClosed: boolean }> {
+  const since = await receiptWindowFor(params.stationId, params.reportingDate);
   const [tanks, report, orders] = await Promise.all([
     prisma.stationTank.findMany({
       where: { stationId: params.stationId, active: true, product: { in: ["PMS", "AGO"] } },
@@ -160,7 +184,10 @@ export async function listStockReceiptWorkspace(params: {
         stationId: params.stationId,
         dealerOrganizationId: params.dealerOrganizationId,
         status: { in: ["IN_TRANSIT", "DELIVERED", "CLOSED"] },
-        OR: [{ stockReceipt: { is: null } }, { stockReceipt: { is: { reportingDate: params.reportingDate } } }],
+        OR: [
+          { stockReceipt: { is: null }, deliveredAt: { gte: since } },
+          { stockReceipt: { is: { reportingDate: params.reportingDate } } },
+        ],
       },
       include: { lines: true, stockReceipt: { include: { lines: true } } },
       orderBy: [{ deliveredAt: "desc" }, { createdAt: "desc" }],
@@ -345,6 +372,12 @@ export async function saveStockReceipt(params: {
   if (!order) throw new StockReportingError("That order was not found for this station.", "NOT_FOUND");
   if (order.stockReceipt && order.stockReceipt.reportingDate.getTime() !== params.reportingDate.getTime()) {
     throw new StockReportingError("This order was already receipted on another day.", "CONFLICT");
+  }
+  if (!order.stockReceipt && !(order.deliveredAt && order.deliveredAt >= (await receiptWindowFor(params.stationId, params.reportingDate)))) {
+    throw new StockReportingError(
+      "This delivery is already in the station's stock (a closed report or the opening stock), so it can't be receipted again.",
+      "CONFLICT"
+    );
   }
 
   const [tanks, report, todaysReceipts] = await Promise.all([
