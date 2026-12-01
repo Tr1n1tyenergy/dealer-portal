@@ -603,3 +603,50 @@
     visibility: hidden;
   }
 }
+
+/* Export: totals, median step times and every order's steps for a range, as CSV */
+.sa-export {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.5rem 0.65rem;
+  margin-top: 0.35rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #e6ebf3;
+}
+.sa-export label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #52617a;
+}
+.sa-export select {
+  min-height: 2.5rem;
+  padding: 0 0.7rem;
+  border: 1px solid #d5deeb;
+  border-radius: 0.6rem;
+  background: #fff;
+  color: #0f1d45;
+  font: inherit;
+  font-weight: 600;
+}
+.sa-export button {
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 0.6rem;
+  background: #3853a4;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sa-export button:hover {
+  background: #2d4489;
+}
+.sa-export button:focus-visible,
+.sa-export select:focus-visible {
+  outline: 2px solid #ffca05;
+  outline-offset: 2px;
+}

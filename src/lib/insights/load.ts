@@ -22,16 +22,10 @@ const orderSelect = {
   lines: { select: { product: true, quantityLitres: true } },
 } as const;
 
-export async function loadAnalytics(now: Date = new Date()) {
-  const since = nairobiMonthStart(now, -11);
+type SelectedOrder = Awaited<ReturnType<typeof prisma.dealerOrder.findMany<{ select: typeof orderSelect }>>>[number];
 
-  // Wave 1: the last 12 months of orders, plus any order still open however old.
-  const [recent, open] = await Promise.all([
-    prisma.dealerOrder.findMany({ where: { createdAt: { gte: since, lte: now } }, select: orderSelect }),
-    prisma.dealerOrder.findMany({ where: { status: { in: OPEN_STATUSES } }, select: orderSelect }),
-  ]);
-  const byId = new Map([...recent, ...open].map((o) => [o.id, o]));
-  const orders: InsightOrder[] = [...byId.values()].map((o) => ({
+function toInsightOrder(o: SelectedOrder): InsightOrder {
+  return {
     id: o.id,
     reference: o.reference,
     status: o.status,
@@ -42,7 +36,29 @@ export async function loadAnalytics(now: Date = new Date()) {
     stationName: o.station.tradingName || o.station.name,
     stationCode: o.station.code,
     lines: o.lines,
-  }));
+  };
+}
+
+/** Orders placed in [start, now] and their status history, for the Analytics export. */
+export async function loadOrdersPlaced(start: Date, now: Date) {
+  const placed = await prisma.dealerOrder.findMany({ where: { createdAt: { gte: start, lte: now } }, select: orderSelect });
+  const history = await prisma.orderStatusHistory.findMany({
+    where: { orderId: { in: placed.map((o) => o.id) }, createdAt: { lte: now } },
+    select: { orderId: true, toStatus: true, createdAt: true },
+  });
+  return { orders: placed.map(toInsightOrder), history };
+}
+
+export async function loadAnalytics(now: Date = new Date()) {
+  const since = nairobiMonthStart(now, -11);
+
+  // Wave 1: the last 12 months of orders, plus any order still open however old.
+  const [recent, open] = await Promise.all([
+    prisma.dealerOrder.findMany({ where: { createdAt: { gte: since, lte: now } }, select: orderSelect }),
+    prisma.dealerOrder.findMany({ where: { status: { in: OPEN_STATUSES } }, select: orderSelect }),
+  ]);
+  const byId = new Map([...recent, ...open].map((o) => [o.id, o]));
+  const orders: InsightOrder[] = [...byId.values()].map(toInsightOrder);
   const openOrders = orders.filter((o) => OPEN_STATUSES.includes(o.status));
 
   // Wave 2: history of those orders, the latest events, and each dealer's last order.

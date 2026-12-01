@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { AnalyticsData } from "@/lib/insights/load";
 import { formatWait, timeAgo } from "@/lib/insights/live";
+import { EXPORT_RANGES } from "@/lib/insights/export";
 import type { Pair } from "@/lib/insights/figures";
 import { sparklinePath } from "@/lib/retail/analytics";
 import { nairobiMonthStart } from "@/lib/time/nairobi";
@@ -172,6 +173,19 @@ export function StaffAnalytics({ data }: { data: AnalyticsData }) {
                 </div>
               ))}
               {slowest ? <p className="sa-note">Slowest step this month: {slowest.label}.</p> : <p className="sa-empty">No finished steps this month yet.</p>}
+              <form className="sa-export" method="get" action="/api/intelligence/analytics/export">
+                <label>
+                  <span>Export orders placed</span>
+                  <select name="range" defaultValue="month">
+                    {Object.entries(EXPORT_RANGES).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label.toLowerCase()}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button type="submit">Export CSV</button>
+              </form>
             </div>
           </section>
         </div>

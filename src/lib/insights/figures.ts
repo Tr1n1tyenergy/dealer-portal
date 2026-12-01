@@ -68,18 +68,35 @@ export function monthlyLitres(orders: InsightOrder[], now: Date, months = 12) {
   });
 }
 
-const STEPS = [
+export const STEPS = [
   { label: "Order → PFI issued", from: "SUBMITTED", to: "PFI_ISSUED" },
   { label: "PFI → payment confirmed", from: "PFI_ISSUED", to: "PAYMENT_CONFIRMED" },
-  { label: "Paid → released to depot", from: "PAYMENT_CONFIRMED", to: "RELEASED_TO_DEPOT" },
-  { label: "Released → delivered", from: "RELEASED_TO_DEPOT", to: "DELIVERED" },
+  { label: "Paid → booked in Odoo", from: "PAYMENT_CONFIRMED", to: "ORDER_BOOKED" },
+  { label: "Booked → documents at depot", from: "ORDER_BOOKED", to: "DEPOT_DOCS_RECEIVED" },
+  { label: "Documents at depot → delivered", from: "DEPOT_DOCS_RECEIVED", to: "DELIVERED" },
 ] as const;
 
-function median(values: number[]): number | null {
+export function median(values: number[]): number | null {
   if (!values.length) return null;
   const s = [...values].sort((a, b) => a - b);
   const mid = Math.floor(s.length / 2);
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+/** One order's time over one step: its latest arrival at `to` (that passes `endOk`), from the latest `from` before it. */
+export function stepDuration(
+  rows: InsightHistory[],
+  step: (typeof STEPS)[number],
+  endOk: (end: InsightHistory) => boolean = () => true
+): number | null {
+  const end = rows
+    .filter((r) => r.toStatus === step.to && endOk(r))
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+  if (!end) return null;
+  const begin = rows
+    .filter((r) => r.toStatus === step.from && r.createdAt <= end.createdAt)
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+  return begin ? end.createdAt.getTime() - begin.createdAt.getTime() : null;
 }
 
 /** Median time per step, over steps whose end happened this Nairobi month. */
@@ -91,14 +108,8 @@ export function cycleTimes(history: InsightHistory[], now: Date) {
   const steps = STEPS.map((step) => {
     const durations: number[] = [];
     for (const rows of byOrder.values()) {
-      const end = rows
-        .filter((r) => r.toStatus === step.to && r.createdAt.getTime() >= start && r.createdAt <= now)
-        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
-      if (!end) continue;
-      const begin = rows
-        .filter((r) => r.toStatus === step.from && r.createdAt <= end.createdAt)
-        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
-      if (begin) durations.push(end.createdAt.getTime() - begin.createdAt.getTime());
+      const ms = stepDuration(rows, step, (end) => end.createdAt.getTime() >= start && end.createdAt <= now);
+      if (ms != null) durations.push(ms);
     }
     return { label: step.label, medianMs: median(durations), slowest: false };
   });
