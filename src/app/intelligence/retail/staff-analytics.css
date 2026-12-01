@@ -604,7 +604,7 @@
   }
 }
 
-/* Export: totals, median step times and every order's steps for a range, as CSV */
+/* Export: totals, median step times and every order's steps for a period, as CSV */
 .sa-export {
   display: flex;
   flex-wrap: wrap;
@@ -612,22 +612,23 @@
   gap: 0.5rem 0.65rem;
   margin-top: 0.35rem;
   padding-top: 0.75rem;
-  border-top: 1px solid #e6ebf3;
+  border-top: 1px solid var(--so-line);
 }
 .sa-export label {
   display: grid;
   gap: 0.25rem;
-  font-size: 0.78rem;
+  font-size: var(--sa-xs);
   font-weight: 600;
-  color: #52617a;
+  color: var(--so-muted);
 }
-.sa-export select {
+.sa-export select,
+.sa-export input {
   min-height: 2.5rem;
   padding: 0 0.7rem;
-  border: 1px solid #d5deeb;
+  border: 1px solid var(--so-line);
   border-radius: 0.6rem;
   background: #fff;
-  color: #0f1d45;
+  color: inherit;
   font: inherit;
   font-weight: 600;
 }
@@ -636,17 +637,19 @@
   padding: 0 1rem;
   border: 0;
   border-radius: 0.6rem;
-  background: #3853a4;
+  background: var(--sa-pms);
   color: #fff;
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+  transition: filter 0.2s;
 }
 .sa-export button:hover {
-  background: #2d4489;
+  filter: brightness(0.9);
 }
 .sa-export button:focus-visible,
-.sa-export select:focus-visible {
+.sa-export select:focus-visible,
+.sa-export input:focus-visible {
   outline: 2px solid #ffca05;
   outline-offset: 2px;
 }

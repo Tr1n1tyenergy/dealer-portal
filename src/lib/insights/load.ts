@@ -39,11 +39,11 @@ function toInsightOrder(o: SelectedOrder): InsightOrder {
   };
 }
 
-/** Orders placed in [start, now] and their status history, for the Analytics export. */
-export async function loadOrdersPlaced(start: Date, now: Date) {
-  const placed = await prisma.dealerOrder.findMany({ where: { createdAt: { gte: start, lte: now } }, select: orderSelect });
+/** Orders placed in [start, end) and their whole status history (steps may finish after the period), for the export. */
+export async function loadOrdersPlaced(start: Date, end: Date) {
+  const placed = await prisma.dealerOrder.findMany({ where: { createdAt: { gte: start, lt: end } }, select: orderSelect });
   const history = await prisma.orderStatusHistory.findMany({
-    where: { orderId: { in: placed.map((o) => o.id) }, createdAt: { lte: now } },
+    where: { orderId: { in: placed.map((o) => o.id) } },
     select: { orderId: true, toStatus: true, createdAt: true },
   });
   return { orders: placed.map(toInsightOrder), history };
