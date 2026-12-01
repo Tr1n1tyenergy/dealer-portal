@@ -10,6 +10,7 @@ import {
 } from "@/lib/orders/dealer-views";
 import { OrdersManagement } from "@/components/dealer/orders-management";
 import { DealerHeroActions } from "@/components/dealer/dealer-hero-actions";
+import { payPfiForOrder } from "@/lib/dealer/pay-pfi";
 import { DealerHeroMedia } from "@/components/dealer/dealer-hero-media";
 import "../../dealer-orders.css";
 import "../../dealer-portal-hero.css";
@@ -57,12 +58,20 @@ async function MyOrdersContent({
         updatedAt: true,
         station: { select: { name: true } },
         lines: { select: { product: true, quantityLitres: true } },
-        proforma: { select: { id: true } },
+        amountDue: true,
+        odooQuotationNumber: true,
+        proforma: { select: { id: true, number: true, amount: true, subtotal: true, vatAmount: true, vatRate: true } },
+        payments: { select: { amount: true, status: true } },
       },
       orderBy: { createdAt: "desc" },
     }),
     prisma.dealerOrder.count({ where: { dealerOrganizationId: orgId } }),
   ]);
+
+  // A row is payable when its PFI still has money owed; Needs Payment shows only those.
+  const rows = orders
+    .map((o) => ({ ...toDealerOrderRow(o), payable: payPfiForOrder({ ...o, dealerOrganization: { name: "" } }) != null }))
+    .filter((row) => view !== "payment" || row.payable);
 
   return (
     <div className="do">
@@ -83,7 +92,7 @@ async function MyOrdersContent({
       <OrdersManagement
         key={`${view}:${query}`}
         view={view}
-        orders={orders.map(toDealerOrderRow)}
+        orders={rows}
         accountEmpty={totalOrders === 0}
         initialQuery={query}
       />

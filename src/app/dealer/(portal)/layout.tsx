@@ -59,8 +59,8 @@ export default async function DealerPortalLayout({
     .slice(0, 2)
     .toUpperCase() || "AB";
 
-  // The oldest order with a balance left (an order whose payments all wait for checking has none).
-  const payPfi = payableOrders.map((o) => toPayPfiProps(o)).find((props) => props != null) ?? null;
+  // Orders with a balance left, oldest first (an order whose payments all wait for checking has none).
+  const owed = payableOrders.map((o) => toPayPfiProps(o)).filter((props) => props != null);
 
   return (
     <DealerShell
@@ -72,7 +72,8 @@ export default async function DealerPortalLayout({
       }
       email={session.user.email ?? ""}
       unread={unread}
-      payPfi={payPfi}
+      payPfi={owed[0] ?? null}
+      payPfiWaiting={owed.length}
     >
       {children}
     </DealerShell>

@@ -29,7 +29,8 @@ import { FuelOrderedPanel } from "@/components/dealer/fuel-ordered-panel";
 import { PayPfiPanel } from "@/components/dealer/pay-pfi-panel";
 import { cn } from "@/lib/utils";
 import { DealerHeroMedia } from "@/components/dealer/dealer-hero-media";
-import { DEALER_PAYABLE_STATUSES, toPayPfiProps } from "@/lib/dealer/pay-pfi";
+import { DEALER_PAYABLE_STATUSES, heroPay, toPayPfiProps } from "@/lib/dealer/pay-pfi";
+import { PayListLink } from "@/components/dealer/dealer-hero-actions";
 import { paymentTotals } from "@/lib/orders/payments";
 import "../../dealer-dashboard.css";
 import "../../dealer-portal-hero.css";
@@ -209,13 +210,18 @@ export default async function DealerDashboardPage() {
     (sum, o) => sum + (paymentTotals(o.proforma?.amount ?? o.amountDue, o.payments).balanceCents ?? 0),
     0
   );
-  const oldestPayable = payable
+  const payableOldestFirst = payable
     .slice()
     .sort(
       (a, b) =>
         (a.proforma?.issuedAt?.getTime() ?? a.createdAt.getTime()) -
         (b.proforma?.issuedAt?.getTime() ?? b.createdAt.getTime())
-    )[0];
+    );
+  const oldestPayable = payableOldestFirst[0];
+  // One owed PFI opens directly; several send the dealer to Needs Payment to choose.
+  const pay = heroPay(
+    payableOldestFirst.map((o) => toPayPfiProps({ ...o, dealerOrganization: { name: org?.name ?? orgName } })!)
+  );
 
   const onTheWay =
     orders.find((o) => ON_THE_WAY.includes(o.status)) ??
@@ -325,15 +331,8 @@ export default async function DealerDashboardPage() {
             <Link href="/dealer/orders/new" className="dd__btn dd__btn--primary">
               Place an Order
             </Link>
-            {oldestPayable ? (
-              <PayPfiPanel
-                {...toPayPfiProps({
-                  ...oldestPayable,
-                  dealerOrganization: { name: org?.name ?? orgName },
-                })!}
-                variant="inline"
-              />
-            ) : null}
+            {pay?.kind === "pay" ? <PayPfiPanel {...pay.props} variant="inline" /> : null}
+            {pay?.kind === "list" ? <PayListLink count={pay.count} /> : null}
           </div>
         </div>
       </section>

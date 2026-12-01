@@ -59,6 +59,8 @@ export type RecentOrderRow = {
   pms: number | null;
   ago: number | null;
   hasPfi: boolean;
+  /** A PFI with money still owed: the row offers Pay (Orders list only). */
+  payable?: boolean;
 };
 
 function statusTone(status: DealerOrderStatus) {

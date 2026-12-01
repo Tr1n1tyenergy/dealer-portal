@@ -306,7 +306,17 @@ export function OrdersManagement({ orders, view, accountEmpty, initialQuery = ""
                       <td>
                         <span className="do__updated">{relativeTime(order.updatedAt)}</span>
                       </td>
-                      <td>
+                      <td className="do__actions">
+                        {order.payable ? (
+                          <Link
+                            href={`/dealer/orders/${order.id}?pay=1`}
+                            className="do__action is-pay"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            Pay
+                            <ChevronRight size={13} aria-hidden />
+                          </Link>
+                        ) : null}
                         {order.hasPfi ? (
                           <a
                             href={`/api/orders/${order.id}/pfi`}

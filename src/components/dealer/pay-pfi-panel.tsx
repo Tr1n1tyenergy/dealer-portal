@@ -45,6 +45,8 @@ export type PayPfiPanelProps = {
   vatRate: string | null;
   /** `inline` sits in hero action rows; `bar` is a left-aligned strip under the shell header. */
   variant?: "inline" | "bar";
+  /** Open the popup on arrival (an order page reached from a "Pay" link). */
+  initiallyOpen?: boolean;
 };
 
 type BankAccount = (typeof PFI_BANK_ACCOUNTS)[number];
@@ -63,7 +65,7 @@ function bankLogoClass(bank: BankAccount) {
 
 /** Pulsating Pay CTA + Pay PFI modal (existing paymentAction). */
 export function PayPfiPanel(props: PayPfiPanelProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(props.initiallyOpen ?? false);
   const titleId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const variant = props.variant ?? "inline";

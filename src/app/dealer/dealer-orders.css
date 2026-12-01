@@ -363,6 +363,23 @@
   background: #f5f8fc;
 }
 
+.do__actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.do__action.is-pay {
+  background: var(--do-yellow);
+  border-color: var(--do-yellow);
+  color: var(--do-ink);
+}
+
+.do__action.is-pay:hover {
+  background: #f2bf00;
+  border-color: #f2bf00;
+}
+
 .do__action.is-muted {
   color: var(--do-muted);
   border-color: #e2e8f0;

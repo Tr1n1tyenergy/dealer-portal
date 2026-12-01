@@ -227,9 +227,16 @@ function docState(
   return { label: "Pending", tone: "pending" as const };
 }
 
-export default async function DealerOrderPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function DealerOrderPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ pay?: string }>;
+}) {
   const session = await requireDealer();
   const { id } = await params;
+  const openPay = (await searchParams).pay === "1";
   const orgId = session.user.dealerOrganizationId!;
   const [order, siblings] = await Promise.all([
     prisma.dealerOrder.findFirst({
@@ -251,6 +258,8 @@ export default async function DealerOrderPage({ params }: { params: Promise<{ id
   }));
 
   const tracker = dealerTrackerSteps(order.status);
+  // Pay on this page pays this order; arriving from a "Pay" link opens the popup straight away.
+  const payForThis = payPfiForOrder(order);
   const totals = paymentTotals(order.proforma?.amount ?? order.amountDue, order.payments);
   const partPaid = paymentStepDetail(totals);
   const payments = [...order.payments].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
@@ -343,7 +352,7 @@ export default async function DealerOrderPage({ params }: { params: Promise<{ id
           </div>
 
           {/* Pay on this page pays this order, not the oldest PFI the layout picks. */}
-          <PayPfiProvider value={payPfiForOrder(order)}>
+          <PayPfiProvider value={payForThis ? { ...payForThis, initiallyOpen: openPay } : null}>
             <DealerHeroActions />
           </PayPfiProvider>
         </div>

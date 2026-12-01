@@ -23,6 +23,7 @@
 
 .pay-cta__btn {
   position: relative;
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   gap: 0.45rem;
