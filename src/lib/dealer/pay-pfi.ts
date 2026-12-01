@@ -51,3 +51,11 @@ export function toPayPfiProps(order: PayableOrderForPayPfi): PayPfiPanelProps | 
 export function payPfiForOrder(order: PayableOrderForPayPfi & { status: DealerOrderStatus }): PayPfiPanelProps | null {
   return DEALER_PAYABLE_STATUSES.includes(order.status) ? toPayPfiProps(order) : null;
 }
+
+export type HeroPay = { kind: "pay"; props: PayPfiPanelProps } | { kind: "list"; count: number } | null;
+
+/** The Pay button outside an order's own page: one owed PFI opens directly; several send the dealer to choose. */
+export function heroPay(owed: PayPfiPanelProps[]): HeroPay {
+  if (owed.length === 0) return null;
+  return owed.length === 1 ? { kind: "pay", props: owed[0] } : { kind: "list", count: owed.length };
+}

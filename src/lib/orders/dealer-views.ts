@@ -1,10 +1,10 @@
 import type { DealerOrderStatus, Prisma } from "@prisma/client";
 import { dealerStatusLabel } from "@/lib/orders/state-machine";
+import { DEALER_PAYABLE_STATUSES } from "@/lib/dealer/pay-pfi";
 
 /** The tabs on the dealer's My Orders list (`?view=`). */
 export type DealerOrderView = "all" | "payment" | "documents" | "deliveries";
 
-const PAYMENT_STATUSES: DealerOrderStatus[] = ["PFI_ISSUED", "AWAITING_PAYMENT", "PAYMENT_EXCEPTION"];
 const DELIVERY_STATUSES: DealerOrderStatus[] = [
   "PAYMENT_CONFIRMED",
   "ORDER_BOOKED",
@@ -37,7 +37,7 @@ export function parseDealerOrderView(value: string | string[] | undefined): Deal
 export function dealerOrderViewWhere(view: DealerOrderView): Prisma.DealerOrderWhereInput {
   switch (view) {
     case "payment":
-      return { status: { in: PAYMENT_STATUSES } };
+      return { status: { in: DEALER_PAYABLE_STATUSES } };
     case "deliveries":
       return { status: { in: DELIVERY_STATUSES } };
     case "documents":

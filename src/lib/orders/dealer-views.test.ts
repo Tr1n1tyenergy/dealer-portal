@@ -27,7 +27,8 @@ describe("dealerOrderViewWhere", () => {
   it("filters each tab by the spec's statuses", () => {
     assert.deepEqual(dealerOrderViewWhere("all"), {});
     assert.deepEqual(dealerOrderViewWhere("payment"), {
-      status: { in: ["PFI_ISSUED", "AWAITING_PAYMENT", "PAYMENT_EXCEPTION"] },
+      // The same statuses the Pay button counts (Friday polish, A1): a balance is checked per row.
+      status: { in: ["AWAITING_PAYMENT", "PAYMENT_EXCEPTION", "PAYMENT_VERIFICATION"] },
     });
     assert.deepEqual(dealerOrderViewWhere("deliveries"), {
       status: {
