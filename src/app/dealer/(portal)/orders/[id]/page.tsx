@@ -30,6 +30,8 @@ import { bankAccountByNumber, centsToAmount, paymentTotals } from "@/lib/orders/
 import { formatKes } from "@/lib/orders/money";
 import { OrderTrackingNav } from "@/components/dealer/order-tracking-nav";
 import { DealerHeroActions } from "@/components/dealer/dealer-hero-actions";
+import { PayPfiProvider } from "@/components/dealer/pay-pfi-context";
+import { payPfiForOrder } from "@/lib/dealer/pay-pfi";
 import { DealerHeroMedia } from "@/components/dealer/dealer-hero-media";
 import "@/components/dealer/order-tracking.css";
 import "@/app/dealer/dealer-portal-hero.css";
@@ -232,7 +234,7 @@ export default async function DealerOrderPage({ params }: { params: Promise<{ id
   const [order, siblings] = await Promise.all([
     prisma.dealerOrder.findFirst({
       where: { id, dealerOrganizationId: orgId },
-      include: { station: true, lines: true, transports: { orderBy: { position: "asc" } }, proforma: true, payments: true, documents: true },
+      include: { station: true, dealerOrganization: { select: { name: true } }, lines: true, transports: { orderBy: { position: "asc" } }, proforma: true, payments: true, documents: true },
     }),
     prisma.dealerOrder.findMany({
       where: { dealerOrganizationId: orgId },
@@ -340,7 +342,10 @@ export default async function DealerOrderPage({ params }: { params: Promise<{ id
             <span className="ot__submitted">Submitted {formatDateTime(order.createdAt)}</span>
           </div>
 
-          <DealerHeroActions />
+          {/* Pay on this page pays this order, not the oldest PFI the layout picks. */}
+          <PayPfiProvider value={payPfiForOrder(order)}>
+            <DealerHeroActions />
+          </PayPfiProvider>
         </div>
       </section>
 

@@ -46,3 +46,8 @@ export function toPayPfiProps(order: PayableOrderForPayPfi): PayPfiPanelProps | 
     vatRate: order.proforma.vatRate,
   };
 }
+
+/** The Pay button on one order's own page: that order or nothing, never a different PFI. */
+export function payPfiForOrder(order: PayableOrderForPayPfi & { status: DealerOrderStatus }): PayPfiPanelProps | null {
+  return DEALER_PAYABLE_STATUSES.includes(order.status) ? toPayPfiProps(order) : null;
+}

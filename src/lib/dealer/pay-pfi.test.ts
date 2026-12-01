@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { DEALER_PAYABLE_STATUSES, toPayPfiProps } from "./pay-pfi";
+import { DEALER_PAYABLE_STATUSES, payPfiForOrder, toPayPfiProps } from "./pay-pfi";
 
 const order = (payments: { amount: string; status: "SUBMITTED" | "VERIFICATION" | "CONFIRMED" | "REJECTED" }[]) => ({
   id: "o1",
@@ -32,5 +32,18 @@ describe("toPayPfiProps", () => {
 
   it("lets a dealer pay more while a payment is being checked", () => {
     assert.ok(DEALER_PAYABLE_STATUSES.includes("PAYMENT_VERIFICATION"));
+  });
+});
+
+describe("payPfiForOrder (the Pay button on one order's page)", () => {
+  it("pays the order on the page while it waits for payment", () => {
+    const props = payPfiForOrder({ ...order([]), status: "AWAITING_PAYMENT" });
+    assert.equal(props?.orderId, "o1");
+    assert.equal(props?.balance, "1000.00");
+  });
+
+  it("offers nothing once the order has moved past payment, so it never pays a different order", () => {
+    assert.equal(payPfiForOrder({ ...order([]), status: "PAYMENT_CONFIRMED" }), null);
+    assert.equal(payPfiForOrder({ ...order([]), status: "DELIVERED" }), null);
   });
 });
