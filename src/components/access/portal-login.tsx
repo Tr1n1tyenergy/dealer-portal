@@ -34,7 +34,8 @@ export function BrandPanel({
   headline,
   highlight,
   lede,
-  ariaLabel = "Trinity Retail Intelligence",
+  eyebrow = "Trinity Retail Intelligence",
+  ariaLabel = eyebrow,
 }: {
   kicker: string;
   /** First line of the caption (before the highlight line). */
@@ -42,6 +43,7 @@ export function BrandPanel({
   /** Yellow emphasized line (second line). */
   highlight: ReactNode;
   lede: string;
+  eyebrow?: string;
   ariaLabel?: string;
 }) {
   return (
@@ -57,7 +59,7 @@ export function BrandPanel({
           <TrinityLogo variant="dark" height={46} />
           <div className="dl__eyebrow">
             <span className="dl__eyebrow-line" aria-hidden />
-            <span className="dl__eyebrow-text">Trinity Retail Intelligence</span>
+            <span className="dl__eyebrow-text">{eyebrow}</span>
           </div>
         </div>
 

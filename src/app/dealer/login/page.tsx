@@ -8,12 +8,9 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
-  FileText,
   Headphones,
   Lock,
   Mail,
-  Shield,
-  Users,
 } from "lucide-react";
 import { TrinityLogo } from "@/components/brand/trinity-logo";
 import { SUPPORT_EMAIL } from "@/lib/company/contact";
@@ -21,12 +18,6 @@ import { loginErrorMessage } from "@/lib/security/login-errors";
 import { cn } from "@/lib/utils";
 import "@/components/access/portal-auth.css";
 import { SPLASH_START_EVENT, markSplashPending } from "@/lib/ui/loader-routes";
-
-const trust = [
-  { title: "Secure Access", icon: Shield },
-  { title: "Role Based Access", icon: Users },
-  { title: "Audit Logging", icon: FileText },
-] as const;
 
 export default function DealerLoginPage() {
   const router = useRouter();
@@ -77,7 +68,7 @@ export default function DealerLoginPage() {
             <TrinityLogo variant="dark" height={46} />
             <div className="dl__eyebrow">
               <span className="dl__eyebrow-line" aria-hidden />
-              <span className="dl__eyebrow-text">Trinity Retail Intelligence</span>
+              <span className="dl__eyebrow-text">Trinity Dealer Portal</span>
             </div>
           </div>
 
@@ -87,7 +78,7 @@ export default function DealerLoginPage() {
               <span className="dl__eyebrow-text">Dealer Portal</span>
             </div>
             <h1 className="dl__headline">
-              Order fuel for your station, <span>seamlessly.</span>
+              Order fuel, pay your PFI <span>and track the truck.</span>
             </h1>
             <p className="dl__lede">
               Place fuel orders, open PFIs, make payments and track deliveries — all in one
@@ -209,20 +200,6 @@ export default function DealerLoginPage() {
               <ArrowRight className="h-4 w-4" />
             </span>
           </a>
-
-          <div className="dl__trust">
-            {trust.map((item) => {
-              const Icon = item.icon;
-              return (
-                <div key={item.title} className="dl__trust-item">
-                  <div className="dl__trust-icon">
-                    <Icon aria-hidden />
-                  </div>
-                  <div className="dl__trust-title">{item.title}</div>
-                </div>
-              );
-            })}
-          </div>
         </div>
       </section>
     </div>

@@ -109,6 +109,7 @@ export function ActivatePasswordForm({
         headline={brand.headline}
         highlight={brand.highlight}
         lede={brand.lede}
+        eyebrow={portal === "dealer" ? "Trinity Dealer Portal" : undefined}
       />
       <section className="login-panel">
         <div className="login-card-wrap">
