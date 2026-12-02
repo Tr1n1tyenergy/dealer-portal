@@ -22,7 +22,6 @@ import { odooPaymentsEnabled } from "@/lib/integrations/odoo/config";
 import { stageOf, statusLabel } from "@/lib/orders/stages";
 import { paymentSummary, stepCompletionTimes } from "@/lib/orders/staff-views";
 import { dealerTrackerSteps, trackerStepSecondary } from "@/lib/orders/state-machine";
-import { StaffOrderDetailGrid } from "@/components/staff/staff-order-bottom-row";
 import { StaffOrderActions, type StaffWaitingPayment } from "@/components/staff/staff-order-actions";
 import { OrderTransportPanel } from "@/components/orders/order-transport";
 import { transportFromOrder } from "@/lib/orders/transport";
@@ -255,132 +254,128 @@ export default async function StaffOrderDetailsPage({
             </section>
           </div>
 
-          <StaffOrderDetailGrid
-            main={
-              <>
-                <div className="sod-row2">
-                  <section className="so-card sod-details-card">
-                    <div className="so-card__head"><span className="so-ico"><ClipboardList size={15} /></span> Order Details</div>
-                    <div className="sod-fuel">
-                      <span className="so-ico" style={{ width: 40, height: 40 }}><Fuel size={20} /></span>
-                      <div>
-                        <div className="so-cell-sub">Fuel Ordered</div>
-                        <div className="sod-fuel__litres">{litres.toLocaleString("en-US")} L</div>
-                        <div className="sod-fuel__split">{byProduct || "No fuel lines"}</div>
-                      </div>
+          <div className="sod-grid">
+            <div className="sod-col sod-col--main">
+              <div className="sod-row2">
+                <section className="so-card sod-details-card">
+                  <div className="so-card__head"><span className="so-ico"><ClipboardList size={15} /></span> Order Details</div>
+                  <div className="sod-fuel">
+                    <span className="so-ico" style={{ width: 40, height: 40 }}><Fuel size={20} /></span>
+                    <div>
+                      <div className="so-cell-sub">Fuel Ordered</div>
+                      <div className="sod-fuel__litres">{litres.toLocaleString("en-US")} L</div>
+                      <div className="sod-fuel__split">{byProduct || "No fuel lines"}</div>
                     </div>
-                    <dl className="sod-kv">
-                      <div><dt>Order date</dt><dd>{when(order.createdAt)}</dd></div>
-                      <div><dt>Requested delivery</dt><dd>{when(order.requestedDeliveryDate, false) ?? "Not provided"}</dd></div>
-                    </dl>
-                  </section>
+                  </div>
+                  <dl className="sod-kv">
+                    <div><dt>Order date</dt><dd>{when(order.createdAt)}</dd></div>
+                    <div><dt>Requested delivery</dt><dd>{when(order.requestedDeliveryDate, false) ?? "Not provided"}</dd></div>
+                  </dl>
+                </section>
 
-                  <section className="so-card sod-party-card">
-                    <div className="so-card__head"><span className="so-ico"><Building2 size={15} /></span> Dealer &amp; Station Details</div>
-                    <dl className="sod-kv sod-kv--roomy">
-                      <div><dt>Dealer</dt><dd>{order.dealerOrganization.name}</dd></div>
-                      <div><dt>Station</dt><dd>{order.station.tradingName || order.station.name}</dd></div>
-                      <div><dt>Email</dt><dd>{contact?.email || "Not provided"}</dd></div>
-                      <div><dt>Depot</dt><dd>{order.depot?.name ?? "Not assigned"}</dd></div>
-                      {order.truckRegistration ? <div><dt>Truck</dt><dd>{order.truckRegistration}</dd></div> : null}
-                      {order.driverName ? <div><dt>Driver</dt><dd>{order.driverName}</dd></div> : null}
-                    </dl>
-                  </section>
+                <section className="so-card sod-party-card">
+                  <div className="so-card__head"><span className="so-ico"><Building2 size={15} /></span> Dealer &amp; Station Details</div>
+                  <dl className="sod-kv sod-kv--roomy">
+                    <div><dt>Dealer</dt><dd>{order.dealerOrganization.name}</dd></div>
+                    <div><dt>Station</dt><dd>{order.station.tradingName || order.station.name}</dd></div>
+                    <div><dt>Email</dt><dd>{contact?.email || "Not provided"}</dd></div>
+                    <div><dt>Depot</dt><dd>{order.depot?.name ?? "Not assigned"}</dd></div>
+                    {order.truckRegistration ? <div><dt>Truck</dt><dd>{order.truckRegistration}</dd></div> : null}
+                    {order.driverName ? <div><dt>Driver</dt><dd>{order.driverName}</dd></div> : null}
+                  </dl>
+                </section>
+              </div>
+
+              <section className="so-card">
+                <div className="so-card__head"><span className="so-ico"><Truck size={15} /></span> Transportation</div>
+                <OrderTransportPanel lines={order.transports.map(transportFromOrder)} />
+              </section>
+
+              <section className="so-card sod-pay-card" id="payment">
+                <div className="so-card__head"><span className="so-ico"><Layers size={15} /></span> Payment Summary</div>
+                <div className="sod-summary">
+                  <div className="sod-summary__cell">
+                    <div className="sod-summary__label">Amount Paid</div>
+                    <div className="sod-summary__value">{formatKes(pay.paid)}</div>
+                  </div>
+                  <div className="sod-summary__cell">
+                    <div className="sod-summary__label">Amount Due</div>
+                    <div className="sod-summary__value">{pay.due == null ? "—" : formatKes(pay.due)}</div>
+                  </div>
+                  <div className="sod-summary__cell">
+                    <div className="sod-summary__label">Order Total</div>
+                    <div className="sod-summary__value">{formatKes(order.proforma?.amount ?? order.amountDue)}</div>
+                  </div>
                 </div>
-
-                <section className="so-card">
-                  <div className="so-card__head"><span className="so-ico"><Truck size={15} /></span> Transportation</div>
-                  <OrderTransportPanel lines={order.transports.map(transportFromOrder)} />
-                </section>
-
-                <section className="so-card sod-pay-card" id="payment">
-                  <div className="so-card__head"><span className="so-ico"><Layers size={15} /></span> Payment Summary</div>
-                  <div className="sod-summary">
-                    <div className="sod-summary__cell">
-                      <div className="sod-summary__label">Amount Paid</div>
-                      <div className="sod-summary__value">{formatKes(pay.paid)}</div>
+              </section>
+            </div>
+            <div className="sod-col">
+              <section className="so-card sod-docs-card">
+                <div className="so-card__head"><span className="so-ico"><FileText size={15} /></span> Documents</div>
+                <div className="sod-docs">
+                  <div className="sod-doc">
+                    <span className="so-ico"><FileText size={14} /></span>
+                    <div>
+                      <div className="sod-doc__name">Sales quotation</div>
+                      <div className="sod-doc__sub">{order.odooQuotationNumber ? `${order.odooQuotationNumber} · in Odoo` : "Not created yet"}</div>
                     </div>
-                    <div className="sod-summary__cell">
-                      <div className="sod-summary__label">Amount Due</div>
-                      <div className="sod-summary__value">{pay.due == null ? "—" : formatKes(pay.due)}</div>
-                    </div>
-                    <div className="sod-summary__cell">
-                      <div className="sod-summary__label">Order Total</div>
-                      <div className="sod-summary__value">{formatKes(order.proforma?.amount ?? order.amountDue)}</div>
-                    </div>
+                    {order.odooQuotationNumber ? <span className="so-pill so-pill--complete" style={{ marginLeft: "auto" }}>Ready</span> : null}
                   </div>
-                </section>
-              </>
-            }
-            side={
-              <>
-                <section className="so-card sod-docs-card">
-                  <div className="so-card__head"><span className="so-ico"><FileText size={15} /></span> Documents</div>
-                  <div className="sod-docs">
-                    <div className="sod-doc">
+                  <div className="sod-doc">
+                    <span className="so-ico"><FileText size={14} /></span>
+                    <div>
+                      <div className="sod-doc__name">Pro Forma Invoice (PFI)</div>
+                      <div className="sod-doc__sub">{order.proforma ? `${order.proforma.number} · issued ${when(order.proforma.issuedAt, false)}` : "Not issued yet"}</div>
+                    </div>
+                    {order.proforma ? (
+                      <a className="sod-doc__act" href={`/api/orders/${order.id}/pfi`} target="_blank" rel="noopener">View PFI ↗</a>
+                    ) : null}
+                  </div>
+                  {order.payments.map((payment) => (
+                    <div className="sod-doc" key={payment.id}>
+                      <span className="so-ico"><Landmark size={14} /></span>
+                      <div>
+                        <div className="sod-doc__name">Payment record · {formatKes(payment.amount)}</div>
+                        <div className="sod-doc__sub">
+                          {statusLabel(payment.status)} · {when(payment.createdAt)}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  {order.documents.map((doc) => (
+                    <div className="sod-doc" key={doc.id}>
                       <span className="so-ico"><FileText size={14} /></span>
                       <div>
-                        <div className="sod-doc__name">Sales quotation</div>
-                        <div className="sod-doc__sub">{order.odooQuotationNumber ? `${order.odooQuotationNumber} · in Odoo` : "Not created yet"}</div>
+                        <div className="sod-doc__name">{doc.fileName}</div>
+                        <div className="sod-doc__sub">{doc.kind} · {when(doc.createdAt)}</div>
                       </div>
-                      {order.odooQuotationNumber ? <span className="so-pill so-pill--complete" style={{ marginLeft: "auto" }}>Ready</span> : null}
+                      <a className="sod-doc__act" href={`/api/orders/${order.id}/documents/${doc.kind}`} target="_blank" rel="noopener">
+                        View ↗
+                      </a>
                     </div>
-                    <div className="sod-doc">
-                      <span className="so-ico"><FileText size={14} /></span>
-                      <div>
-                        <div className="sod-doc__name">Pro Forma Invoice (PFI)</div>
-                        <div className="sod-doc__sub">{order.proforma ? `${order.proforma.number} · issued ${when(order.proforma.issuedAt, false)}` : "Not issued yet"}</div>
-                      </div>
-                      {order.proforma ? (
-                        <a className="sod-doc__act" href={`/api/orders/${order.id}/pfi`} target="_blank" rel="noopener">View PFI ↗</a>
-                      ) : null}
-                    </div>
-                    {order.payments.map((payment) => (
-                      <div className="sod-doc" key={payment.id}>
-                        <span className="so-ico"><Landmark size={14} /></span>
-                        <div>
-                          <div className="sod-doc__name">Payment record · {formatKes(payment.amount)}</div>
-                          <div className="sod-doc__sub">
-                            {statusLabel(payment.status)} · {when(payment.createdAt)}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                    {order.documents.map((doc) => (
-                      <div className="sod-doc" key={doc.id}>
-                        <span className="so-ico"><FileText size={14} /></span>
-                        <div>
-                          <div className="sod-doc__name">{doc.fileName}</div>
-                          <div className="sod-doc__sub">{doc.kind} · {when(doc.createdAt)}</div>
-                        </div>
-                        <a className="sod-doc__act" href={`/api/orders/${order.id}/documents/${doc.kind}`} target="_blank" rel="noopener">
-                          View ↗
-                        </a>
-                      </div>
-                    ))}
-                  </div>
-                </section>
+                  ))}
+                </div>
+              </section>
+            </div>
+          </div>
 
-                <section className="so-card sod-activity-card">
-                  <div className="so-card__head"><span className="so-ico"><Calendar size={15} /></span> Order Activity</div>
-                  <div className="sod-activity">
-                    {order.history.map((event) => (
-                      <div className="sod-event" key={event.id}>
-                        <span className={`sod-event__dot${event.actorId ? "" : " sod-event__dot--note"}`} />
-                        <div>
-                          <div className="sod-event__title">{event.note || `${statusLabel(event.toStatus)}`}</div>
-                          <div className="sod-event__meta">
-                            {statusLabel(event.toStatus)} · {when(event.createdAt)} · by {actorName(event.actor)}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                    {order.history.length === 0 ? <p className="so-preview__hint">No activity recorded yet.</p> : null}
+          <section className="so-card">
+            <div className="so-card__head"><span className="so-ico"><Calendar size={15} /></span> Order Activity</div>
+            <div className="sod-activity">
+              {order.history.map((event) => (
+                <div className="sod-event" key={event.id}>
+                  <span className={`sod-event__dot${event.actorId ? "" : " sod-event__dot--note"}`} />
+                  <div>
+                    <div className="sod-event__title">{event.note || `${statusLabel(event.toStatus)}`}</div>
+                    <div className="sod-event__meta">
+                      {statusLabel(event.toStatus)} · {when(event.createdAt)} · by {actorName(event.actor)}
+                    </div>
                   </div>
-                </section>
-              </>
-            }
-          />
+                </div>
+              ))}
+              {order.history.length === 0 ? <p className="so-preview__hint">No activity recorded yet.</p> : null}
+            </div>
+          </section>
         </div>
       </div>
     </div>

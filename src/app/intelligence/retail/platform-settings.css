@@ -390,7 +390,6 @@
   letter-spacing: inherit;
   text-transform: inherit;
   color: inherit;
-  white-space: nowrap;
 }
 
 .ps-th-stack > span:not(.ps-th-stack__title) {

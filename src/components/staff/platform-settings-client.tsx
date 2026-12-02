@@ -675,7 +675,11 @@ export function PlatformSettingsClient({
                   <thead>
                     <tr>
                       <th>Station</th>
-                      <th>Dealer (Organisation)</th>
+                      <th>
+                        <span className="ps-th-stack">
+                          <span className="ps-th-stack__title">Dealer (Organisation)</span>
+                        </span>
+                      </th>
                       <th>Fuel</th>
                       <th>
                         <span className="ps-th-stack">

@@ -245,7 +245,7 @@ export default async function StaffHomePage() {
       label: "Dealers Waiting for Orders",
       value: String(waitingDealers.size),
       meta: longest
-        ? `Longest wait: ${longest.name} (${formatWaitDuration(now.getTime() - longest.since.getTime())})`
+        ? `Longest wait: ${longest.name} (${formatWaitDuration(now.getTime() - longest.since.getTime()).replaceAll(" ", "\u00a0")})`
         : "No dealers awaiting payment",
       href: "/intelligence/retail/orders?stage=awaiting-payment",
       tone: "gold",

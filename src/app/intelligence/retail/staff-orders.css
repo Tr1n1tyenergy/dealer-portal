@@ -828,7 +828,7 @@
   margin: 0 !important;
   padding: 0.55rem 0.35rem 0.65rem !important;
   flex: 1 1 auto;
-  align-items: center;
+  align-items: flex-start;
   width: 100%;
   box-sizing: border-box;
   min-height: 0;
@@ -1066,6 +1066,11 @@
 }
 
 /* ---------- Details page grid ---------- */
+.so-card > .po-tx__scroll { margin: 0.85rem 1rem 1rem; }
+.so-card > .po-tx__missing { margin: 0; padding: 0.85rem 1rem 1rem; }
+@media (max-width: 640px) {
+  .so-hero__title-row { flex-direction: column; align-items: flex-start; gap: 0.4rem; }
+}
 .sod-layout {
   display: grid;
   gap: 1rem;
@@ -1082,17 +1087,11 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(18.5rem, 22vw, 22.5rem);
   gap: 1rem;
-  align-items: start;
 }
-.sod-col { display: grid; gap: 1rem; min-width: 0; }
+.sod-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; min-width: 0; }
 .sod-col--main {
   grid-template-rows: auto auto;
   align-content: start;
-}
-.sod-col--side {
-  grid-template-rows: auto minmax(0, 1fr);
-  min-height: 0;
-  overflow: hidden;
 }
 .sod-row2 {
   display: grid;
@@ -1621,16 +1620,12 @@ a.sod-paycard__review { text-decoration: none; color: #1c1600; }
 .sod-doc__name {
   font-weight: 650;
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .sod-doc__sub {
   font-size: var(--tri-font-xs, 0.74rem);
   color: var(--so-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .sod-doc__act {
   margin-left: auto;
@@ -1648,15 +1643,6 @@ a.sod-paycard__review { text-decoration: none; color: #1c1600; }
   flex-direction: column;
   box-sizing: border-box;
   min-width: 0;
-}
-/* Under Documents; fills down to Payment Summary base (column height locked) */
-.sod-activity-card {
-  min-height: 0;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  box-sizing: border-box;
 }
 
 .sod-pay-card .sod-summary {
@@ -1690,17 +1676,10 @@ a.sod-paycard__review { text-decoration: none; color: #1c1600; }
   font-variant-numeric: tabular-nums;
 }
 
-.sod-activity-card .so-card__head { flex: none; }
-.sod-activity {
-  padding: 0.125rem 1rem 0.75rem;
-  display: grid;
-  gap: 0;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
-}
+/* Newest first, down the left column then the right; one column on phones. */
+.sod-activity { padding: 0.125rem 1rem 0.75rem; columns: 24rem 2; column-gap: 2rem; }
+.sod-activity .sod-event { break-inside: avoid; border-top: 0; border-bottom: 1px solid var(--so-line); }
+.sod-activity .sod-event:last-child { border-bottom: 0; }
 .sod-event { display: grid; grid-template-columns: 1.375rem 1fr; gap: 0.625rem; padding: 0.5625rem 0; border-top: 1px solid var(--so-line); font-size: var(--tri-font-sm, 0.84rem); }
 .sod-event:first-child { border-top: 0; }
 .sod-event__dot { width: 0.625rem; height: 0.625rem; border-radius: 50%; background: #2e9e5b; margin: 0.3125rem auto 0; }
@@ -1715,12 +1694,6 @@ a.sod-paycard__review { text-decoration: none; color: #1c1600; }
   .sod-grid { grid-template-columns: minmax(0, 1fr); }
   .so-preview { position: static; order: 2; }
   .sod-row2 { grid-template-columns: minmax(0, 1fr); }
-  .sod-col--side {
-    height: auto !important;
-    grid-template-rows: auto auto;
-    overflow: visible;
-  }
-  .sod-activity-card { max-height: 17.5rem; }
   .so-filters { flex-wrap: wrap; }
   .so-preview__actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
