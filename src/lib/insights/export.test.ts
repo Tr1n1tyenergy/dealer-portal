@@ -74,8 +74,8 @@ describe("analyticsCsv", () => {
     assert.ok(lines.includes('"Paid → booked in Odoo (median hours, orders placed in this period)",0.5'));
     const header = lines.findIndex((l) => l.startsWith("Order,Dealer"));
     assert.ok(header > 0);
-    assert.equal(lines[header + 1], 'DO-1,"Pery, Growers",Kitale,DELIVERED,5000,0,1000000.00,2026-12-03 03:00,1.0,3.0,0.5,,');
-    assert.equal(lines[header + 2], 'DO-2,"Pery, Growers",Kitale,AWAITING_PAYMENT,5000,0,1000000.00,2026-12-03 05:00,3.0,,,,');
+    assert.equal(lines[header + 1], 'DO-1,"Pery, Growers",Kitale,Delivered,5000,0,1000000.00,2026-12-03 03:00,1.0,3.0,0.5,,');
+    assert.equal(lines[header + 2], 'DO-2,"Pery, Growers",Kitale,Awaiting payment,5000,0,1000000.00,2026-12-03 05:00,3.0,,,,');
   });
 
   it("opens cleanly in Excel: UTF-8 marker first and Windows line ends", () => {

@@ -3,30 +3,13 @@
 import { createContext, useContext } from "react";
 import type { PayPfiPanelProps } from "./pay-pfi-panel";
 
-const PayPfiContext = createContext<PayPfiPanelProps | null>(null);
-const PayPfiWaitingContext = createContext(0);
+const OwedPfisContext = createContext<PayPfiPanelProps[]>([]);
 
-/** `value` is the PFI the Pay button opens; `waiting` is how many PFIs the dealer owes (2+ = show the list). */
-export function PayPfiProvider({
-  value,
-  waiting = value ? 1 : 0,
-  children,
-}: {
-  value: PayPfiPanelProps | null;
-  waiting?: number;
-  children: React.ReactNode;
-}) {
-  return (
-    <PayPfiContext.Provider value={value}>
-      <PayPfiWaitingContext.Provider value={waiting}>{children}</PayPfiWaitingContext.Provider>
-    </PayPfiContext.Provider>
-  );
+/** `owed`: the PFIs the hero Pay offers — all the dealer owes, or just one order's on that order's page. */
+export function PayPfiProvider({ owed, children }: { owed: PayPfiPanelProps[]; children: React.ReactNode }) {
+  return <OwedPfisContext.Provider value={owed}>{children}</OwedPfisContext.Provider>;
 }
 
-export function usePayPfiWaiting() {
-  return useContext(PayPfiWaitingContext);
-}
-
-export function usePayPfi() {
-  return useContext(PayPfiContext);
+export function useOwedPfis() {
+  return useContext(OwedPfisContext);
 }

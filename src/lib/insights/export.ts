@@ -2,6 +2,7 @@
 import { formatStockReportDate, nairobiBusinessDate } from "@/lib/stock-reporting/dates";
 import { csvEscape, sanitizeSpreadsheetText } from "@/lib/stock-reporting/records-export";
 import { resolvePeriodBounds } from "@/lib/stock-reporting/staff-reconciliation";
+import { statusLabel } from "@/lib/orders/stages";
 import { NAIROBI_OFFSET_MS } from "@/lib/time/nairobi";
 import { counted, median, stepDuration, STEPS } from "./figures";
 import type { InsightHistory, InsightOrder } from "./live";
@@ -57,7 +58,7 @@ export function analyticsCsv(orders: InsightOrder[], history: InsightHistory[], 
       o.reference,
       o.dealerName,
       o.stationName,
-      o.status,
+      statusLabel(o.status),
       String(litres(o, "PMS")),
       String(litres(o, "AGO")),
       o.amountDue ?? "",

@@ -117,8 +117,8 @@ export default async function StaffHomePage() {
       },
     }),
     prisma.orderStatusHistory.findMany({
-      // Payments come from their own list below, so this one is not shown twice.
-      where: { toStatus: { not: "PAYMENT_SUBMITTED" } },
+      // Payments come from their own list below, so these are not shown twice.
+      where: { toStatus: { notIn: ["PAYMENT_SUBMITTED", "PAYMENT_CONFIRMED"] } },
       take: 12,
       orderBy: { createdAt: "desc" },
       include: {
@@ -326,9 +326,6 @@ export default async function StaffHomePage() {
       icon = "truck";
     } else if (to === "DELIVERED" || to === "RELEASED_TO_DEPOT") {
       icon = "truck";
-      tone = "ok";
-    } else if (to === "PAYMENT_CONFIRMED") {
-      icon = "check";
       tone = "ok";
     }
 

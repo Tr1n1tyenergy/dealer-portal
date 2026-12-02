@@ -290,6 +290,17 @@ export function OrdersManagement({ orders, view, accountEmpty, initialQuery = ""
                             </Link>
                             <span className="do__order-date">{formatDay(order.createdAt)}</span>
                           </div>
+                          {/* Beside the number, so a phone shows it without swiping the table. */}
+                          {order.payable ? (
+                            <Link
+                              href={`/dealer/orders/${order.id}?pay=1`}
+                              className="do__action is-pay"
+                              aria-label={`Pay ${order.reference}`}
+                            >
+                              Pay
+                              <ChevronRight size={13} aria-hidden />
+                            </Link>
+                          ) : null}
                         </div>
                       </td>
                       <td>
@@ -306,17 +317,7 @@ export function OrdersManagement({ orders, view, accountEmpty, initialQuery = ""
                       <td>
                         <span className="do__updated">{relativeTime(order.updatedAt)}</span>
                       </td>
-                      <td className="do__actions">
-                        {order.payable ? (
-                          <Link
-                            href={`/dealer/orders/${order.id}?pay=1`}
-                            className="do__action is-pay"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            Pay
-                            <ChevronRight size={13} aria-hidden />
-                          </Link>
-                        ) : null}
+                      <td>
                         {order.hasPfi ? (
                           <a
                             href={`/api/orders/${order.id}/pfi`}

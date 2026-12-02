@@ -352,7 +352,7 @@ export default async function DealerOrderPage({
           </div>
 
           {/* Pay on this page pays this order, not the oldest PFI the layout picks. */}
-          <PayPfiProvider value={payForThis ? { ...payForThis, initiallyOpen: openPay } : null}>
+          <PayPfiProvider owed={payForThis ? [{ ...payForThis, initiallyOpen: openPay }] : []}>
             <DealerHeroActions />
           </PayPfiProvider>
         </div>

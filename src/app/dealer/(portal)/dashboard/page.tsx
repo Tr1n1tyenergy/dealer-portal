@@ -26,11 +26,11 @@ import {
 import { dealerUnitPriceForStation } from "@/lib/integrations/odoo/dealer-prices";
 import { fulfillmentForStation } from "@/lib/integrations/odoo/quotation-contract";
 import { FuelOrderedPanel } from "@/components/dealer/fuel-ordered-panel";
-import { PayPfiPanel } from "@/components/dealer/pay-pfi-panel";
+import { PayPfiProvider } from "@/components/dealer/pay-pfi-context";
 import { cn } from "@/lib/utils";
 import { DealerHeroMedia } from "@/components/dealer/dealer-hero-media";
-import { DEALER_PAYABLE_STATUSES, heroPay, toPayPfiProps } from "@/lib/dealer/pay-pfi";
-import { PayListLink } from "@/components/dealer/dealer-hero-actions";
+import { DEALER_PAYABLE_STATUSES, toPayPfiProps } from "@/lib/dealer/pay-pfi";
+import { HeroPay } from "@/components/dealer/dealer-hero-actions";
 import { paymentTotals } from "@/lib/orders/payments";
 import "../../dealer-dashboard.css";
 import "../../dealer-portal-hero.css";
@@ -218,9 +218,8 @@ export default async function DealerDashboardPage() {
         (b.proforma?.issuedAt?.getTime() ?? b.createdAt.getTime())
     );
   const oldestPayable = payableOldestFirst[0];
-  // One owed PFI opens directly; several send the dealer to Needs Payment to choose.
-  const pay = heroPay(
-    payableOldestFirst.map((o) => toPayPfiProps({ ...o, dealerOrganization: { name: org?.name ?? orgName } })!)
+  const owed = payableOldestFirst.map(
+    (o) => toPayPfiProps({ ...o, dealerOrganization: { name: org?.name ?? orgName } })!
   );
 
   const onTheWay =
@@ -331,8 +330,9 @@ export default async function DealerDashboardPage() {
             <Link href="/dealer/orders/new" className="dd__btn dd__btn--primary">
               Place an Order
             </Link>
-            {pay?.kind === "pay" ? <PayPfiPanel {...pay.props} variant="inline" /> : null}
-            {pay?.kind === "list" ? <PayListLink count={pay.count} /> : null}
+            <PayPfiProvider owed={owed}>
+              <HeroPay />
+            </PayPfiProvider>
           </div>
         </div>
       </section>

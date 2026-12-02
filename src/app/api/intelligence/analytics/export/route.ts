@@ -2,7 +2,8 @@ import { logActivity } from "@/lib/activity";
 import { jsonError, requirePermissionApi } from "@/lib/api-auth";
 import { analyticsCsv, EXPORT_PERIODS, exportPeriod, type ExportPeriod } from "@/lib/insights/export";
 import { loadOrdersPlaced } from "@/lib/insights/load";
-import { parseIsoDateParam } from "@/lib/stock-reporting/staff-reconciliation";
+import { nairobiBusinessDate } from "@/lib/stock-reporting/dates";
+import { parseIsoDateParam, toIsoDateParam } from "@/lib/stock-reporting/staff-reconciliation";
 
 export const runtime = "nodejs";
 
@@ -19,18 +20,20 @@ export async function GET(req: Request) {
 
   const now = new Date();
   const { start, end, label } = exportPeriod(period as ExportPeriod, date, now);
+  if (start >= now) return jsonError("That period has not started yet.", 400);
+  const day = toIsoDateParam(date ?? nairobiBusinessDate(now));
   const { orders, history } = await loadOrdersPlaced(start, end);
   const csv = analyticsCsv(orders, history, start, end, `${EXPORT_PERIODS[period as ExportPeriod]} · ${label}`);
   await logActivity({
     actorId: auth.session.user.id,
     action: "ANALYTICS_EXPORTED",
     entity: "Analytics",
-    meta: { period, date: rawDate ?? null, orders: orders.length },
+    meta: { period, date: day, orders: orders.length },
   });
   return new Response(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="analytics-${period}-${(rawDate ?? now.toISOString()).slice(0, 10)}.csv"`,
+      "Content-Disposition": `attachment; filename="analytics-${period}-${day}.csv"`,
       "Cache-Control": "private, no-store",
     },
   });

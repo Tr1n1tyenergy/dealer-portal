@@ -5,8 +5,6 @@ import {
   useId,
   useRef,
   useState,
-  startTransition,
-  useActionState,
   useCallback,
 } from "react";
 import { createPortal } from "react-dom";
@@ -23,7 +21,7 @@ import {
   Smartphone,
   X,
 } from "lucide-react";
-import { checkMpesaCodeAction, paymentAction } from "@/lib/orders/actions";
+import { checkMpesaCodeAction, paymentAction, type ActionResult } from "@/lib/orders/actions";
 import { MPESA_MAX_PER_PAYMENT, MPESA_PAYBILL, PFI_BANK_ACCOUNTS, PFI_COMPANY } from "@/lib/company/pfi-settings";
 import { formatMoney } from "@/lib/orders/pfi-totals";
 import { parseSafaricomPhone, toCents } from "@/lib/orders/payments";
@@ -47,6 +45,7 @@ export type PayPfiPanelProps = {
   variant?: "inline" | "bar";
   /** Open the popup on arrival (an order page reached from a "Pay" link). */
   initiallyOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
 };
 
 type BankAccount = (typeof PFI_BANK_ACCOUNTS)[number];
@@ -70,10 +69,18 @@ export function PayPfiPanel(props: PayPfiPanelProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const variant = props.variant ?? "inline";
 
+  const { onOpenChange } = props;
+  const change = useCallback(
+    (next: boolean) => {
+      setOpen(next);
+      onOpenChange?.(next);
+    },
+    [onOpenChange],
+  );
   const close = useCallback(() => {
-    setOpen(false);
+    change(false);
     requestAnimationFrame(() => triggerRef.current?.focus());
-  }, []);
+  }, [change]);
 
   useEffect(() => {
     if (!open) return;
@@ -101,7 +108,7 @@ export function PayPfiPanel(props: PayPfiPanelProps) {
           ref={triggerRef}
           type="button"
           className={`pay-cta__btn ${open ? "is-open" : ""}`}
-          onClick={() => setOpen(true)}
+          onClick={() => change(true)}
           disabled={!eligible}
           title={eligible ? undefined : "Payment is not available for this order yet"}
         >
@@ -146,7 +153,9 @@ function PayPfiModal({
   const [method, setMethod] = useState<Method>("manual");
   const [bankIndex, setBankIndex] = useState(0);
   const [showBreakdown, setShowBreakdown] = useState(false);
-  const [state, formAction, pending] = useActionState(paymentAction, null);
+  // Not useActionState: it ties the answer to the page refresh, which can hang and leave a saved payment on "Submitting…".
+  const [state, setState] = useState<ActionResult>(null);
+  const [pending, setPending] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [clientError, setClientError] = useState<string | null>(null);
   // M-PESA
@@ -212,7 +221,12 @@ function PayPfiModal({
       data.set("bankAccountNumber", PFI_BANK_ACCOUNTS[bankIndex].accountNumber);
     }
     setAttempted(true);
-    startTransition(() => formAction(data));
+    setPending(true);
+    paymentAction(null, data)
+      .then(setState, () =>
+        setState({ error: "We couldn't tell whether your payment was sent. Refresh the page and check before paying again." }),
+      )
+      .finally(() => setPending(false));
   }
 
   const error = clientError ?? state?.error ?? null;

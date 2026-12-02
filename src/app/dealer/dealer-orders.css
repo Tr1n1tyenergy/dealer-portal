@@ -363,12 +363,6 @@
   background: #f5f8fc;
 }
 
-.do__actions {
-  display: flex;
-  gap: 0.4rem;
-  flex-wrap: wrap;
-}
-
 .do__action.is-pay {
   background: var(--do-yellow);
   border-color: var(--do-yellow);

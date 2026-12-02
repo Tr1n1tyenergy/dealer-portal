@@ -187,7 +187,7 @@ export function StaffAnalytics({ data }: { data: AnalyticsData }) {
                 </label>
                 <label>
                   <span>that includes</span>
-                  <input type="date" name="date" defaultValue={nairobiToday()} required />
+                  <input type="date" name="date" defaultValue={nairobiToday()} max={nairobiToday()} required />
                 </label>
                 <button type="submit">Export CSV</button>
               </form>

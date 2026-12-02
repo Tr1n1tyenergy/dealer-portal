@@ -7,6 +7,7 @@
   gap: 0.65rem;
   margin-top: 1.05rem;
 }
+.dp-hero-actions:empty { display: none; }
 
 .dp-hero-actions__place {
   display: inline-flex;

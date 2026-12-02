@@ -10,6 +10,8 @@ import {
 } from "@/lib/orders/dealer-views";
 import { OrdersManagement } from "@/components/dealer/orders-management";
 import { DealerHeroActions } from "@/components/dealer/dealer-hero-actions";
+import { PayPfiProvider } from "@/components/dealer/pay-pfi-context";
+import { loadOwedPfis } from "@/lib/dealer/owed-pfis";
 import { payPfiForOrder } from "@/lib/dealer/pay-pfi";
 import { DealerHeroMedia } from "@/components/dealer/dealer-hero-media";
 import "../../dealer-orders.css";
@@ -47,7 +49,7 @@ async function MyOrdersContent({
   const view = parseDealerOrderView(rawView);
   const query = (typeof rawQuery === "string" ? rawQuery : "").trim().slice(0, 100);
 
-  const [orders, totalOrders] = await Promise.all([
+  const [orders, totalOrders, owed] = await Promise.all([
     prisma.dealerOrder.findMany({
       where: { dealerOrganizationId: orgId, ...dealerOrderViewWhere(view) },
       select: {
@@ -66,6 +68,8 @@ async function MyOrdersContent({
       orderBy: { createdAt: "desc" },
     }),
     prisma.dealerOrder.count({ where: { dealerOrganizationId: orgId } }),
+    // Read again here: the layout keeps its own from the first load while the dealer moves between pages.
+    loadOwedPfis(orgId),
   ]);
 
   // A row is payable when its PFI still has money owed; Needs Payment shows only those.
@@ -85,7 +89,9 @@ async function MyOrdersContent({
           </div>
           <h1>Your Orders</h1>
           <p>Every fuel order from submission to delivery.</p>
-          <DealerHeroActions />
+          <PayPfiProvider owed={owed}>
+            <DealerHeroActions />
+          </PayPfiProvider>
         </div>
       </section>
 

@@ -21,8 +21,7 @@ export function DealerShell({
   name,
   email,
   unread,
-  payPfi,
-  payPfiWaiting,
+  owed,
 }: {
   children: React.ReactNode;
   orgName: string;
@@ -31,9 +30,8 @@ export function DealerShell({
   email: string;
   /** Unread messages in the dealer's visible chats. */
   unread: number;
-  /** Oldest owed PFI and how many are owed: hero Pay opens it when it is the only one, else lists them. */
-  payPfi?: PayPfiPanelProps | null;
-  payPfiWaiting?: number;
+  /** PFIs with money left to pay, oldest first. */
+  owed: PayPfiPanelProps[];
 }) {
   const pathname = usePathname();
   const view = useSearchParams().get("view");
@@ -42,7 +40,7 @@ export function DealerShell({
   useQuickSearchShortcut();
 
   return (
-    <PayPfiProvider value={payPfi ?? null} waiting={payPfiWaiting}>
+    <PayPfiProvider owed={owed}>
       <div className="dp-shell">
         <header className="dp-topbar">
           <div className="dp-topbar__brand">
