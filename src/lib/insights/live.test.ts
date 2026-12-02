@@ -98,12 +98,16 @@ describe("eventText", () => {
   const e = { reference: "DO-1", dealerName: "Beekey", stationName: "Magumu", depotName: "Lake Oil Nairobi" };
   it("words each status for people", () => {
     assert.equal(eventText({ ...e, toStatus: "SUBMITTED" }), "Beekey placed DO-1");
-    assert.equal(eventText({ ...e, toStatus: "PFI_ISSUED" }), "PFI issued for DO-1");
+    assert.equal(eventText({ ...e, toStatus: "PFI_ISSUED" }), "PFI issued to Beekey for DO-1");
+    assert.equal(eventText({ ...e, toStatus: "PFI_ISSUED", pfiNumber: "PFI-9" }), "PFI issued to Beekey (PFI-9)");
     assert.equal(eventText({ ...e, toStatus: "PAYMENT_SUBMITTED" }), "Beekey submitted payment for DO-1");
-    assert.equal(eventText({ ...e, toStatus: "PAYMENT_CONFIRMED" }), "Payment confirmed for DO-1");
+    assert.equal(eventText({ ...e, toStatus: "PAYMENT_CONFIRMED" }), "Payment confirmed for DO-1 (Beekey)");
     assert.equal(eventText({ ...e, toStatus: "RELEASED_TO_DEPOT" }), "DO-1 released to Lake Oil Nairobi");
     assert.equal(eventText({ ...e, toStatus: "RELEASED_TO_DEPOT", depotName: null }), "DO-1 released to the depot");
-    assert.equal(eventText({ ...e, toStatus: "DISPATCHED" }), "DO-1 left the depot");
+    for (const toStatus of ["DISPATCHED", "IN_TRANSIT"]) {
+      assert.equal(eventText({ ...e, toStatus }), "DO-1 is in transit from Lake Oil Nairobi");
+      assert.equal(eventText({ ...e, toStatus, depotName: null }), "DO-1 is in transit");
+    }
     assert.equal(eventText({ ...e, toStatus: "DELIVERED" }), "DO-1 delivered to Magumu");
     assert.equal(eventText({ ...e, toStatus: "PAYMENT_EXCEPTION" }), "DO-1: Payment exception");
   });

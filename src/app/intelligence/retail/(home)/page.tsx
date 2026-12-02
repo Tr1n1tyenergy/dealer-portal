@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { eventText } from "@/lib/insights/live";
 import { canUser } from "@/lib/permissions";
 import { requireInternal } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
@@ -116,6 +117,8 @@ export default async function StaffHomePage() {
       },
     }),
     prisma.orderStatusHistory.findMany({
+      // Payments come from their own list below, so this one is not shown twice.
+      where: { toStatus: { not: "PAYMENT_SUBMITTED" } },
       take: 12,
       orderBy: { createdAt: "desc" },
       include: {
@@ -314,32 +317,17 @@ export default async function StaffHomePage() {
   }
 
   for (const h of recentHistory) {
-    const dealer = h.order.dealerOrganization.name;
     const ref = h.order.reference;
     const to = h.toStatus;
-    let text = `${ref} updated to ${to.replaceAll("_", " ").toLowerCase()}`;
     let icon: StaffHomeActivity["icon"] = "doc";
     let tone: StaffHomeActivity["tone"] = "info";
 
-    if (to === "PFI_ISSUED") {
-      const pfi = h.order.proforma?.number;
-      text = pfi
-        ? `PFI issued to ${dealer} (${pfi})`
-        : `PFI issued to ${dealer} for ${ref}`;
-      icon = "doc";
-    } else if (to === "IN_TRANSIT" || to === "DISPATCHED") {
-      const depot = h.order.depot?.name;
-      text = depot
-        ? `${ref} is currently in transit from ${depot}`
-        : `${ref} is currently in transit`;
+    if (to === "IN_TRANSIT" || to === "DISPATCHED") {
       icon = "truck";
     } else if (to === "DELIVERED" || to === "RELEASED_TO_DEPOT") {
-      const station = h.order.station.tradingName || h.order.station.name;
-      text = `${ref} released to ${station}`;
       icon = "truck";
       tone = "ok";
     } else if (to === "PAYMENT_CONFIRMED") {
-      text = `${dealer} payment confirmed for ${ref}`;
       icon = "check";
       tone = "ok";
     }
@@ -347,7 +335,14 @@ export default async function StaffHomePage() {
     feed.push({
       id: `hist-${h.id}`,
       at: h.createdAt,
-      text,
+      text: eventText({
+        toStatus: to,
+        reference: ref,
+        dealerName: h.order.dealerOrganization.name,
+        stationName: h.order.station.tradingName || h.order.station.name,
+        depotName: h.order.depot?.name,
+        pfiNumber: h.order.proforma?.number,
+      }),
       timeLabel: relativeTimeLabel(h.createdAt, now),
       href: `/intelligence/retail/orders?q=${encodeURIComponent(ref)}`,
       tone,

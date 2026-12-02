@@ -85,20 +85,22 @@ export function eventText(e: {
   dealerName: string;
   stationName: string;
   depotName?: string | null;
+  pfiNumber?: string | null;
 }): string {
   switch (e.toStatus) {
     case "SUBMITTED":
       return `${e.dealerName} placed ${e.reference}`;
     case "PFI_ISSUED":
-      return `PFI issued for ${e.reference}`;
+      return `PFI issued to ${e.dealerName} ${e.pfiNumber ? `(${e.pfiNumber})` : `for ${e.reference}`}`;
     case "PAYMENT_SUBMITTED":
       return `${e.dealerName} submitted payment for ${e.reference}`;
     case "PAYMENT_CONFIRMED":
-      return `Payment confirmed for ${e.reference}`;
+      return `Payment confirmed for ${e.reference} (${e.dealerName})`;
     case "RELEASED_TO_DEPOT":
       return `${e.reference} released to ${e.depotName || "the depot"}`;
     case "DISPATCHED":
-      return `${e.reference} left the depot`;
+    case "IN_TRANSIT":
+      return `${e.reference} is in transit${e.depotName ? ` from ${e.depotName}` : ""}`;
     case "DELIVERED":
       return `${e.reference} delivered to ${e.stationName}`;
     default:
