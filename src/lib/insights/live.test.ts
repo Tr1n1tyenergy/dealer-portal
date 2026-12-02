@@ -58,6 +58,16 @@ describe("stuckOrders", () => {
     }
   });
 
+  it("flags an order stuck in the booking steps", () => {
+    const limits = { ORDER_BOOKED: 2, WAITING_KRA_INVOICE: 2, KRA_INVOICE_RECEIVED: 4, DEPOT_DOCS_RECEIVED: 24 } as const;
+    for (const [status, hours] of Object.entries(limits)) {
+      assert.equal(STUCK_LIMIT_HOURS[status as DealerOrderStatus], hours, status);
+      const before = order(status as DealerOrderStatus, { updatedAt: new Date(now.getTime() - (hours - 1) * HOUR) });
+      const after = order(status as DealerOrderStatus, { updatedAt: new Date(now.getTime() - (hours + 1) * HOUR) });
+      assert.deepEqual(stuckOrders([before, after], [], now).map((s) => s.id), [after.id], status);
+    }
+  });
+
   it("never marks statuses without a limit", () => {
     assert.deepEqual(stuckOrders([order("DELIVERED", { updatedAt: new Date(0) }), order("CANCELLED", { updatedAt: new Date(0) })], [], now), []);
   });
