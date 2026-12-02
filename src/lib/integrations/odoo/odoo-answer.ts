@@ -1,4 +1,16 @@
-const plain = (value: unknown) => (typeof value === "string" ? value.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() : "");
+/** Decoded after the tags are stripped, `&amp;` last so "&amp;lt;" reads "&lt;". */
+const ENTITIES: [RegExp, string][] = [
+  [/&lt;/g, "<"],
+  [/&gt;/g, ">"],
+  [/&quot;/g, '"'],
+  [/&#39;/g, "'"],
+  [/&nbsp;/g, " "],
+  [/&amp;/g, "&"],
+];
+const plain = (value: unknown) =>
+  typeof value === "string"
+    ? ENTITIES.reduce((text, [entity, char]) => text.replace(entity, char), value.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim()
+    : "";
 
 /**
  * What an Odoo button handed back instead of acting: a warning to show, or a window for a person
