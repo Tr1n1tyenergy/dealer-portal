@@ -144,7 +144,7 @@ export type WaitingPaymentOrder = {
 };
 
 const shortKes = (amount: string) =>
-  `KES ${Number(amount).toLocaleString("en-GB", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+  `KES ${Number(amount).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** "Equity", "KCB": the bank a manual payment went to, short. */
 export function bankShort(accountNumber: string | null) {

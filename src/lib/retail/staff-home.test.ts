@@ -35,9 +35,14 @@ describe("paymentTasks", () => {
         { amount: "600000.00", odooState: "draft" },
       ]),
     ]);
-    assert.equal(task.description, "KES 250,000 by M-PESA · KES 600,000 manual (KCB) · Draft in Odoo");
+    assert.equal(task.description, "KES 250,000.00 by M-PESA · KES 600,000.00 manual (KCB) · Draft in Odoo");
     assert.equal(task.badge, "2 waiting");
     assert.equal(task.badgeTone, "pending");
+  });
+
+  it("always shows cents", () => {
+    const [task] = paymentTasks([order(1, [{ amount: "5401883.5", odooState: "draft" }])]);
+    assert.equal(task.description, "KES 5,401,883.50 manual (KCB) · Draft in Odoo");
   });
 
   it("flags an Odoo error on the row", () => {
