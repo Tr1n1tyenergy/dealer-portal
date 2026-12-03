@@ -510,15 +510,15 @@ export default async function DealerOrderPage({ params }: { params: Promise<{ id
                   </div>
                 </header>
                 <dl className="ot__pay-sum">
-                  <div>
+                  <div className="ot__pay-sum-cell">
                     <dt>Paid</dt>
                     <dd>{formatKes(centsToAmount(totals.confirmedCents))}</dd>
                   </div>
-                  <div>
+                  <div className="ot__pay-sum-cell">
                     <dt>Waiting</dt>
                     <dd>{formatKes(centsToAmount(totals.waitingCents))}</dd>
                   </div>
-                  <div>
+                  <div className="ot__pay-sum-cell">
                     <dt>Balance</dt>
                     <dd>{totals.balanceCents == null ? "—" : formatKes(centsToAmount(totals.balanceCents))}</dd>
                   </div>
@@ -531,15 +531,17 @@ export default async function DealerOrderPage({ params }: { params: Promise<{ id
                       p.status === "CONFIRMED" ? "Confirmed" : p.status === "REJECTED" ? "Flagged" : "Waiting for Trinity";
                     return (
                       <li key={p.id} className="ot__pay">
-                        <div>
+                        <div className="ot__pay-main">
                           <strong>
                             {p.method === "MPESA_CODE" ? `M-PESA · ${p.mpesaCode}` : `Manual · ${p.bankReference ?? "no reference"}`}
                           </strong>
-                          <span>
+                          <span className="ot__pay-meta">
                             {formatDateTime(p.createdAt)}
                             {account ? ` · ${account.bank.split(" ")[0]} ${account.accountNumber}` : ""}
                           </span>
-                          {p.status === "REJECTED" && p.reviewNote ? <span>Flagged: “{p.reviewNote}”</span> : null}
+                          {p.status === "REJECTED" && p.reviewNote ? (
+                            <span className="ot__pay-note">Flagged: “{p.reviewNote}”</span>
+                          ) : null}
                         </div>
                         <div className="ot__pay-side">
                           <b>{formatKes(p.amount)}</b>
