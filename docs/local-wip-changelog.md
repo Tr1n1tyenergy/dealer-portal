@@ -183,6 +183,28 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-03 — Depot order detail: Station/Destination use station name
+
+- Dealer & Destination card no longer prefers `tradingName` (often the dealer legal name) for Station and Destination; uses `station.name` first (e.g. Kabati Kitui).
+- Same preference on depot orders list + home. Files: `orders/[id]/page.tsx`, `orders/page.tsx`, `dashboard/page.tsx`.
+
+### 2026-12-03 — Depot login hero: two-line headline
+
+- Brand panel now reads “Reliable operations for” / “a stronger tomorrow.” (yellow) instead of orphaning “a” on its own line.
+- File: `src/app/depot/login/page.tsx`.
+
+### 2026-12-03 — Depot detail tracker: docs completed → Loading until release
+
+- When status is `DEPOT_DOCS_RECEIVED` (and other loading statuses), "Documents at depot" is **Completed** and **Loading** is active.
+- **On the Way** becomes active only after Release Truck (`IN_TRANSIT` / dispatched).
+- File: `src/lib/depots/orders-tracker.ts` (`depotDetailTrackerSteps`).
+
+### 2026-12-03 — Defer Odoo payment draft until staff Confirm & Receipt
+
+- Dealer Pay PFI submit no longer calls `pushPaymentToOdoo`; portal stores the payment only.
+- Staff confirm creates the `account.payment` draft (if missing) then posts it; flag cancels a draft only when one exists.
+- Tests updated for Equity-only + deferred draft. Files: `src/lib/orders/service.ts`, `payments.db.test.ts`, `order-input.db.test.ts`.
+
 ### 2026-12-03 — Fix production build (depot CSS + tracker export)
 
 - Vercel production/preview failed after #114/#113: `depot-home.css` unclosed `.dp-home__donut-n` block; `depotDetailTrackerSteps` imported but missing.

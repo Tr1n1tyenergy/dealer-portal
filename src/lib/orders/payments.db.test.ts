@@ -94,8 +94,8 @@ describe(
         assert.equal(payment.method, "MANUAL");
         assert.equal(payment.amount, "400.00");
         assert.equal(payment.bankAccountNumber, EQUITY);
-        assert.equal(payment.odooState, "draft");
-        assert.ok((payment.odooPaymentId ?? 0) > 900000);
+        assert.equal(payment.odooPaymentId, null);
+        assert.equal(payment.odooState, null);
       });
 
       it("takes a second payment while the first is waiting", async () => {
@@ -190,18 +190,36 @@ describe(
         );
       });
 
-      it("keeps the payment and records the Odoo error when the draft fails", async () => {
+      it("does not create an Odoo draft when the dealer submits, even if Odoo is reachable", async () => {
         const order = await payableOrder();
+        let drafts = 0;
+        const counting = odooWith({
+          createPaymentDraft: async () => {
+            drafts += 1;
+            return { id: 900001, state: "draft" };
+          },
+        });
+        const { paymentId } = await service.submitPayment(
+          { orderId: order.id, actorId, dealerOrganizationId: organizationId, method: "MANUAL", amount: "100", bankReference: `FTX-${run}`, bankAccountNumber: EQUITY },
+          counting
+        );
+        const payment = await prisma.paymentRecord.findUniqueOrThrow({ where: { id: paymentId } });
+        assert.equal(drafts, 0);
+        assert.equal(payment.odooPaymentId, null);
+        assert.equal(payment.odooError, null);
+      });
+
+      it("records the Odoo error on staff confirm when the draft cannot be created, then retry can create it", async () => {
+        const order = await payableOrder();
+        const { paymentId } = await manual(order.id, "100", `FTX2-${run}`);
         const broken = odooWith({
           createPaymentDraft: async () => {
             throw new Error("Odoo could not be reached.");
           },
         });
-        const { paymentId } = await service.submitPayment(
-          { orderId: order.id, actorId, dealerOrganizationId: organizationId, method: "MANUAL", amount: "100", bankReference: `FTX-${run}`, bankAccountNumber: EQUITY },
-          broken
-        );
+        assert.equal(await service.reviewPayment(paymentId, staffId, true, undefined, broken), "odoo-failed");
         const payment = await prisma.paymentRecord.findUniqueOrThrow({ where: { id: paymentId } });
+        assert.equal(payment.status, "SUBMITTED");
         assert.equal(payment.odooPaymentId, null);
         assert.match(payment.odooError ?? "", /could not be reached/);
 
@@ -243,7 +261,7 @@ describe(
         assert.equal(await status(order.id), "PAYMENT_VERIFICATION");
       });
 
-      it("flags a payment, cancels its draft and frees the reference", async () => {
+      it("flags a payment with no Odoo draft and frees the reference", async () => {
         const order = await payableOrder();
         const ref = `FTFLAG-${run}`;
         const { paymentId } = await manual(order.id, "400", ref);
@@ -251,11 +269,24 @@ describe(
         const saved = await payment(paymentId);
         assert.equal(saved.status, "REJECTED");
         assert.equal(saved.claimKey, null);
-        assert.equal(saved.odooState, "cancel");
+        assert.equal(saved.odooPaymentId, null);
+        assert.equal(saved.odooState, null);
         assert.equal(saved.reviewNote, "Not on the Equity statement");
         assert.equal(await status(order.id), "PAYMENT_EXCEPTION");
         await manual(order.id, "400", ref);
         assert.equal(await status(order.id), "PAYMENT_VERIFICATION");
+      });
+
+      it("flags a payment and cancels its Odoo draft when one already exists", async () => {
+        const order = await payableOrder();
+        const ref = `FTFLAG2-${run}`;
+        const { paymentId } = await manual(order.id, "400", ref);
+        await service.retryPaymentOdoo(paymentId, staffId);
+        assert.ok((await payment(paymentId)).odooPaymentId);
+        assert.equal(await service.reviewPayment(paymentId, staffId, false, "Not on the Equity statement"), "done");
+        const saved = await payment(paymentId);
+        assert.equal(saved.status, "REJECTED");
+        assert.equal(saved.odooState, "cancel");
       });
 
       it("reviews a payment once when five confirmations arrive together", async () => {
@@ -290,6 +321,7 @@ describe(
       it("flags a payment Odoo already posted without undoing it in Odoo", async () => {
         const order = await payableOrder();
         const { paymentId } = await manual(order.id, "400");
+        await service.retryPaymentOdoo(paymentId, staffId);
         const posted = odooWith({ cancelPayment: async (id: number) => ({ id, state: "posted" }) });
         assert.equal(await service.reviewPayment(paymentId, staffId, false, "Wrong order", posted), "done");
         const saved = await payment(paymentId);
@@ -312,19 +344,30 @@ describe(
         assert.equal(await service.reviewPayment(paymentId, staffId, true), "done");
       });
 
-      it("confirms portal-only a payment sent while Odoo payments were off", async () => {
+      it("creates the Odoo draft and posts it when staff confirm a payment that has no draft yet", async () => {
         const order = await payableOrder("PAYMENT_VERIFICATION");
-        const offPeriod = await prisma.paymentRecord.create({
+        const waiting = await prisma.paymentRecord.create({
           data: { orderId: order.id, amount: "1000.00", status: "SUBMITTED", method: "MANUAL", bankAccountNumber: EQUITY, bankReference: `FTOFF-${run}` },
         });
-        let calls = 0;
-        const count = async () => {
-          calls += 1;
-          throw new Error("Odoo must not be called");
-        };
-        const none = odooWith({ createPaymentDraft: count, postPayment: count, cancelPayment: count });
-        assert.equal(await service.reviewPayment(offPeriod.id, staffId, true, undefined, none), "done");
-        assert.equal(calls, 0);
+        let drafts = 0;
+        let posts = 0;
+        const counting = odooWith({
+          createPaymentDraft: async () => {
+            drafts += 1;
+            return { id: 900010, state: "draft" };
+          },
+          postPayment: async (id: number) => {
+            posts += 1;
+            return { id, state: "posted" };
+          },
+        });
+        assert.equal(await service.reviewPayment(waiting.id, staffId, true, undefined, counting), "done");
+        assert.equal(drafts, 1);
+        assert.equal(posts, 1);
+        const saved = await payment(waiting.id);
+        assert.equal(saved.status, "CONFIRMED");
+        assert.equal(saved.odooPaymentId, 900010);
+        assert.equal(saved.odooState, "posted");
       });
 
       it("never pushes a reviewed payment to Odoo", async () => {

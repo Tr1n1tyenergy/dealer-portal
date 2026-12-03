@@ -88,7 +88,8 @@ export default async function DepotOrderDetailPage({
   const historyTo = (status: string) =>
     order.history.find((h) => h.toStatus === status)?.createdAt ?? null;
 
-  const stationName = order.station.tradingName || order.station.name || "—";
+  // Prefer the station site name (e.g. Kabati Kitui), not tradingName which often repeats the dealer.
+  const stationName = order.station.name?.trim() || order.station.tradingName?.trim() || "—";
   const productLine = order.lines.map((l) => l.product).filter(Boolean).join(" & ") || "—";
 
   const steps = depotDetailTrackerSteps(order.status, {

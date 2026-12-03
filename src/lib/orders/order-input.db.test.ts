@@ -86,7 +86,7 @@ describe(
       const o = await order("AWAITING_PAYMENT");
 
       await assert.rejects(
-        service.submitPayment({ orderId: o.id, actorId, dealerOrganizationId: organizationId, method: "MANUAL", amount: "-999999abc", bankReference: `FT-${o.id}`, bankAccountNumber: "1289725640" }),
+        service.submitPayment({ orderId: o.id, actorId, dealerOrganizationId: organizationId, method: "MANUAL", amount: "-999999abc", bankReference: `FT-${o.id}`, bankAccountNumber: "1080281394514" }),
         rules.OrderInputError
       );
 
@@ -98,7 +98,7 @@ describe(
       const o = await order("AWAITING_PAYMENT");
       await prisma.proFormaInvoice.create({ data: { orderId: o.id, number: `PFI-${o.id}`, amount: "1070150.00" } });
 
-      await service.submitPayment({ orderId: o.id, actorId, dealerOrganizationId: organizationId, method: "MANUAL", amount: "1,070,150", bankReference: `FT-${o.id}`, bankAccountNumber: "1289725640" });
+      await service.submitPayment({ orderId: o.id, actorId, dealerOrganizationId: organizationId, method: "MANUAL", amount: "1,070,150", bankReference: `FT-${o.id}`, bankAccountNumber: "1080281394514" });
 
       const record = await prisma.paymentRecord.findFirstOrThrow({ where: { orderId: o.id } });
       assert.equal(record.amount, "1070150.00");
