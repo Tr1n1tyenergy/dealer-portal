@@ -3,14 +3,14 @@
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { destinationLabel, loaderFor, routeKey, rscTarget, viewHasArrived, type LoaderKind } from "@/lib/ui/loader-routes";
-import { contentSignature, contentRoot, splashIsCovering } from "@/lib/ui/loader-content";
+import { contentSignature, splashIsCovering } from "@/lib/ui/loader-content";
 import { lockPageBehindLoader } from "@/lib/ui/loader-lock";
 import { PageLoader, PortalLoader } from "./brand-loaders";
 
 /**
  * Covers the page from the click until the destination view is on screen.
- * Leaves the instant the URL has moved and the route skeleton is gone — never longer.
- * Always sits flush under the portal header; never covers or collapses the chrome.
+ * Portal orbit = full viewport over headers; page skeleton = flush under chrome.
+ * Leaves once the URL has moved and the route skeleton is gone — never longer.
  */
 type Bridge = { start: (target?: string) => void; stop: () => void };
 let bridge: Bridge | null = null;
@@ -20,7 +20,8 @@ let fetchPatched = false;
 let lastChromeOffset = 0;
 
 const FALLBACK_CHROME_OFFSET_PX = 68; // 4.25rem at default root
-const MAX_WAIT_MS = 8_000;
+/** Safety only — original design max; do not outlast a ready destination. */
+const MAX_WAIT_MS = 4_000;
 
 function keepLoaderChrome(el: HTMLElement) {
   return (
@@ -28,12 +29,14 @@ function keepLoaderChrome(el: HTMLElement) {
     el.classList.contains("bl-splash") ||
     el.classList.contains("a11y-menu") ||
     el.classList.contains("sp-header") ||
-    el.classList.contains("dp-topbar")
+    el.classList.contains("dp-topbar") ||
+    el.classList.contains("tri-header") ||
+    el.classList.contains("msh-head")
   );
 }
 
 function chromeBar() {
-  return document.querySelector<HTMLElement>(".dp-topbar, .sp-header");
+  return document.querySelector<HTMLElement>(".dp-topbar, .sp-header, .tri-header, .msh-head");
 }
 
 /**
@@ -58,6 +61,11 @@ function headerOffset() {
 
 function publishChromeOffset(px: number) {
   document.documentElement.style.setProperty("--bl-chrome-offset", `${px}px`);
+}
+
+function setCoverMode(mode: "full" | "chrome" | null) {
+  if (mode) document.documentElement.setAttribute("data-bl-cover", mode);
+  else document.documentElement.removeAttribute("data-bl-cover");
 }
 
 function isViewNavigation(input: RequestInfo | URL, init?: RequestInit) {
@@ -100,18 +108,6 @@ function address() {
   return `${window.location.pathname}${window.location.search}`;
 }
 
-/** True once the URL has left the start page and the destination content is showing. */
-function destinationIsLive(from: string, startSignature: string) {
-  const here = routeKey(address());
-  if (here === routeKey(from)) return false;
-  const signature = contentSignature();
-  if (signature === "loading") return false;
-  // Login/access and other pages without a portal shell.
-  if (!signature || !startSignature) return true;
-  // Soft nav can update the URL a frame before React swaps the view.
-  return signature !== startSignature;
-}
-
 export function ViewChangeLoader() {
   const [pending, setPending] = useState(false);
   const [top, setTop] = useState(0);
@@ -123,12 +119,12 @@ export function ViewChangeLoader() {
     let expected: string | null = null;
     let startSignature = "";
     let startedAt = 0;
-    let frames = 0;
-    let paintedBeforeWatch = false;
+    let kind: LoaderKind = "page";
     let raf = 0;
     let unlock: (() => void) | null = null;
     let observer: MutationObserver | null = null;
     let resizeObserver: ResizeObserver | null = null;
+    let paintArmed = false;
 
     const syncTop = () => {
       const nextTop = headerOffset();
@@ -142,7 +138,7 @@ export function ViewChangeLoader() {
       const bar = chromeBar();
       if (!bar || typeof ResizeObserver === "undefined") return;
       resizeObserver = new ResizeObserver(() => {
-        if (!showing) return;
+        if (!showing || kind === "portal") return;
         syncTop();
       });
       resizeObserver.observe(bar);
@@ -153,8 +149,8 @@ export function ViewChangeLoader() {
       from = "";
       expected = null;
       startSignature = "";
-      frames = 0;
-      paintedBeforeWatch = false;
+      paintArmed = false;
+      kind = "page";
       window.cancelAnimationFrame(raf);
       raf = 0;
       observer?.disconnect();
@@ -163,6 +159,7 @@ export function ViewChangeLoader() {
       resizeObserver = null;
       unlock?.();
       unlock = null;
+      setCoverMode(null);
       // Drop the overlay in the same turn — no fade that outlasts the destination.
       flushSync(() => setPending(false));
     };
@@ -176,25 +173,8 @@ export function ViewChangeLoader() {
       const here = address();
       const signature = contentSignature();
 
-      if (!expected) {
-        if (
-          viewHasArrived({
-            from,
-            expected: null,
-            here,
-            startSignature,
-            signature,
-          })
-        ) {
-          return true;
-        }
-        if (frames > 2 && signature !== "loading" && signature !== startSignature) return true;
-        if (frames > 2 && signature !== "loading" && !startSignature) return true;
-        return false;
-      }
-
       if (
-        viewHasArrived({
+        !viewHasArrived({
           from,
           expected,
           here,
@@ -202,40 +182,20 @@ export function ViewChangeLoader() {
           signature,
         })
       ) {
-        return true;
+        return false;
       }
 
-      if (destinationIsLive(from, startSignature)) return true;
-
-      if (
-        paintedBeforeWatch &&
-        signature !== "loading" &&
-        routeKey(here) === routeKey(expected) &&
-        frames > 1
-      ) {
-        return true;
+      // Destination arrived — wait one paint so we never flash an empty shell.
+      if (!paintArmed) {
+        paintArmed = true;
+        return false;
       }
-
-      // Expected URL is live and the portal shell has real content (not a skeleton).
-      if (
-        routeKey(here) === routeKey(expected) &&
-        signature !== "loading" &&
-        Boolean(contentRoot()) &&
-        frames > 0
-      ) {
-        // If the fingerprint still matches the start page, the old view may still be mounted —
-        // destinationIsLive already covers the swap. When start was a login/access empty shell,
-        // any non-loading signature on the expected URL is enough.
-        if (!startSignature || signature !== startSignature) return true;
-      }
-
-      return false;
+      return true;
     };
 
     const tick = () => {
       if (!showing) return;
-      frames += 1;
-      syncTop();
+      if (kind === "page") syncTop();
       if (shouldHide()) {
         hide();
         return;
@@ -247,9 +207,10 @@ export function ViewChangeLoader() {
       observer?.disconnect();
       observer = new MutationObserver(() => {
         if (!showing) return;
-        // Header may remount during soft nav — reattach size watch + resync offset.
-        watchHeaderSize();
-        syncTop();
+        if (kind === "page") {
+          watchHeaderSize();
+          syncTop();
+        }
         if (shouldHide()) hide();
       });
       observer.observe(document.body, { childList: true, subtree: true, characterData: true });
@@ -259,8 +220,6 @@ export function ViewChangeLoader() {
       // Sign-in splash covers this navigation; do not mount a second loader underneath.
       if (splashIsCovering()) return;
 
-      // Pin to top before measuring — sticky chrome + overflow:hidden otherwise leaves a
-      // squeezed hero strip above the overlay (nav scrolled away, overlay top still ~68px).
       window.scrollTo(0, 0);
 
       if (!showing) {
@@ -268,15 +227,20 @@ export function ViewChangeLoader() {
         startSignature = contentSignature();
         startedAt = performance.now();
         showing = true;
-        frames = 0;
+        paintArmed = false;
       }
       if (target) expected = target;
-      const nextTop = syncTop();
+
+      const nextKind = target ? loaderFor(from, target) : expected ? kind : "page";
+      kind = nextKind;
+      const cover: "full" | "chrome" = nextKind === "portal" ? "full" : "chrome";
+      setCoverMode(cover);
+
+      const nextTop = nextKind === "portal" ? 0 : syncTop();
       flushSync(() => {
         setTop(nextTop);
         if (target) {
-          const kind = loaderFor(from, target);
-          setView({ kind, label: destinationLabel(target, kind) });
+          setView({ kind: nextKind, label: destinationLabel(target, nextKind) });
         } else if (!expected) {
           setView({ kind: "page", label: destinationLabel(from, "page") });
         }
@@ -284,14 +248,17 @@ export function ViewChangeLoader() {
       });
       unlock?.();
       unlock = lockPageBehindLoader(keepLoaderChrome);
-      // Re-measure after lock/fixed-chrome styles apply.
       window.requestAnimationFrame(() => {
         if (!showing) return;
         window.scrollTo(0, 0);
-        syncTop();
+        if (kind === "page") syncTop();
       });
       window.cancelAnimationFrame(raf);
-      watchHeaderSize();
+      if (kind === "page") watchHeaderSize();
+      else {
+        resizeObserver?.disconnect();
+        resizeObserver = null;
+      }
       watchDom();
       raf = window.requestAnimationFrame(tick);
     };
@@ -326,11 +293,9 @@ export function ViewChangeLoader() {
       show();
     };
     const onPop = () => {
-      paintedBeforeWatch = true;
       show(address());
     };
 
-    // URL can change without a click we saw (router.push). Re-check every navigation.
     const onPath = () => {
       if (!showing) return;
       if (shouldHide()) {
@@ -342,7 +307,7 @@ export function ViewChangeLoader() {
     };
 
     const onResize = () => {
-      if (!showing) return;
+      if (!showing || kind === "portal") return;
       syncTop();
     };
 
@@ -353,6 +318,7 @@ export function ViewChangeLoader() {
     return () => {
       bridge = null;
       unlock?.();
+      setCoverMode(null);
       observer?.disconnect();
       resizeObserver?.disconnect();
       window.cancelAnimationFrame(raf);
@@ -369,18 +335,20 @@ export function ViewChangeLoader() {
     return lockPageBehindLoader(keepLoaderChrome);
   }, [pending]);
 
-  // Keep CSS offset in sync while React holds the overlay.
+  // Keep CSS offset in sync while React holds the under-header overlay.
   useEffect(() => {
-    if (!pending) return;
+    if (!pending || view.kind === "portal") return;
     publishChromeOffset(top);
-  }, [pending, top]);
+  }, [pending, top, view.kind]);
 
   if (!pending) return null;
 
+  const full = view.kind === "portal";
+
   return (
     <div
-      className="bl-overlay"
-      style={{ top }}
+      className={full ? "bl-overlay bl-overlay--full" : "bl-overlay"}
+      style={full ? undefined : { top }}
       aria-busy="true"
       onMouseDown={(event) => event.preventDefault()}
     >

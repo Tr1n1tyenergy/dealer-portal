@@ -183,6 +183,14 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-03 — Fuel Pricing polish + accurate full-screen loaders
+
+- **Fuel Pricing:** restore Edit Station card width (`.tm-modal__card.sp-edit-card` → 44rem), allow fuel labels to wrap, harden grid/inputs (`min-width: 0`) so Transport Margin stays inside PMS/AGO borders.
+- **Cover modes:** portal orbit + welcome splash are full-viewport (`z-index: 100`, `.bl-overlay--full` / splash); page skeleton stays under chrome (`z-index: 40`). Lock CSS elevates headers only for under-header cover.
+- **Timing:** dismiss splash/ViewChange only when destination portal shell is ready (`destinationContentReady` / `viewHasArrived`); no early frame heuristics; safety max **4s**. Never treat login `.dl` as arrived for intelligence destinations.
+- Files: `platform-settings.css`, `brand-loaders.css`, `sign-in-splash.css`, `view-change-loader.tsx`, `sign-in-splash.tsx`, `loader-content.ts`, `loader-routes.test.ts`, `loader-content.test.ts`.
+- **Manual check:** Edit Station fuel grid; staff/depot/dealer login splash covers header until shell ready; Modules→Retail full orbit; Orders→Analytics under-header skeleton; throttled nav never flashes previous page uncovered.
+
 ### 2026-12-03 — Depot order detail: Station/Destination use station name
 
 - Dealer & Destination card no longer prefers `tradingName` (often the dealer legal name) for Station and Destination; uses `station.name` first (e.g. Kabati Kitui).

@@ -5,12 +5,12 @@ import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { CircleCheck, Layers, Shield } from "lucide-react";
 import { SPLASH_START_EVENT, takeSplash } from "@/lib/ui/loader-routes";
-import { contentSignature, destinationContentReady } from "@/lib/ui/loader-content";
+import { destinationContentReady } from "@/lib/ui/loader-content";
 import { lockPageBehindLoader } from "@/lib/ui/loader-lock";
 import "./sign-in-splash.css";
 
-/** Safety net only — real dismissal is the destination view becoming ready. */
-const MAX_MS = 8_000;
+/** Safety net only — real dismissal is the destination shell becoming ready. */
+const MAX_MS = 4_000;
 
 const STAGES = [
   { id: "data", label: "Loading data", Icon: Layers },
@@ -69,11 +69,8 @@ export function SignInSplash({ preview = false }: { preview?: boolean }) {
       const path = pathname ?? "";
       // Still on a login screen — destination has not landed yet.
       if (path.endsWith("/login")) return false;
-      // Prefer real destination content; empty fingerprint still counts once we left login
-      // (login/access shells), matching ViewChangeLoader arrival rules.
-      if (destinationContentReady(fromPath.current)) return true;
-      const signature = contentSignature();
-      return signature !== "loading" && !path.endsWith("/login");
+      // Only dismiss when the destination portal shell is present and not a route skeleton.
+      return destinationContentReady(fromPath.current);
     };
 
     if (ready()) {
