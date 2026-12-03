@@ -183,6 +183,12 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-03 — Lock Stock Receipt after first completion
+
+- Once receipted, order card is read-only (inputs + Receipt stock greyed); server rejects a second save.
+- Editable again only when a new DISPATCHED/IN_TRANSIT delivery appears.
+- Files: `stock-receipt.ts`, `stock-receipt-panel.tsx`, `dealer-stock-reporting.css`.
+
 ### 2026-12-03 — Stock Receipt single yellow Receipt stock action
 
 - One CTA only: **Receipt stock** (no separate Update receipt). Same save still writes tank split, applies opening stock, and completes the order.

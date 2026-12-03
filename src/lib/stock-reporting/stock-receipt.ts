@@ -257,7 +257,8 @@ export async function listStockReceiptWorkspace(params: {
         orderedAgo: order.lines.reduce((sum, line) => (line.product === "AGO" ? sum + line.quantityLitres : sum), 0),
         savedLines:
           order.stockReceipt?.lines.map((line) => ({ tankKey: line.tankKey, litres: line.litres })) ?? [],
-        locked: report?.status === "CLOSED",
+        // One receipt only — completed deliveries stay visible but read-only.
+        locked: report?.status === "CLOSED" || Boolean(order.stockReceipt),
       };
     }),
   };
@@ -399,11 +400,14 @@ export async function saveStockReceipt(params: {
     include: { lines: true, stockReceipt: { include: { lines: true } } },
   });
   if (!order) throw new StockReportingError("That order was not found for this station.", "NOT_FOUND");
-  if (order.stockReceipt && order.stockReceipt.reportingDate.getTime() !== params.reportingDate.getTime()) {
-    throw new StockReportingError("This order was already receipted on another day.", "CONFLICT");
+  if (order.stockReceipt) {
+    throw new StockReportingError(
+      "This order is already receipted and completed. Wait for the next delivery in transit.",
+      "CONFLICT"
+    );
   }
   const onTheWay = order.status === "IN_TRANSIT" || order.status === "DISPATCHED";
-  if (!order.stockReceipt && !onTheWay) {
+  if (!onTheWay) {
     const since = await receiptWindowFor(params.stationId, params.reportingDate);
     if (!(order.deliveredAt && order.deliveredAt >= since)) {
       throw new StockReportingError(
@@ -440,16 +444,12 @@ export async function saveStockReceipt(params: {
     if (!Number.isFinite(row.litres)) continue;
     nextByTank.set(row.tankKey, row.litres);
   }
-  const previous = new Map(
-    (order.stockReceipt?.lines ?? []).map((line) => [line.tankKey, line.litres] as const)
-  );
-  const effect: StockReceiptBalanceEffect =
-    order.stockReceipt?.balanceEffect ?? (report?.tankReadings.length ? "ON_REPORT" : "ON_LAST_CLOSING");
+  const effect: StockReceiptBalanceEffect = report?.tankReadings.length ? "ON_REPORT" : "ON_LAST_CLOSING";
   const readingByKey = new Map((report?.tankReadings ?? []).map((row) => [row.tankKey, row]));
 
   const otherOnReport = new Map<string, number>();
   for (const receipt of todaysReceipts) {
-    if (receipt.orderId === order.id || receipt.balanceEffect !== "ON_REPORT") continue;
+    if (receipt.balanceEffect !== "ON_REPORT") continue;
     for (const line of receipt.lines) {
       otherOnReport.set(line.tankKey, addLitres(otherOnReport.get(line.tankKey) ?? 0, line.litres));
     }
@@ -465,7 +465,7 @@ export async function saveStockReceipt(params: {
         capacityLitres: tank.capacityLitres,
         bookLitres: reading?.openingLitres ?? tank.lastClosingLitres,
         alreadyInBook: effect === "ON_LAST_CLOSING",
-        previousLitres: previous.get(tank.tankKey) ?? 0,
+        previousLitres: 0,
         otherReportReceiptLitres: otherOnReport.get(tank.tankKey) ?? 0,
       };
     });
@@ -506,28 +506,17 @@ export async function saveStockReceipt(params: {
       }
     }
 
-    const receipt = order.stockReceipt
-      ? await tx.stockReceipt.update({
-          where: { id: order.stockReceipt.id },
-          data: { balanceEffect: effect, reportingDate: params.reportingDate },
-        })
-      : await tx.stockReceipt.create({
-          data: {
-            orderId: order.id,
-            stationId: params.stationId,
-            dealerOrganizationId: params.dealerOrganizationId,
-            reportingDate: params.reportingDate,
-            balanceEffect: effect,
-            createdById: params.userId,
-          },
-        });
-
-    await tx.stockReceiptLine.deleteMany({ where: { receiptId: receipt.id } });
-    if (lines.length) {
-      await tx.stockReceiptLine.createMany({
-        data: lines.map((line) => ({ ...line, receiptId: receipt.id })),
-      });
-    }
+    await tx.stockReceipt.create({
+      data: {
+        orderId: order.id,
+        stationId: params.stationId,
+        dealerOrganizationId: params.dealerOrganizationId,
+        reportingDate: params.reportingDate,
+        balanceEffect: effect,
+        createdById: params.userId,
+        lines: lines.length ? { create: lines } : undefined,
+      },
+    });
 
     if (order.status === "DISPATCHED" || order.status === "IN_TRANSIT") {
       let fromStatus = order.status;

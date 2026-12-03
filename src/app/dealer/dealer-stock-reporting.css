@@ -991,6 +991,25 @@
   color: var(--tri-text-muted, #5b6b86);
 }
 
+.ssr-receipt__card--done {
+  opacity: 0.72;
+  filter: grayscale(0.18);
+}
+
+.ssr-receipt__card--done .ssw__input:disabled,
+.ssr-receipt__card--done .ssw__input[readonly] {
+  background: #eef2f7;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
+.ssr-receipt__card--done .ssr__btn--primary:disabled {
+  background: #c5cedb;
+  color: #5b6b86;
+  box-shadow: none;
+  border-color: transparent;
+}
+
 .ssr-receipt__na {
   color: var(--tri-text-faint, #7b8aa5);
   font-size: 0.82rem;

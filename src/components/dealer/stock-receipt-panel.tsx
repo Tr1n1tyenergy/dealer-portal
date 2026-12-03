@@ -141,8 +141,13 @@ export function StockReceiptPanel({
         const hasShortfall =
           (pmsOrdered > 0 && pmsShort > 0.001) || (agoOrdered > 0 && agoShort > 0.001);
         const busy = pending && pendingId === order.id;
+        const readOnly = order.locked || !order.awaitingReceipt;
         return (
-          <section key={order.id} className="ssr__card" aria-labelledby={`receipt-${order.id}`}>
+          <section
+            key={order.id}
+            className={cn("ssr__card", readOnly && "ssr-receipt__card--done")}
+            aria-labelledby={`receipt-${order.id}`}
+          >
             <div className="ssr__card-head">
               <div>
                 <h2 id={`receipt-${order.id}`} className="ssr__card-title">
@@ -151,7 +156,7 @@ export function StockReceiptPanel({
                 <p className="ssr__card-sub">
                   {order.awaitingReceipt
                     ? `${order.statusLabel} · released ${order.deliveredLabel}. Enter litres into each tank that received product. PMS tanks must total the PMS ordered (same for AGO); any shortfall is kept as delivery variance for today’s stock sale.`
-                    : `${order.statusLabel} ${order.deliveredLabel}. Update the litres that went into each tank. Totals cannot exceed the order.`}
+                    : `Receipted ${order.deliveredLabel}. This delivery is completed — litres are locked until the next order in transit.`}
                 </p>
               </div>
             </div>
@@ -192,9 +197,11 @@ export function StockReceiptPanel({
                                 className={cn("ssw__input", fieldError && "is-invalid")}
                                 inputMode="decimal"
                                 value={value}
-                                disabled={order.locked || busy}
+                                disabled={readOnly || busy}
+                                readOnly={readOnly}
                                 aria-label={`${tank.label} litres received from ${order.reference}`}
                                 onChange={onGroupedInput(true, (next) => {
+                                  if (readOnly) return;
                                   setDrafts((prev) => ({
                                     ...prev,
                                     [order.id]: { ...prev[order.id], [tank.tankKey]: next },
@@ -228,7 +235,7 @@ export function StockReceiptPanel({
                   : null}
               </span>
             </div>
-            {hasShortfall && !order.locked ? (
+            {hasShortfall && order.awaitingReceipt && !order.locked ? (
               <p className="ssr-receipt__variance" role="status">
                 Shortfall stays out of tank opening stock and is picked up in today’s wet-stock /
                 stock-sale variance if meters disagree with tank dips.
@@ -238,8 +245,11 @@ export function StockReceiptPanel({
               <button
                 type="button"
                 className="ssr__btn ssr__btn--primary"
-                disabled={order.locked || busy}
-                onClick={() => save(order)}
+                disabled={readOnly || busy}
+                onClick={() => {
+                  if (readOnly) return;
+                  save(order);
+                }}
               >
                 {busy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : null}
                 Receipt stock
