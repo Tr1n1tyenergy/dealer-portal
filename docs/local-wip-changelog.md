@@ -183,6 +183,12 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-03 — Fix production build (depot CSS + tracker export)
+
+- Vercel production/preview failed after #114/#113: `depot-home.css` unclosed `.dp-home__donut-n` block; `depotDetailTrackerSteps` imported but missing.
+- Closed the donut CSS rule; implemented `depotDetailTrackerSteps` on `orders-tracker.ts` (Documents → Loading → On the Way → Delivered).
+- Files: `src/app/depot/depot-home.css`, `src/lib/depots/orders-tracker.ts`.
+
 ### 2026-12-03 — Pay PFI modal Equity-only (KCB removed)
 
 - `PFI_BANK_ACCOUNTS` now lists Equity only, so Pay PFI no longer offers KCB.

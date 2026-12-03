@@ -83,3 +83,60 @@ export function depotOrdersTrackerSteps(status: DealerOrderStatus): DepotOrdersT
     return { key: stage.key, label: stage.label, state };
   });
 }
+
+/**
+ * Detail-page tracker for a single depot order (Documents → Loading → On the Way → Delivered),
+ * with optional history timestamps for the progress notes.
+ */
+export function depotDetailTrackerSteps(
+  status: DealerOrderStatus,
+  times: {
+    bookedAt: Date | null;
+    loadingAt: Date | null;
+    transitAt: Date | null;
+    deliveredAt: Date | null;
+  }
+): DepotDetailTrackerStep[] {
+  const stages = [
+    { key: "booked", label: "Documents at depot", at: times.bookedAt },
+    { key: "loading", label: "Loading", at: times.loadingAt },
+    { key: "transit", label: "On the Way", at: times.transitAt },
+    { key: "delivered", label: "Delivered", at: times.deliveredAt },
+  ] as const;
+
+  let current = -1;
+  switch (status) {
+    case "PAYMENT_CONFIRMED":
+    case "ORDER_BOOKED":
+    case "WAITING_KRA_INVOICE":
+    case "KRA_INVOICE_RECEIVED":
+    case "DEPOT_DOCS_RECEIVED":
+      current = 0;
+      break;
+    case "RELEASED_TO_DEPOT":
+    case "LOADING":
+    case "LOADED":
+    case "STOCK_EXCEPTION":
+      current = 1;
+      break;
+    case "DISPATCHED":
+    case "IN_TRANSIT":
+    case "DELIVERY_EXCEPTION":
+      current = 2;
+      break;
+    case "DELIVERED":
+    case "CLOSED":
+      current = stages.length;
+      break;
+    default:
+      current = -1;
+  }
+
+  return stages.map((stage, index) => {
+    let state: DepotOrdersTrackerState = "pending";
+    if (current >= stages.length) state = "done";
+    else if (index < current) state = "done";
+    else if (index === current) state = "active";
+    return { key: stage.key, label: stage.label, state, at: stage.at };
+  });
+}

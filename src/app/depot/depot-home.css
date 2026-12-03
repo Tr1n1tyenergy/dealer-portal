@@ -601,6 +601,10 @@
 
 .dp-home__donut-n {
   font-size: 1.55rem;
+  font-weight: 800;
+  fill: var(--dp-navy);
+}
+
 .dp-home__donut-l {
   font-size: 0.62rem;
   font-weight: 600;
