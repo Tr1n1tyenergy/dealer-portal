@@ -183,6 +183,12 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-03 — Soften next-auth CLIENT_FETCH_ERROR overlay
+
+- Transient `/api/auth/session` failures ("Load failed" / aborted / offline / HMR) no longer open the Next.js red overlay (console.error → warn filter; avoid `next-auth/utils/logger` which is not a public export).
+- ViewChangeLoader fetch patch: never throw; defer `bridge.start` with `queueMicrotask` so session/RSC fetches are not interrupted by `flushSync`.
+- Files: `auth-provider.tsx`, `view-change-loader.tsx`.
+
 ### 2026-12-03 — Dealer Payments card spacing polish
 
 - Restyle the post-submit Payments sidebar card: equal summary tiles, no mid-amount wrap, payment rows as bordered blocks aligned like Documents.
