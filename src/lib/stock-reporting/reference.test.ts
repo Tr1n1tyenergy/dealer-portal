@@ -25,11 +25,22 @@ describe("wetResolutionLabel", () => {
     assert.equal(wetResolutionLabel("RECORD_LOSS", "VARIANCE_RECORDED"), "Recorded as Loss");
     assert.equal(wetResolutionLabel("BALANCED", "BALANCED"), "Balanced");
   });
+
+  it("never states an outcome before the dealer has finished the step", () => {
+    assert.equal(wetResolutionLabel("NONE", "NOT_STARTED"), "Not started");
+    assert.equal(wetResolutionLabel("NONE", "VARIANCE_DETECTED"), "Variance not resolved");
+    assert.equal(wetResolutionLabel("RECORD_LOSS", "VARIANCE_DETECTED"), "Variance not resolved");
+    assert.equal(wetResolutionLabel("REVIEW_READINGS", "READINGS_UNDER_REVIEW"), "Readings under review");
+    assert.equal(wetResolutionLabel("MATCH_DELIVERY", "DELIVERY_MATCHING"), "Delivery being matched");
+    assert.equal(wetResolutionLabel("NONE", "PENDING_APPROVAL"), "Pending approval");
+  });
 });
 
 describe("monetarySidebarStatus", () => {
   it("words every state, including a report that is not finished", () => {
     assert.equal(monetarySidebarStatus("BALANCED"), "Balanced");
+    assert.equal(monetarySidebarStatus("SHORTAGE"), "Shortage");
+    assert.equal(monetarySidebarStatus("OVERAGE"), "Overage");
     assert.equal(monetarySidebarStatus("NOT_STARTED"), "Not started");
     assert.equal(monetarySidebarStatus("INCOMPLETE"), "Incomplete");
   });

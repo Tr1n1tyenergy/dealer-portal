@@ -258,11 +258,11 @@ export function MonetaryForm({
       {howOpen ? (
         <div className="ssw__how-pop" role="note">
           <strong>Expected sales</strong> = the combined meter volume of the pumps on each tank, by fuel, ×
-          the snapshotted pump selling price per litre.{" "}
+          the pump selling price per litre.{" "}
           <strong>Collections</strong> are manual Cash, M-Pesa, and Visa/Card totals for the day
           (not verified payment imports). <strong>Difference</strong> = Total Collections − Expected
-          Sales (signed). Exact balance is required to close the shift; shortage/overage approval
-          policy is not yet configured. Closing freezes the report as submitted.
+          Sales (signed). Collections must match expected sales exactly before you can close the shift. A closed report
+          cannot be changed.
         </div>
       ) : null}
 
@@ -539,8 +539,8 @@ export function MonetaryForm({
         <div className="ssw__opt-panel" style={{ marginBottom: "1rem" }}>
           <h4>Discrepancy note (optional)</h4>
           <p>
-            You may record an explanation while correcting collections. Closing with a shortage or
-            overage is blocked until an approved tolerance/approval policy is configured.
+            You may explain the difference while you correct the figures. Collections must match expected
+            sales exactly before you can close the report.
           </p>
           <textarea
             value={discrepancyReason}

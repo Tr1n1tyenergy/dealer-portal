@@ -63,9 +63,9 @@ export const FAQ_ENTRIES: FaqEntry[] = [
     category: "Payments",
     icon: "card",
     question: "What payment methods are available?",
-    keywords: ["payment", "bank", "transfer", "pay pfi"],
+    keywords: ["payment", "bank", "transfer", "pay pfi", "mpesa"],
     answer:
-      "Pay your PFI at your bank, in full or in parts, to one of the Trinity accounts shown on the PFI. Then press Pay on the order and enter your bank reference and the amount you paid. Trinity confirms each payment. M-PESA and card payments are not available in the portal yet.",
+      "Pay your PFI at your bank, in full or in parts, to one of the Trinity accounts shown on the PFI. Then open the order, press Pay for this PFI (or Pay balance), choose the account you paid to, and enter your bank reference and the amount. Trinity confirms each payment. M-PESA and card payments are not available in the portal yet.",
   },
   {
     id: "download-docs",

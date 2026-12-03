@@ -5,7 +5,7 @@ import {
   expectedAmountKes,
   parseKesInput,
 } from "./monetary-calc";
-import { resolveSellingPrices } from "./monetary";
+import { closeBalanceMessage, resolveSellingPrices } from "./monetary";
 
 describe("expectedAmountKes", () => {
   it("matches mockup PMS and AGO expected amounts", () => {
@@ -82,8 +82,25 @@ describe("parseKesInput", () => {
 });
 
 describe("resolveSellingPrices", () => {
-  it("explains the price to dealers in plain words", () => {
-    const { note } = resolveSellingPrices({ stationCode: "kitale" });
-    assert.equal(note, "Selling prices are the EPRA maximum pump prices for your area.");
+  it("explains the prices to dealers in plain words, whatever their source", () => {
+    const note = (p: Parameters<typeof resolveSellingPrices>[0]) => resolveSellingPrices(p).note;
+    assert.equal(note({ stationCode: "kitale" }), "Selling prices are the EPRA maximum pump prices for the town your fuel is loaded from.");
+    assert.equal(note({ stationCode: "kitale", snapshotPms: 200, snapshotAgo: 190 }), "Selling prices saved with this report.");
+    for (const stationCode of [null, "no-such-station"]) {
+      assert.equal(note({ stationCode }), "We don't have selling prices for this station yet. Contact Trinity Support.");
+    }
+  });
+});
+
+describe("closeBalanceMessage", () => {
+  it("tells the dealer how far off they are and what to do", () => {
+    assert.equal(
+      closeBalanceMessage(-1250.5),
+      "Collections are KES 1,250.50 short. They must match expected sales exactly before you can close the report."
+    );
+    assert.equal(
+      closeBalanceMessage(300),
+      "Collections are KES 300.00 over. They must match expected sales exactly before you can close the report."
+    );
   });
 });

@@ -32,6 +32,19 @@ export function wetResolutionLabel(
   resolution: string,
   state: string
 ): string {
+  // Drafts save the dealer's choice too, so an unfinished state comes before the outcome.
+  switch (state) {
+    case "NOT_STARTED":
+      return "Not started";
+    case "VARIANCE_DETECTED":
+      return "Variance not resolved";
+    case "READINGS_UNDER_REVIEW":
+      return "Readings under review";
+    case "DELIVERY_MATCHING":
+      return "Delivery being matched";
+    case "PENDING_APPROVAL":
+      return "Pending approval";
+  }
   switch (resolution) {
     case "RECORD_LOSS":
       return "Recorded as Loss";

@@ -24,6 +24,14 @@ function decimalToNumber(value: Prisma.Decimal | number | null | undefined): num
   return Number.isFinite(n) ? n : null;
 }
 
+const NO_PRICES_NOTE = "We don't have selling prices for this station yet. Contact Trinity Support.";
+
+/** Why a report with money that does not balance cannot close; `differenceKes` is negative when short. */
+export function closeBalanceMessage(differenceKes: number): string {
+  const amount = Math.abs(differenceKes).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `Collections are KES ${amount} ${differenceKes < 0 ? "short" : "over"}. They must match expected sales exactly before you can close the report.`;
+}
+
 /**
  * Resolve pump selling prices for expected sales.
  * Uses snapshotted report prices when present; otherwise EPRA max pump prices for the
@@ -43,7 +51,7 @@ export function resolveSellingPrices(params: {
       pms: snapPms,
       ago: snapAgo,
       source: "report_snapshot",
-      note: "Using selling prices snapshotted on this report.",
+      note: "Selling prices saved with this report.",
     };
   }
 
@@ -53,7 +61,7 @@ export function resolveSellingPrices(params: {
       pms: null,
       ago: null,
       source: "missing",
-      note: "Station has no fulfillment code; pump selling prices are unavailable.",
+      note: NO_PRICES_NOTE,
     };
   }
 
@@ -64,7 +72,7 @@ export function resolveSellingPrices(params: {
       pms: null,
       ago: null,
       source: "missing",
-      note: "No EPRA/pump selling price is configured for this station. Final submission is blocked until prices are available.",
+      note: NO_PRICES_NOTE,
     };
   }
 
@@ -72,7 +80,7 @@ export function resolveSellingPrices(params: {
     pms,
     ago,
     source: "epra_temp_pump_max",
-    note: "Selling prices are the EPRA maximum pump prices for your area.",
+    note: "Selling prices are the EPRA maximum pump prices for the town your fuel is loaded from.",
   };
 }
 
@@ -206,13 +214,11 @@ export async function saveMonetaryReconciliation(params: {
     }
     if (summary.state !== "BALANCED") {
       throw new StockReportingError(
-        summary.state === "SHORTAGE"
-          ? `Collection shortage of ${Math.abs(summary.differenceKes ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} KES. Exact balance is required for normal closure; discrepancy approval policy is not yet configured.`
-          : `Collection overage of ${(summary.differenceKes ?? 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} KES. Exact balance is required for normal closure; discrepancy approval policy is not yet configured.`,
+        closeBalanceMessage(summary.differenceKes ?? 0),
         "VALIDATION",
         discrepancyReason
           ? undefined
-          : { discrepancyReason: "You may record an explanation while correcting collections, but closure still requires an exact balance." }
+          : { discrepancyReason: "You may explain the difference, but collections must still match before you can close." }
       );
     }
   }

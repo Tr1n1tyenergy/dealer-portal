@@ -34,5 +34,6 @@ describe("payment methods answer", () => {
     const answer = FAQ_ENTRIES.find((e) => e.question === "What payment methods are available?")?.answer ?? "";
     assert.match(answer, /in full or in parts/);
     assert.doesNotMatch(answer, /exact amount/);
+    assert.match(answer, /Pay for this PFI/);
   });
 });

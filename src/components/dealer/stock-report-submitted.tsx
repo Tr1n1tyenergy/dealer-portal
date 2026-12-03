@@ -27,7 +27,7 @@ import {
   formatKesSigned,
   formatKesWithCurrency,
 } from "@/lib/stock-reporting/monetary-calc";
-import { wetResolutionLabel } from "@/lib/stock-reporting/reference";
+import { monetarySidebarStatus, wetResolutionLabel } from "@/lib/stock-reporting/reference";
 import { cn } from "@/lib/utils";
 import { StockReportingSubmittedShell } from "./stock-reporting-submitted-shell";
 
@@ -342,7 +342,7 @@ export function StockReportSubmittedView({
               <Check size={22} strokeWidth={2.75} />
             </span>
             <p className="ssw__meta-label">Monetary Reconciliation</p>
-            <strong>{monetaryBalanced ? "Balanced" : monetaryState}</strong>
+            <strong>{monetarySidebarStatus(monetaryState)}</strong>
             <p>
               Difference:{" "}
               {monetaryDifference == null
