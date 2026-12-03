@@ -891,84 +891,121 @@ a.ot__crumb:hover {
 .ot__pay-sum {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
-  margin: 0 0 0.75rem;
+  gap: 0.65rem;
+  margin: 0 0 1rem;
 }
 
-.ot__pay-sum div {
-  padding: 0.55rem 0.65rem;
-  border-radius: 10px;
-  background: #f6f9fe;
+.ot__pay-sum-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.4rem;
+  min-width: 0;
+  min-height: 4.25rem;
+  padding: 0.7rem 0.75rem;
+  border-radius: 12px;
+  border: 1px solid #e2eaf6;
+  background: linear-gradient(180deg, #f7f9fe 0%, #f3f7fd 100%);
 }
 
 .ot__pay-sum dt {
-  font-size: 12px;
+  margin: 0;
+  font-size: var(--tri-font-2xs, 0.7rem);
   font-weight: 700;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
-  color: var(--tri-text-muted, #475569);
+  color: var(--tri-text-muted, #64748b);
 }
 
 .ot__pay-sum dd {
-  margin: 0.15rem 0 0;
-  font-weight: 800;
+  margin: 0;
+  font-size: var(--tri-font-sm, 0.88rem);
+  font-weight: 750;
+  line-height: 1.25;
   color: var(--ot-ink);
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  /* Keep "KES …" as one unit; shrink slightly rather than mid-word wrap */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ot__pays {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
 }
 
 .ot__pay {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.65rem 0;
-  border-top: 1px solid var(--ot-line);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.85rem 1rem;
+  align-items: center;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--ot-line);
+  border-radius: 12px;
+  background: #f8fafc;
 }
 
-.ot__pay:first-child {
-  border-top: 0;
+.ot__pay-main {
+  min-width: 0;
+  display: grid;
+  gap: 0.28rem;
 }
 
-.ot__pay strong {
+.ot__pay-main strong {
   display: block;
-  font-size: max(0.86rem, 13px);
+  font-size: var(--tri-font-sm, 0.9rem);
+  font-weight: 700;
   color: var(--ot-ink);
   overflow-wrap: anywhere;
 }
 
-.ot__pay span {
+.ot__pay-meta,
+.ot__pay-note {
   display: block;
-  font-size: max(0.8rem, 12px);
-  color: var(--tri-text-muted, #475569);
+  font-size: var(--tri-font-xs, 0.78rem);
+  line-height: 1.35;
+  color: var(--tri-text-muted, #64748b);
+}
+
+.ot__pay-note {
+  color: #b42318;
 }
 
 .ot__pay-side {
-  display: grid;
-  justify-items: end;
-  gap: 0.25rem;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 0.4rem;
   flex: none;
   text-align: right;
+  min-width: 0;
 }
 
 .ot__pay-side b {
+  font-size: var(--tri-font-sm, 0.9rem);
+  font-weight: 750;
   font-variant-numeric: tabular-nums;
   color: var(--ot-ink);
+  white-space: nowrap;
+  line-height: 1.2;
 }
 
 .ot__pay-chip {
-  padding: 0.12rem 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.22rem 0.6rem;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: var(--tri-font-2xs, 0.7rem);
   font-weight: 700;
   font-style: normal;
   white-space: nowrap;
+  line-height: 1.2;
 }
 
 .ot__pay-chip.is-wait {
@@ -991,13 +1028,21 @@ a.ot__crumb:hover {
     grid-template-columns: 1fr;
   }
 
+  .ot__pay-sum-cell {
+    min-height: 0;
+  }
+
   .ot__pay {
-    flex-direction: column;
+    grid-template-columns: 1fr;
+    gap: 0.7rem;
   }
 
   .ot__pay-side {
-    justify-items: start;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
     text-align: left;
+    gap: 0.5rem 0.75rem;
   }
 }
 

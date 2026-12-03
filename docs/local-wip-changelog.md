@@ -183,6 +183,11 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-03 — Dealer Payments card spacing polish
+
+- Restyle the post-submit Payments sidebar card: equal summary tiles, no mid-amount wrap, payment rows as bordered blocks aligned like Documents.
+- Files: `src/app/dealer/(portal)/orders/[id]/page.tsx`, `src/components/dealer/order-tracking.css`.
+
 ### 2026-12-03 — Fuel Pricing polish + accurate full-screen loaders
 
 - **Fuel Pricing:** restore Edit Station card width (`.tm-modal__card.sp-edit-card` → 44rem), allow fuel labels to wrap, harden grid/inputs (`min-width: 0`) so Transport Margin stays inside PMS/AGO borders.
