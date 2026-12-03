@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Layers, Loader2 } from "lucide-react";
 import { onGroupedInput } from "@/lib/forms/numeric-text";
@@ -40,14 +40,6 @@ export function StockReceiptPanel({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-
-  const savedByOrder = useMemo(() => {
-    const map = new Map<string, Map<string, number>>();
-    for (const order of orders) {
-      map.set(order.id, new Map(order.savedLines.map((line) => [line.tankKey, line.litres])));
-    }
-    return map;
-  }, [orders]);
 
   function litresFor(orderId: string, tankKey: string) {
     return parseLitresInput(drafts[orderId]?.[tankKey] ?? "") ?? 0;
@@ -245,12 +237,12 @@ export function StockReceiptPanel({
             <div className="ssr-receipt__actions">
               <button
                 type="button"
-                className="ssw__btn ssw__btn--primary"
+                className="ssr__btn ssr__btn--primary"
                 disabled={order.locked || busy}
                 onClick={() => save(order)}
               >
                 {busy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : null}
-                {savedByOrder.get(order.id)?.size ? "Update receipt" : "Receipt stock"}
+                Receipt stock
               </button>
             </div>
           </section>

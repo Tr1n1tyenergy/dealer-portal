@@ -183,6 +183,12 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-03 — Stock Receipt single yellow Receipt stock action
+
+- One CTA only: **Receipt stock** (no separate Update receipt). Same save still writes tank split, applies opening stock, and completes the order.
+- Button uses `ssr__btn ssr__btn--primary` (was white: wizard classes outside `.ssw`).
+- File: `stock-receipt-panel.tsx`.
+
 ### 2026-12-03 — Stock Receipt lists in-transit orders after depot release
 
 - Root cause: list/save required `deliveredAt`, but truck release only sets `IN_TRANSIT` + `dispatchedAt`, so dealers only saw the empty tank-capacity card.
