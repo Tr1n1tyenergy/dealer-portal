@@ -397,7 +397,12 @@ export async function listDirectory(actorId: string) {
     where: {
       id: { not: actorId },
       status: "ACTIVE",
-      accountType: { in: actor.accountType === "INTERNAL" ? ["DEALER", "INTERNAL"] : ["INTERNAL"] },
+      accountType: {
+        in:
+          actor.accountType === "INTERNAL"
+            ? ["DEALER", "INTERNAL", "DEPOT"]
+            : ["INTERNAL"],
+      },
     },
     orderBy: [{ accountType: "asc" }, { firstName: "asc" }],
     select: {

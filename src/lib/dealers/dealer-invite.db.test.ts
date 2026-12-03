@@ -128,11 +128,59 @@ describe(
     it("allows a new invite when the only login is disabled", async () => {
       const co = company();
       await invite(co, email("old"));
-      await prisma.user.update({ where: { email: email("old") }, data: { status: "DISABLED" } });
+      await prisma.user.update({
+        where: { email_accountType: { email: email("old"), accountType: "DEALER" } },
+        data: { status: "DISABLED" },
+      });
 
       const result = await invite(co, email("new"));
 
       assert.equal(result.ok, true);
+    });
+
+    it("allows a dealer invite when the email already has staff access", async () => {
+      const co = company();
+      const shared = email("multi");
+      await prisma.user.create({
+        data: {
+          firstName: "Staff",
+          lastName: "Person",
+          email: shared,
+          department: "Operations",
+          role: "STANDARD_USER",
+          accountType: "INTERNAL",
+          status: "ACTIVE",
+          permissions: "[]",
+        },
+      });
+
+      const result = await invite(co, shared);
+
+      assert.equal(result.ok, true);
+      if (!result.ok) return;
+      const rows = await prisma.user.findMany({
+        where: { email: shared },
+        select: { accountType: true },
+        orderBy: { accountType: "asc" },
+      });
+      assert.deepEqual(
+        rows.map((r) => r.accountType),
+        ["DEALER", "INTERNAL"]
+      );
+    });
+
+    it("refuses a second dealer grant for the same email", async () => {
+      const first = company();
+      const shared = email("dup-dealer");
+      await invite(first, shared);
+      const second = company();
+
+      const result = await invite(second, shared);
+
+      assert.equal(result.ok, false);
+      if (result.ok) return;
+      assert.equal(result.status, 409);
+      assert.match(result.message, /already registered as a dealer|already pending/i);
     });
 
     it("stores the email lowercased and trimmed", async () => {

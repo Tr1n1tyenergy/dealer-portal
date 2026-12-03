@@ -10,7 +10,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import {
   Building2,
+  AlertCircle,
   Check,
+  CheckCircle2,
   Clock3,
   Crown,
   Filter,
@@ -159,9 +161,24 @@ export function RetailUsersClient() {
   const [depots, setDepots] = useState<DepotOpt[]>([]);
   const [users, setUsers] = useState<RetailUser[]>([]);
   const [roles, setRoles] = useState<RoleItem[]>([]);
-  const [error, setError] = useState("");
-  const [ok, setOk] = useState("");
+  const [toast, setToast] = useState<null | { tone: "ok" | "error"; title: string; detail?: string }>(
+    null,
+  );
   const [busy, setBusy] = useState(false);
+
+  const clearFlash = useCallback(() => setToast(null), []);
+  const setError = useCallback((message: string) => {
+    setToast(message ? { tone: "error", title: "Something went wrong", detail: message } : null);
+  }, []);
+  const setOk = useCallback((message: string, title = "Success") => {
+    setToast(message ? { tone: "ok", title, detail: message } : null);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = window.setTimeout(() => setToast(null), 6500);
+    return () => window.clearTimeout(t);
+  }, [toast]);
 
   const [inviteKind, setInviteKind] = useState<InviteKind>("dealer");
 
@@ -453,7 +470,7 @@ export function RetailUsersClient() {
       setError(typeof data.error === "string" ? data.error : "Dealer invite failed");
       return;
     }
-    setOk(`Dealer invite sent to ${dealerEmail}.`);
+    setOk(`An invitation has been sent to ${dealerEmail}.`, "Dealer invited successfully");
     setStationCodes([]);
     setDealerEmail("");
     setDealerFirst("");
@@ -483,7 +500,7 @@ export function RetailUsersClient() {
       setError(typeof data.error === "string" ? data.error : "Depot manager invite failed");
       return;
     }
-    setOk(`Depot manager invite sent to ${depotEmail}.`);
+    setOk(`An invitation has been sent to ${depotEmail}.`, "Depot manager invited successfully");
     setDepotId("");
     setDepotEmail("");
     setDepotFirst("");
@@ -527,7 +544,7 @@ export function RetailUsersClient() {
       setError(typeof data.error === "string" ? data.error : "Staff invite failed");
       return;
     }
-    setOk(`Staff invite sent to ${staffEmail}.`);
+    setOk(`An invitation has been sent to ${staffEmail}.`, "Staff invited successfully");
     setStaffEmail("");
     setStaffFirst("");
     setStaffLast("");
@@ -746,10 +763,26 @@ export function RetailUsersClient() {
         </div>
       </header>
 
-      <div className="ru-wrap">
-        {error ? <div className="ru-flash ru-flash--error">{error}</div> : null}
-        {ok ? <div className="ru-flash ru-flash--ok">{ok}</div> : null}
+      {toast ? (
+        <div
+          className={`ru-toast ru-toast--${toast.tone}`}
+          role={toast.tone === "error" ? "alert" : "status"}
+          aria-live="polite"
+        >
+          <span className="ru-toast__icon" aria-hidden>
+            {toast.tone === "ok" ? <CheckCircle2 size={18} strokeWidth={2.2} /> : <AlertCircle size={18} strokeWidth={2.2} />}
+          </span>
+          <div className="ru-toast__copy">
+            <strong>{toast.title}</strong>
+            {toast.detail ? <p>{toast.detail}</p> : null}
+          </div>
+          <button type="button" className="ru-toast__close" aria-label="Dismiss notice" onClick={clearFlash}>
+            <X size={16} strokeWidth={2.2} aria-hidden />
+          </button>
+        </div>
+      ) : null}
 
+      <div className="ru-wrap">
         <div className="ru-invites">
           <article className="ru-card" id="invite-user">
             <div className="ru-card__inner">

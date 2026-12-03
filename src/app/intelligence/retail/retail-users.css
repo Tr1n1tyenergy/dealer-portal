@@ -402,24 +402,77 @@
   font-weight: 650;
 }
 
-.ru-flash {
-  margin: 0.85rem 0 0;
-  padding: 0.7rem 0.9rem;
-  border-radius: 0.7rem;
-  font-size: var(--tri-font-body, 0.88rem);
-  font-weight: 600;
+/* Floating toast — does not affect hero/invite card overlap layout */
+.ru-toast {
+  position: fixed;
+  top: calc(var(--sp-header-h, 3.75rem) + 0.85rem);
+  right: max(1rem, var(--tri-page-gutter, 1.5rem));
+  z-index: 90;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  width: min(22.5rem, calc(100vw - 2rem));
+  padding: 0.85rem 0.75rem 0.85rem 0.9rem;
+  border-radius: 0.85rem;
+  box-shadow: 0 0.75rem 1.75rem rgba(10, 35, 91, 0.16);
+  pointer-events: auto;
 }
 
-.ru-flash--error {
+.ru-toast--ok {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+.ru-toast--error {
   background: #fff1f2;
   color: #9f1239;
   border: 1px solid #fecdd3;
 }
 
-.ru-flash--ok {
-  background: #ecfdf5;
-  color: #047857;
-  border: 1px solid #a7f3d0;
+.ru-toast__icon {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+}
+
+.ru-toast__copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.ru-toast__copy strong {
+  display: block;
+  font-size: var(--tri-font-body, 0.9rem);
+  font-weight: 750;
+  line-height: 1.3;
+  color: inherit;
+}
+
+.ru-toast__copy p {
+  margin: 0.2rem 0 0;
+  font-size: var(--tri-font-sm, 0.8rem);
+  font-weight: 550;
+  line-height: 1.4;
+  opacity: 0.92;
+}
+
+.ru-toast__close {
+  flex-shrink: 0;
+  width: 1.7rem;
+  height: 1.7rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: inherit;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.ru-toast__close:hover {
+  opacity: 1;
+  background: rgba(10, 35, 91, 0.06);
 }
 
 /* Station multi-select — mockup: Premium Invite Dealer Station Selector */

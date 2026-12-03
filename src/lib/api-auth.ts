@@ -30,7 +30,7 @@ export async function requireInternalApi() {
   return result;
 }
 
-/** Staff and dealers only (messaging); depot logins get 403. */
+/** Staff, dealers and depot managers (messaging). */
 export async function requireMessagingApi() {
   const result = await requireSessionApi();
   if ("error" in result) return result;
@@ -49,6 +49,27 @@ export async function requireDealerApi() {
     return { error: jsonError("Forbidden", 403) as NextResponse };
   }
   return result;
+}
+
+/** Depot portal APIs — authenticated depot manager with an assigned depot. */
+export async function requireDepotApi() {
+  const result = await requireSessionApi();
+  if ("error" in result) return result;
+  const user = result.session.user;
+  if (user.accountType !== "DEPOT" || !user.depotId) {
+    return { error: jsonError("Forbidden", 403) as NextResponse };
+  }
+  return result;
+}
+
+/** Dealer or depot manager (portal support tickets). */
+export async function requireDealerOrDepotApi() {
+  const result = await requireSessionApi();
+  if ("error" in result) return result;
+  const user = result.session.user;
+  if (user.accountType === "DEALER" && user.dealerOrganizationId) return result;
+  if (user.accountType === "DEPOT" && user.depotId) return result;
+  return { error: jsonError("Forbidden", 403) as NextResponse };
 }
 
 /** Staff who may view or act on a module (role default + the person's Allow/Deny ticks). */

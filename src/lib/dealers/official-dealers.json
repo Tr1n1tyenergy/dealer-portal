@@ -422,6 +422,27 @@
         "firstName": "Dagoretti",
         "lastName": "Placeholder"
       }
+    },
+    {
+      "code": "ABC",
+      "name": "ABC SUPPLIES LIMITED",
+      "odooPartnerId": 6370,
+      "stations": [
+        {
+          "code": "abc-station",
+          "name": "ABC Station",
+          "tradingNameAsListed": "ABC SUPPLIES LIMITED",
+          "odooPartnerId": 6370,
+          "odooExternalId": "__export__.res_partner_6370_abc_supplies",
+          "odooStationExternalId": "__export__.account_analytic_account_173_abc_station",
+          "products": ["PMS", "AGO", "LUBRICANTS", "LPG"]
+        }
+      ],
+      "login": {
+        "email": "dealer@abcdealers.example",
+        "firstName": "ABC",
+        "lastName": "Dealer"
+      }
     }
   ],
   "unassignedStations": []

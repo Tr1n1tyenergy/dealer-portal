@@ -1,0 +1,960 @@
+/*
+  Stock & Inventory — scoped page styles.
+  Desktop-first for ~1648×928 mockup. Stack only below genuine tablet widths.
+*/
+
+.si {
+  --si-blue: #3551a5;
+  --si-navy: #0a235b;
+  --si-yellow: #ffcc00;
+  --si-muted: #64748b;
+  --si-card: #ffffff;
+  --si-page: #e8eef6;
+  --si-radius: 1.35rem;
+  --si-shadow: 0 10px 28px rgba(10, 35, 91, 0.09);
+  --si-gutter: 16px;
+  background: var(--si-page);
+  min-height: 100%;
+  padding-bottom: 1.25rem;
+  box-sizing: border-box;
+}
+
+.si *,
+.si *::before,
+.si *::after {
+  box-sizing: border-box;
+}
+
+.si .sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+/* Hero plate: use shared staff-portal-hero.css (.so-hero) — do not override height/padding. */
+
+.si-ico {
+  display: inline-grid !important;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 999px;
+  background: rgba(53, 81, 165, 0.1);
+  color: var(--si-blue);
+  flex-shrink: 0;
+}
+
+.si-ico--sm {
+  width: 1.85rem;
+  height: 1.85rem;
+}
+
+/* ---------- Warehouse toolbar (single row on desktop) ---------- */
+.si-select {
+  display: grid !important;
+  grid-template-columns:
+    minmax(0, 1.2fr)
+    minmax(0, 1.05fr)
+    minmax(0, 0.85fr)
+    auto
+    auto
+    auto !important;
+  gap: 0.75rem 0.85rem;
+  align-items: center;
+  width: calc(100% - 2 * var(--si-gutter));
+  max-width: var(--tri-content-max, 1680px);
+  margin: -2.875rem auto 0.9rem;
+  padding: 0.55rem 1.15rem;
+  background: var(--si-card) !important;
+  border-radius: var(--si-radius);
+  box-shadow: var(--si-shadow);
+  border: 1px solid rgba(10, 35, 91, 0.06);
+  position: relative;
+  z-index: 4;
+  min-height: 0;
+}
+
+.si-select > * {
+  min-width: 0;
+}
+
+.si-select__intro {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.si-select__intro-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.si-select__intro-copy strong {
+  display: block;
+  color: var(--si-navy);
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.si-select__intro-copy span {
+  display: block;
+  color: var(--si-muted);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  font-weight: 400;
+}
+
+.si-select__field {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 24.7rem;
+}
+
+.si-select__pin {
+  position: absolute;
+  left: 0.85rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--si-blue);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.si-select__field select {
+  width: 100%;
+  height: 2.875rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(10, 35, 91, 0.14);
+  padding: 0 2.2rem 0 2.35rem;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--si-navy);
+  background-color: #fff;
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, #64748b 50%),
+    linear-gradient(135deg, #64748b 50%, transparent 50%);
+  background-position:
+    calc(100% - 1.05rem) calc(50% - 0.15rem),
+    calc(100% - 0.7rem) calc(50% - 0.15rem);
+  background-size: 0.4rem 0.4rem, 0.4rem 0.4rem;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+.si-select__meta {
+  display: flex !important;
+  flex-direction: column;
+  gap: 0.28rem;
+  justify-content: center;
+}
+
+.si-select__meta-row {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--si-navy);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.si-select__meta-row strong {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.si-select__meta-row.is-muted {
+  color: var(--si-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.si-odoo-pill {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  height: 2rem;
+  padding: 0 0.8rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.si-odoo-pill--ok {
+  background: rgba(34, 197, 94, 0.16);
+  color: #15803d;
+}
+
+.si-odoo-pill--warn {
+  background: rgba(245, 158, 11, 0.18);
+  color: #92400e;
+}
+
+.si-odoo-pill--err {
+  background: rgba(239, 68, 68, 0.14);
+  color: #b91c1c;
+}
+
+.si-refresh {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  width: 7.8rem;
+  height: 2.875rem;
+  padding: 0 0.85rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(10, 35, 91, 0.16);
+  background: #fff;
+  color: var(--si-navy);
+  font-weight: 700;
+  font-size: 0.875rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.si-refresh:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.si-refresh .is-spin {
+  animation: si-spin 0.85s linear infinite;
+}
+
+@keyframes si-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.si-more {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.si-more__btn {
+  display: grid !important;
+  place-items: center;
+  width: 2.875rem;
+  height: 2.875rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(10, 35, 91, 0.14);
+  background: #fff;
+  color: var(--si-navy);
+  cursor: pointer;
+}
+
+.si-more__menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.35rem);
+  min-width: 10.5rem;
+  background: #fff;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(10, 35, 91, 0.1);
+  box-shadow: 0 12px 28px rgba(10, 35, 91, 0.12);
+  padding: 0.35rem;
+  z-index: 8;
+}
+
+.si-more__menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.5rem;
+  color: var(--si-navy);
+  font: inherit;
+  font-weight: 650;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.si-more__menu button:hover {
+  background: rgba(53, 81, 165, 0.08);
+}
+
+/* ---------- Main grid ---------- */
+.si-body {
+  display: grid !important;
+  grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr) !important;
+  gap: 15px;
+  align-items: stretch;
+  width: calc(100% - 2 * var(--si-gutter));
+  max-width: var(--tri-content-max, 1680px);
+  margin: 0 auto 0.85rem;
+  /* Target ~468px card height at reference desktop (1648×928) */
+  height: min(29.25rem, max(24rem, calc(100vh - 29.5rem)));
+}
+
+.si-side {
+  display: grid !important;
+  grid-template-rows: minmax(0, 251fr) minmax(0, 203fr);
+  gap: 15px;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.si-card {
+  background: var(--si-card) !important;
+  border-radius: var(--si-radius);
+  box-shadow: var(--si-shadow);
+  border: 1px solid rgba(10, 35, 91, 0.05);
+  padding: 1.1rem 1.2rem 1.15rem;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden; /* side cards: keep Total Stock bar from bleeding into the gap */
+}
+
+.si-levels {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  /* tighter than default .si-card so the bay fills the card */
+  padding: 0.95rem 1rem 0.7rem !important;
+}
+
+.si-card__head {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.85rem;
+  margin-bottom: 0.45rem;
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 2;
+  background: var(--si-card);
+}
+
+.si-card__title {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: flex-start;
+  gap: 0.7rem;
+  min-width: 0;
+}
+
+.si-card__title-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.si-card__title-copy h2 {
+  margin: 0;
+  color: var(--si-navy);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.si-card__title-copy p {
+  margin: 0;
+  color: var(--si-muted);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  font-weight: 400;
+}
+
+.si-unit {
+  display: inline-flex !important;
+  flex-direction: row !important;
+  padding: 0.2rem;
+  border-radius: 0.7rem;
+  background: #eef2f7;
+  border: 1px solid rgba(10, 35, 91, 0.08);
+  flex-shrink: 0;
+}
+
+.si-unit button {
+  border: 0;
+  background: #fff;
+  color: var(--si-blue);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.45rem 0.75rem;
+  border-radius: 0.55rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.si-unit button.is-active {
+  background: var(--si-blue) !important;
+  color: #fff !important;
+}
+
+.si-unavailable {
+  margin: 0;
+  padding: 1rem 1.05rem;
+  border-radius: 0.9rem;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 0.9rem;
+}
+
+/* ---------- Tank bay — must stay below card header / within card bounds ---------- */
+.si-scene {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.si-scene__stage {
+  /* Fit remaining card space without overflowing the header/footer */
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 1276 / 457;
+  margin: auto;
+  overflow: hidden;
+  background: transparent;
+}
+
+.si-scene__chamber-back,
+.si-scene__shell {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  user-select: none;
+  pointer-events: none;
+}
+
+.si-scene__chamber-back {
+  z-index: 0;
+}
+
+.si-scene__shell {
+  z-index: 2;
+}
+
+.si-scene__pane {
+  position: absolute;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.si-scene__pane-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Flowing liquid — GPU transforms only; average level stays fixed */
+.si-liq-wave--a {
+  animation: si-liq-flow-a 9s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform;
+}
+
+.si-liq-wave--b {
+  animation: si-liq-flow-b 13.5s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform;
+}
+
+.si-liq-sheen {
+  animation: si-liq-sheen 10.5s ease-in-out infinite;
+}
+
+.si-liq-glow {
+  animation: si-liq-glow 16s ease-in-out infinite;
+}
+
+.si-glass-sheen {
+  animation: si-glass-glint 18s ease-in-out infinite;
+}
+
+.si-liq--ago.si-liq-wave--a {
+  animation-delay: -3.6s;
+}
+
+.si-liq--ago.si-liq-wave--b {
+  animation-delay: -6.2s;
+}
+
+.si-scene__pane--ago .si-liq-sheen {
+  animation-delay: -4.2s;
+}
+
+.si-scene__pane--ago .si-liq-glow {
+  animation-delay: -7.5s;
+}
+
+.si-scene__pane--ago .si-glass-sheen {
+  animation-delay: -9s;
+}
+
+@keyframes si-liq-flow-a {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(var(--si-wave-a, 140px));
+  }
+}
+
+@keyframes si-liq-flow-b {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(var(--si-wave-b, 170px) * -1));
+  }
+}
+
+@keyframes si-liq-sheen {
+  0%,
+  100% {
+    opacity: 0.28;
+    transform: translateX(0);
+  }
+  50% {
+    opacity: 0.5;
+    transform: translateX(16px);
+  }
+}
+
+@keyframes si-liq-glow {
+  0%,
+  100% {
+    opacity: 0.1;
+    transform: translate(0, 0);
+  }
+  50% {
+    opacity: 0.24;
+    transform: translate(20px, -3px);
+  }
+}
+
+@keyframes si-glass-glint {
+  0%,
+  100% {
+    opacity: 0.82;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Typography centred on each glass pane — no cards/plates */
+.si-scene__overlay {
+  position: absolute;
+  top: 28%;
+  width: 26%;
+  height: 40%;
+  z-index: 3;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.si-scene__overlay--pms {
+  left: 13.6%;
+}
+
+.si-scene__overlay--ago {
+  /* pane mid (777+182.5)/1276 */
+  left: 61.5%;
+}
+
+.si-scene__label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0;
+  margin: 0;
+  max-width: 14rem;
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+
+.si-scene__name {
+  display: block;
+  font-size: clamp(0.9rem, 0.78rem + 0.5vw, 1.1rem);
+  font-weight: 700;
+  color: var(--si-navy);
+  line-height: 1.15;
+}
+
+.si-scene__qty {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: clamp(1.25rem, 1rem + 0.85vw, 1.7rem);
+  font-weight: 800;
+  color: var(--si-navy);
+  letter-spacing: -0.02em;
+  line-height: 1.05;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .si-liq-wave--a,
+  .si-liq-wave--b,
+  .si-liq-sheen,
+  .si-liq-glow,
+  .si-glass-sheen,
+  .si-refresh .is-spin {
+    animation: none !important;
+  }
+}
+
+/* ---------- Summary (mockup: rows + yellow total) ---------- */
+.si-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  overflow: hidden; /* keep Total Stock bar inside the card */
+}
+
+.si-summary__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid !important;
+  gap: 0.45rem;
+  flex: 1;
+  align-content: start;
+}
+
+.si-summary__list li {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.55rem 0.65rem;
+  padding: 0.55rem 0.15rem;
+  min-height: 2.55rem;
+  background: transparent;
+  border-radius: 0;
+}
+
+.si-summary__icon {
+  display: grid !important;
+  place-items: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  border-radius: 999px;
+}
+
+.si-summary__icon--pms {
+  background: rgba(255, 140, 0, 0.16);
+  color: #c2410c;
+}
+
+.si-summary__icon--ago {
+  background: rgba(53, 81, 165, 0.14);
+  color: var(--si-blue);
+}
+
+.si-summary__icon--total {
+  background: rgba(53, 81, 165, 0.16);
+  color: var(--si-blue);
+}
+
+.si-summary__label {
+  color: var(--si-muted);
+  font-size: 0.9rem;
+  font-weight: 500;
+  min-width: 0;
+}
+
+.si-summary__qty {
+  color: var(--si-navy);
+  font-size: 1rem;
+  font-weight: 750;
+  text-align: right;
+  letter-spacing: -0.01em;
+}
+
+.si-summary__share {
+  color: var(--si-navy);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-align: right;
+  min-width: 2.4rem;
+}
+
+.si-summary__total {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: auto;
+  padding: 0.85rem 0.95rem;
+  border-radius: 0.9rem;
+  background: rgba(255, 204, 0, 0.32) !important;
+}
+
+.si-summary__total .si-summary__label {
+  color: var(--si-navy);
+  font-weight: 750;
+  font-size: 0.95rem;
+}
+
+.si-summary__total strong {
+  color: var(--si-navy);
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-align: right;
+}
+
+/* ---------- Breakdown (composition — no invented tank capacity) ---------- */
+.si-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  overflow: hidden;
+  position: relative;
+  z-index: 1;
+}
+
+.si-breakdown__empty {
+  margin: 0;
+  color: var(--si-muted);
+  font-size: 0.875rem;
+}
+
+.si-breakdown__body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  flex: 1;
+  min-height: 0;
+  justify-content: center;
+}
+
+.si-breakdown__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.45rem 1rem;
+}
+
+.si-breakdown__volume {
+  color: var(--si-navy);
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.si-breakdown__split {
+  color: var(--si-navy);
+  font-size: 0.9rem;
+  font-weight: 700;
+  text-align: right;
+}
+
+.si-breakdown__bar {
+  display: flex !important;
+  height: 0.85rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #e8eef6;
+}
+
+.si-breakdown__bar .is-pms {
+  background: var(--si-yellow);
+  display: block;
+  height: 100%;
+}
+
+.si-breakdown__bar .is-ago {
+  background: var(--si-blue);
+  display: block;
+  height: 100%;
+}
+
+.si-breakdown__legend {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.78rem;
+  color: var(--si-muted);
+  font-weight: 650;
+}
+
+.si-breakdown__legend i {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  margin-right: 0.35rem;
+  vertical-align: middle;
+}
+
+.si-breakdown__legend i.is-pms {
+  background: var(--si-yellow);
+}
+
+.si-breakdown__legend i.is-ago {
+  background: var(--si-blue);
+}
+
+/* ---------- Status bar ---------- */
+.si-status {
+  display: flex !important;
+  flex-wrap: nowrap;
+  gap: 0.75rem 1.1rem;
+  align-items: center;
+  justify-content: space-between;
+  width: calc(100% - 2 * var(--si-gutter));
+  max-width: var(--tri-content-max, 1680px);
+  margin: 0 auto;
+  background: #f4f7fc !important;
+  border: 1px solid rgba(10, 35, 91, 0.06);
+  border-radius: 0.95rem;
+  padding: 0.7rem 1.05rem;
+  min-height: 3.65rem;
+  box-shadow: 0 6px 16px rgba(10, 35, 91, 0.04);
+}
+
+.si-status__left {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.si-status__left p {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--si-muted);
+  line-height: 1.4;
+}
+
+.si-status__right {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
+.si-status__force {
+  color: var(--si-blue);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  white-space: nowrap;
+}
+
+/* ---------- Responsive: keep desktop layout until real tablet ---------- */
+@media (max-width: 1200px) {
+  .si-select {
+    grid-template-columns:
+      minmax(0, 1.1fr)
+      minmax(0, 1fr)
+      minmax(0, 0.9fr)
+      auto
+      auto
+      auto !important;
+  }
+  .si-select__intro-copy span {
+    display: none;
+  }
+}
+
+@media (max-width: 1024px) {
+  .si-body {
+    grid-template-columns: 1fr !important;
+    height: auto;
+  }
+  .si-side {
+    grid-template-rows: auto auto;
+  }
+  .si-levels {
+    min-height: 22rem;
+  }
+  .si-scene__stage {
+    max-height: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .si-select {
+    grid-template-columns: 1fr 1fr !important;
+  }
+  .si-select__intro {
+    grid-column: 1 / -1;
+  }
+  .si-odoo-pill,
+  .si-refresh,
+  .si-more {
+    justify-self: start;
+  }
+  .si-status {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 640px) {
+  .si-select {
+    grid-template-columns: 1fr !important;
+  }
+  .si-scene__name {
+    font-size: var(--tri-font-sm, 0.9375rem);
+  }
+  .si-scene__qty {
+    font-size: 1.25rem;
+  }
+  .si-scene__overlay {
+    top: 24%;
+  }
+}
+
+@media (min-width: 1280px) and (max-height: 900px) {
+  .si-body {
+    height: min(26.5rem, calc(100vh - 27.5rem));
+  }
+  .si-card {
+    padding: 0.85rem 1rem 0.95rem;
+  }
+  .si-card__title-copy h2 {
+    font-size: 1.125rem;
+  }
+}

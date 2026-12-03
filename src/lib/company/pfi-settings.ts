@@ -8,7 +8,27 @@ export const PFI_SIGNATORIES = {
   approvedBy: "EVAN OTIATO",
 } as const;
 
+/**
+ * Banks dealers may choose on Pay PFI (and that print on new PFIs).
+ * Equity only — KCB removed from the dealer payment modal per product direction.
+ */
 export const PFI_BANK_ACCOUNTS = [
+  {
+    bank: "EQUITY BANK (KENYA) LIMITED - KES",
+    beneficiary: "TRINITY ENERGY (KENYA) LIMITED",
+    accountNumber: "1080281394514",
+    beneficiaryBank: "EQUITY BANK (KENYA) LIMITED - KES",
+    swiftCode: "",
+    /** Odoo account.journal 6 "Equity - KES". */
+    odoo: { journalId: 6, paymentMethodLineId: 1, partnerBankId: 367 },
+  },
+] as const;
+
+/**
+ * Historical KCB account still recognised when staff open an older payment that
+ * was submitted before Equity-only. Not offered on new Pay PFI submissions.
+ */
+export const PFI_LEGACY_BANK_ACCOUNTS = [
   {
     bank: "KCB Bank Kenya Limited 2 - Kes",
     beneficiary: "TRINITY ENERGY (KENYA) LIMITED",
@@ -18,14 +38,34 @@ export const PFI_BANK_ACCOUNTS = [
     /** Odoo account.journal 23 "1289725640 - KCB Bank Kenya Limited 2 - Kes" (not journal 12, same bank). */
     odoo: { journalId: 23, paymentMethodLineId: 28, partnerBankId: 492 },
   },
+] as const;
+
+export type PfiBankAccount =
+  | (typeof PFI_BANK_ACCOUNTS)[number]
+  | (typeof PFI_LEGACY_BANK_ACCOUNTS)[number];
+
+export function knownPfiBankAccounts(): readonly PfiBankAccount[] {
+  return [...PFI_BANK_ACCOUNTS, ...PFI_LEGACY_BANK_ACCOUNTS];
+}
+
+/**
+ * Two-column Bank Account Details block on portal PFIs (matches current Odoo template):
+ * left = Equity with full details; right = former KCB column with Beneficiary only, other fields blank.
+ */
+export const PFI_PDF_BANK_COLUMNS = [
   {
-    bank: "EQUITY BANK (KENYA) LIMITED - KES",
+    bank: PFI_BANK_ACCOUNTS[0].bank,
+    beneficiary: PFI_BANK_ACCOUNTS[0].beneficiary,
+    accountNumber: PFI_BANK_ACCOUNTS[0].accountNumber,
+    beneficiaryBank: PFI_BANK_ACCOUNTS[0].beneficiaryBank,
+    swiftCode: PFI_BANK_ACCOUNTS[0].swiftCode,
+  },
+  {
+    bank: "",
     beneficiary: "TRINITY ENERGY (KENYA) LIMITED",
-    accountNumber: "1080281394514",
-    beneficiaryBank: "EQUITY BANK (KENYA) LIMITED - KES",
+    accountNumber: "",
+    beneficiaryBank: "",
     swiftCode: "",
-    /** Odoo account.journal 6 "Equity - KES". */
-    odoo: { journalId: 6, paymentMethodLineId: 1, partnerBankId: 367 },
   },
 ] as const;
 

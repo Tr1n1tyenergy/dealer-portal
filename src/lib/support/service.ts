@@ -115,36 +115,109 @@ export async function listTicketsForOrg(
   });
 }
 
+const ticketDetailInclude = {
+  createdBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+  assignee: { select: { id: true, firstName: true, lastName: true, department: true } },
+  relatedOrder: { select: { id: true, reference: true, status: true } },
+  attachments: { orderBy: { createdAt: "asc" as const } },
+  messages: {
+    where: { visibility: SupportMessageVisibility.DEALER_VISIBLE },
+    orderBy: { createdAt: "asc" as const },
+    include: {
+      author: {
+        select: { id: true, firstName: true, lastName: true, accountType: true, department: true },
+      },
+      attachments: true,
+    },
+  },
+  events: { orderBy: { createdAt: "asc" as const } },
+  dealerOrganization: { select: { id: true, name: true, code: true } },
+  depot: { select: { id: true, name: true, code: true } },
+} satisfies Prisma.SupportTicketInclude;
+
 export async function getTicketForDealer(ticketId: string, dealerOrganizationId: string) {
   const ticket = await prisma.supportTicket.findFirst({
     where: { id: ticketId, dealerOrganizationId },
-    include: {
-      createdBy: { select: { id: true, firstName: true, lastName: true, email: true } },
-      assignee: { select: { id: true, firstName: true, lastName: true, department: true } },
-      relatedOrder: { select: { id: true, reference: true, status: true } },
-      attachments: { orderBy: { createdAt: "asc" } },
-      messages: {
-        where: { visibility: SupportMessageVisibility.DEALER_VISIBLE },
-        orderBy: { createdAt: "asc" },
-        include: {
-          author: {
-            select: { id: true, firstName: true, lastName: true, accountType: true, department: true },
-          },
-          attachments: true,
-        },
-      },
-      events: { orderBy: { createdAt: "asc" } },
-      dealerOrganization: { select: { id: true, name: true, code: true } },
-    },
+    include: ticketDetailInclude,
   });
   if (!ticket) throw new Error("Ticket not found.");
   return ticket;
 }
 
+/** Depot managers: tickets they created or tickets scoped to their assigned depot. */
+export async function getTicketForDepot(ticketId: string, depotId: string, userId: string) {
+  const ticket = await prisma.supportTicket.findFirst({
+    where: {
+      id: ticketId,
+      OR: [{ createdById: userId }, { depotId, origin: "DEPOT" }],
+    },
+    include: ticketDetailInclude,
+  });
+  if (!ticket) throw new Error("Ticket not found.");
+  return ticket;
+}
+
+export async function listTicketsForDepot(
+  depotId: string,
+  userId: string,
+  filters: TicketListFilters = {},
+) {
+  const where: Prisma.SupportTicketWhereInput = {
+    OR: [{ createdById: userId }, { depotId, origin: "DEPOT" }],
+  };
+  if (filters.status && filters.status !== "ALL") where.status = filters.status;
+  if (filters.department && filters.department !== "ALL") where.department = filters.department;
+  const from = dateFromRange(filters.dateRange);
+  if (from) where.createdAt = { gte: from };
+  const q = filters.q?.trim();
+  if (q) {
+    where.AND = [
+      {
+        OR: [
+          { reference: { contains: q, mode: "insensitive" } },
+          { subject: { contains: q, mode: "insensitive" } },
+          { description: { contains: q, mode: "insensitive" } },
+        ],
+      },
+    ];
+  }
+
+  return prisma.supportTicket.findMany({
+    where,
+    orderBy: { updatedAt: "desc" },
+    include: {
+      relatedOrder: { select: { id: true, reference: true } },
+      _count: { select: { attachments: true, messages: true } },
+    },
+  });
+}
+
+export async function countTicketsForDepot(depotId: string, userId: string) {
+  const groups = await prisma.supportTicket.groupBy({
+    by: ["status"],
+    where: { OR: [{ createdById: userId }, { depotId, origin: "DEPOT" }] },
+    _count: { _all: true },
+  });
+  const byStatus: Record<SupportTicketStatus, number> = {
+    OPEN: 0,
+    IN_PROGRESS: 0,
+    AWAITING_RESPONSE: 0,
+    RESOLVED: 0,
+    CLOSED: 0,
+  };
+  let total = 0;
+  for (const g of groups) {
+    byStatus[g.status] = g._count._all;
+    total += g._count._all;
+  }
+  return { total, byStatus };
+}
+
 export async function createTicket(params: {
   dealerOrganizationId: string | null;
-  /** DEALER (default) for dealer-raised tickets; INTERNAL for staff-originated ones. */
-  origin?: "DEALER" | "INTERNAL";
+  /** DEALER (default), INTERNAL, or DEPOT for depot-manager tickets. */
+  origin?: "DEALER" | "INTERNAL" | "DEPOT";
+  depotId?: string | null;
   assigneeId?: string | null;
   createdById: string;
   subject: string;
@@ -168,14 +241,18 @@ export async function createTicket(params: {
     throw new Error(`You can attach up to ${MAX_SUPPORT_ATTACHMENTS} files.`);
   }
 
-  if (params.origin !== "INTERNAL" && !params.dealerOrganizationId) {
+  if (params.origin === "DEPOT") {
+    if (!params.depotId) throw new Error("Depot tickets need an assigned depot.");
+  } else if (params.origin !== "INTERNAL" && !params.dealerOrganizationId) {
     throw new Error("Dealer tickets need a dealer organisation.");
   }
   if (params.relatedOrderId) {
     const order = await prisma.dealerOrder.findFirst({
-      where: params.dealerOrganizationId
-        ? { id: params.relatedOrderId, dealerOrganizationId: params.dealerOrganizationId }
-        : { id: params.relatedOrderId },
+      where: params.depotId
+        ? { id: params.relatedOrderId, depotId: params.depotId }
+        : params.dealerOrganizationId
+          ? { id: params.relatedOrderId, dealerOrganizationId: params.dealerOrganizationId }
+          : { id: params.relatedOrderId },
       select: { id: true },
     });
     if (!order) throw new Error("Related order was not found.");
@@ -188,6 +265,7 @@ export async function createTicket(params: {
         reference,
         origin: params.origin ?? "DEALER",
         dealerOrganizationId: params.dealerOrganizationId,
+        depotId: params.depotId ?? null,
         createdById: params.createdById,
         assigneeId: params.assigneeId || null,
         subject,
@@ -275,7 +353,8 @@ export async function createTicket(params: {
 
 export async function addDealerReply(params: {
   ticketId: string;
-  dealerOrganizationId: string;
+  dealerOrganizationId?: string | null;
+  depotId?: string | null;
   authorId: string;
   body: string;
 }) {
@@ -285,7 +364,12 @@ export async function addDealerReply(params: {
   }
 
   const ticket = await prisma.supportTicket.findFirst({
-    where: { id: params.ticketId, dealerOrganizationId: params.dealerOrganizationId },
+    where: params.depotId
+      ? {
+          id: params.ticketId,
+          OR: [{ createdById: params.authorId }, { depotId: params.depotId, origin: "DEPOT" }],
+        }
+      : { id: params.ticketId, dealerOrganizationId: params.dealerOrganizationId ?? undefined },
   });
   if (!ticket) throw new Error("Ticket not found.");
   if (ticket.status === SupportTicketStatus.CLOSED) {
@@ -600,17 +684,26 @@ export async function getAttachmentForAccess(params: {
   ticketId: string;
   attachmentId: string;
   dealerOrganizationId?: string | null;
+  depotId?: string | null;
+  userId?: string | null;
   isStaff: boolean;
 }) {
   const att = await prisma.supportTicketAttachment.findFirst({
     where: { id: params.attachmentId, ticketId: params.ticketId },
-    include: { ticket: { select: { dealerOrganizationId: true } } },
+    include: {
+      ticket: { select: { dealerOrganizationId: true, depotId: true, origin: true, createdById: true } },
+    },
   });
   if (!att) throw new Error("Attachment not found.");
   if (!params.isStaff) {
-    if (!params.dealerOrganizationId || att.ticket.dealerOrganizationId !== params.dealerOrganizationId) {
-      throw new Error("Forbidden.");
-    }
+    const dealerOk =
+      params.dealerOrganizationId &&
+      att.ticket.dealerOrganizationId === params.dealerOrganizationId;
+    const depotOk =
+      params.depotId &&
+      (att.ticket.createdById === params.userId ||
+        (att.ticket.depotId === params.depotId && att.ticket.origin === "DEPOT"));
+    if (!dealerOk && !depotOk) throw new Error("Forbidden.");
   }
   return att;
 }

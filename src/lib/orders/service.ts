@@ -15,6 +15,7 @@ import { pfiTotals, PFI_VAT_RATE } from "@/lib/orders/pfi-totals";
 import { assertTransition, InvalidOrderTransition, StaleOrderTransition } from "@/lib/orders/state-machine";
 import {
   bankAccountByNumber,
+  payableBankAccountByNumber,
   orderStatusAfterReview,
   parseMpesaCode,
   paymentClaimKey,
@@ -531,7 +532,7 @@ export async function submitPayment(
   } else {
     bankReference = params.bankReference?.trim();
     if (!bankReference) throw new OrderInputError("Enter the bank reference from your bank.");
-    const account = bankAccountByNumber(params.bankAccountNumber);
+    const account = payableBankAccountByNumber(params.bankAccountNumber);
     if (!account) throw new OrderInputError("Choose the Trinity account you paid to.");
     bankAccountNumber = account.accountNumber;
     const parsed = parsePaymentAmount(params.amount);
@@ -947,12 +948,21 @@ export async function continuePaidOrder(orderId: string, actorId: string, odoo: 
   }
 }
 
-/** The depot of the station's loading terminal: Depot.code is the Odoo warehouse code. */
+/**
+ * The depot of the station's loading terminal.
+ * Depot.code uses LOADING_WAREHOUSES keys (KPC_NAKURU, …) so invite-bound managers
+ * and booked orders share the same Depot rows. Legacy Odoo short codes (KPCNK, …)
+ * are still accepted as a fallback during transition.
+ */
 async function terminalDepot(stationCode: string | null) {
   const fulfillment = stationCode ? fulfillmentForStation(stationCode) : null;
   if (!fulfillment) return { depot: null, terminal: "this station's loading terminal" };
-  const code = LOADING_WAREHOUSES[fulfillment.warehouseKey].odooWarehouseCode;
-  return { depot: await prisma.depot.findUnique({ where: { code } }), terminal: `${fulfillment.warehouseName} (${code})` };
+  const key = fulfillment.warehouseKey;
+  const short = LOADING_WAREHOUSES[key].odooWarehouseCode;
+  const depot =
+    (await prisma.depot.findUnique({ where: { code: key } })) ??
+    (await prisma.depot.findUnique({ where: { code: short } }));
+  return { depot, terminal: `${fulfillment.warehouseName} (${key})` };
 }
 
 async function bookClaimedOrder(
@@ -1109,4 +1119,92 @@ export async function applyDepotAction(
     entityId: orderId,
   });
   return saved;
+}
+
+const RELEASE_ELIGIBLE: DealerOrderStatus[] = [
+  "DEPOT_DOCS_RECEIVED",
+  "RELEASED_TO_DEPOT",
+  "LOADING",
+  "LOADED",
+];
+
+/**
+ * Depot manager releases one attached truck after loading.
+ * When every transport on the order is released (or the order has no transports),
+ * the order advances to IN_TRANSIT so dealer + staff tracking stay in sync.
+ */
+export async function releaseTruckToStation(
+  orderId: string,
+  actor: { id: string; role: string; depotId: string | null },
+  transportId: string | null,
+) {
+  const order = await prisma.dealerOrder.findUnique({
+    where: { id: orderId },
+    include: { transports: { orderBy: { position: "asc" } } },
+  });
+  if (!order || !canActOnDepotOrder(actor, order.depotId)) {
+    throw new OrderInputError("Order not found.");
+  }
+  if (!RELEASE_ELIGIBLE.includes(order.status)) {
+    throw new OrderInputError("This order is not ready for truck release.");
+  }
+
+  // No transport rows: fall back to whole-order release.
+  if (!order.transports.length) {
+    if (order.status === "DEPOT_DOCS_RECEIVED" || order.status === "RELEASED_TO_DEPOT") {
+      await applyDepotAction(orderId, actor, order.status === "DEPOT_DOCS_RECEIVED" ? "receive-docs" : "accept", {});
+    }
+    if (order.status === "LOADED") {
+      return applyDepotAction(orderId, actor, "dispatch", {});
+    }
+    return applyDepotAction(orderId, actor, "release-station", {});
+  }
+
+  if (!transportId) throw new OrderInputError("Select a truck to release.");
+  const transport = order.transports.find((row) => row.id === transportId);
+  if (!transport) throw new OrderInputError("Truck is not attached to this order.");
+  if (transport.releasedAt) {
+    return prisma.dealerOrder.findUniqueOrThrow({ where: { id: orderId } });
+  }
+
+  await prisma.dealerOrderTransport.update({
+    where: { id: transport.id },
+    data: { releasedAt: new Date(), releasedById: actor.id },
+  });
+
+  await logActivity({
+    actorId: actor.id,
+    action: "TRUCK_RELEASED",
+    entity: "DealerOrderTransport",
+    entityId: transport.id,
+    meta: {
+      orderId,
+      truckPlate: transport.truckPlate,
+      driverName: transport.driverName,
+    },
+  });
+
+  const remaining = await prisma.dealerOrderTransport.count({
+    where: { orderId, releasedAt: null },
+  });
+  if (remaining > 0) {
+    // Keep order in loading until every truck is out.
+    if (order.status === "DEPOT_DOCS_RECEIVED" || order.status === "RELEASED_TO_DEPOT") {
+      await applyDepotAction(orderId, actor, order.status === "DEPOT_DOCS_RECEIVED" ? "receive-docs" : "accept", {});
+    }
+    return prisma.dealerOrder.findUniqueOrThrow({ where: { id: orderId } });
+  }
+
+  let current = (await prisma.dealerOrder.findUniqueOrThrow({ where: { id: orderId } })).status;
+  if (current === "DEPOT_DOCS_RECEIVED" || current === "RELEASED_TO_DEPOT") {
+    await applyDepotAction(orderId, actor, current === "DEPOT_DOCS_RECEIVED" ? "receive-docs" : "accept", {});
+    current = (await prisma.dealerOrder.findUniqueOrThrow({ where: { id: orderId } })).status;
+  }
+  if (current === "LOADED") {
+    return applyDepotAction(orderId, actor, "dispatch", {});
+  }
+  if (current === "LOADING") {
+    return applyDepotAction(orderId, actor, "release-station", {});
+  }
+  return prisma.dealerOrder.findUniqueOrThrow({ where: { id: orderId } });
 }

@@ -94,15 +94,17 @@ export const authOptions: NextAuthOptions = {
         const lock = await beginLoginAttempt(email, ip);
         if (lock.locked) throw new Error(lockedError(lock.retryAfterSeconds));
 
+        // One email may hold dealer + depot + staff rows; pick the portal's access grant.
+        const portalAccount =
+          portal === "dealer" ? "DEALER" : portal === "depot" ? "DEPOT" : "INTERNAL";
+
         // Check the password before anything else so every refusal takes the same time.
-        const user = await prisma.user.findUnique({ where: { email } });
+        const user = await prisma.user.findFirst({
+          where: { email, accountType: portalAccount },
+        });
         const valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
         if (!user?.passwordHash || !valid) return null;
         if (user.status === "DISABLED" || user.status === "PENDING") return null;
-
-        const portalAccount =
-          portal === "dealer" ? "DEALER" : portal === "depot" ? "DEPOT" : "INTERNAL";
-        if (user.accountType !== portalAccount) return null;
 
         await clearLoginFailures(email);
 

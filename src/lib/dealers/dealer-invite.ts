@@ -6,6 +6,11 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { daysFromNow, generateSecureToken, hashToken } from "@/lib/tokens";
 import type { StationInviteCatalogRow } from "@/lib/dealers/station-invite-catalog";
+import {
+  findAccessConflict,
+  normalizeAccessEmail,
+  sameAccessConflictMessage,
+} from "@/lib/users/access-accounts";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -21,7 +26,7 @@ type InviteTarget = {
 const LIVE_LOGIN = { accountType: "DEALER" as const, status: { in: ["PENDING" as const, "ACTIVE" as const] } };
 
 function normalizeEmail(email: string) {
-  return email.trim().toLowerCase();
+  return normalizeAccessEmail(email);
 }
 
 class InviteRefused extends Error {
@@ -46,9 +51,9 @@ export async function findCompanyLogins(orgCodes: string[]): Promise<Map<string,
 }
 
 async function conflictIn(db: Db, target: InviteTarget): Promise<InviteConflict | null> {
-  if (await db.user.findUnique({ where: { email: normalizeEmail(target.email) } })) {
-    return { status: 409, message: "A user with this email already exists." };
-  }
+  // Same email may already be staff or depot; only a second dealer grant is refused.
+  const emailConflict = await findAccessConflict(db, target.email, "DEALER");
+  if (emailConflict) return emailConflict;
 
   const login = await db.user.findFirst({
     where: { ...LIVE_LOGIN, dealerOrganization: { code: target.orgCode } },
@@ -164,7 +169,11 @@ export async function createDealerInvite(
     if (error instanceof InviteRefused) return { ok: false, ...error.conflict };
     // Same email submitted twice at once: the unique index stops the second one.
     if ((error as { code?: string }).code === "P2002") {
-      return { ok: false, status: 409, message: "A user with this email already exists." };
+      return {
+        ok: false,
+        status: 409,
+        message: sameAccessConflictMessage("DEALER", { status: "ACTIVE" }),
+      };
     }
     throw error;
   }

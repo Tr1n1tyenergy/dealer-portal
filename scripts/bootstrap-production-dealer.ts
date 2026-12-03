@@ -126,7 +126,9 @@ async function main() {
     await prisma.$connect();
 
     if (flags.dryRun) {
-      const existing = await prisma.user.findUnique({ where: { email } });
+      const existing = await prisma.user.findUnique({
+        where: { email_accountType: { email, accountType: "DEALER" } },
+      });
       console.info(
         `[bootstrap-dealer] Dry-run PASS — would ${existing ? "update password/status for" : "create"} DEALER_ADMIN; upsert org+station. No writes.`
       );
@@ -176,13 +178,10 @@ async function main() {
       },
     });
 
-    const existing = await prisma.user.findUnique({ where: { email } });
+    const existing = await prisma.user.findUnique({
+      where: { email_accountType: { email, accountType: "DEALER" } },
+    });
     if (existing) {
-      if (existing.accountType !== "DEALER") {
-        throw new Error(
-          `User ${email} exists as ${existing.accountType}/${existing.role}. Refusing to overwrite a non-dealer account.`
-        );
-      }
       await prisma.user.update({
         where: { id: existing.id },
         data: {

@@ -10,26 +10,54 @@ import { PageLoader, PortalLoader } from "./brand-loaders";
 /**
  * Covers the page from the click until the destination view is on screen.
  * Leaves the instant the URL has moved and the route skeleton is gone — never longer.
+ * Always sits flush under the portal header; never covers or collapses the chrome.
  */
 type Bridge = { start: (target?: string) => void; stop: () => void };
 let bridge: Bridge | null = null;
 let fetchPatched = false;
 
+/** Last good header bottom — used when chrome briefly unmounts mid-nav. */
+let lastChromeOffset = 0;
+
+const FALLBACK_CHROME_OFFSET_PX = 68; // 4.25rem at default root
 const MAX_WAIT_MS = 8_000;
 
 function keepLoaderChrome(el: HTMLElement) {
   return (
     el.classList.contains("bl-overlay") ||
     el.classList.contains("bl-splash") ||
-    el.classList.contains("a11y-menu")
+    el.classList.contains("a11y-menu") ||
+    el.classList.contains("sp-header") ||
+    el.classList.contains("dp-topbar")
   );
 }
 
+function chromeBar() {
+  return document.querySelector<HTMLElement>(".dp-topbar, .sp-header");
+}
+
+/**
+ * Overlay must sit flush under the nav chrome only — never under a hero strip.
+ * Use the bar's own height (not scrolled getBoundingClientRect().bottom), and clamp
+ * so a layout thrash cannot open a gap large enough to reveal page content above.
+ */
 function headerOffset() {
-  const bar = document.querySelector<HTMLElement>(".dp-topbar, .sp-header");
-  if (!bar) return 0;
-  const bottom = bar.getBoundingClientRect().bottom;
-  return bottom > 0 && bottom < 180 ? bottom : 0;
+  const bar = chromeBar();
+  if (!bar) {
+    return lastChromeOffset > 0 ? lastChromeOffset : FALLBACK_CHROME_OFFSET_PX;
+  }
+  const height = Math.round(bar.offsetHeight || bar.getBoundingClientRect().height || 0);
+  if (!(height > 0)) {
+    return lastChromeOffset > 0 ? lastChromeOffset : FALLBACK_CHROME_OFFSET_PX;
+  }
+  // Single-row ~68px; wrapped phone chrome can be taller — never hero-sized.
+  const next = Math.min(Math.max(height, 48), 160);
+  lastChromeOffset = next;
+  return next;
+}
+
+function publishChromeOffset(px: number) {
+  document.documentElement.style.setProperty("--bl-chrome-offset", `${px}px`);
 }
 
 function isViewNavigation(input: RequestInfo | URL, init?: RequestInit) {
@@ -100,6 +128,25 @@ export function ViewChangeLoader() {
     let raf = 0;
     let unlock: (() => void) | null = null;
     let observer: MutationObserver | null = null;
+    let resizeObserver: ResizeObserver | null = null;
+
+    const syncTop = () => {
+      const nextTop = headerOffset();
+      publishChromeOffset(nextTop);
+      setTop((prev) => (prev === nextTop ? prev : nextTop));
+      return nextTop;
+    };
+
+    const watchHeaderSize = () => {
+      resizeObserver?.disconnect();
+      const bar = chromeBar();
+      if (!bar || typeof ResizeObserver === "undefined") return;
+      resizeObserver = new ResizeObserver(() => {
+        if (!showing) return;
+        syncTop();
+      });
+      resizeObserver.observe(bar);
+    };
 
     const hide = () => {
       showing = false;
@@ -112,6 +159,8 @@ export function ViewChangeLoader() {
       raf = 0;
       observer?.disconnect();
       observer = null;
+      resizeObserver?.disconnect();
+      resizeObserver = null;
       unlock?.();
       unlock = null;
       // Drop the overlay in the same turn — no fade that outlasts the destination.
@@ -186,6 +235,7 @@ export function ViewChangeLoader() {
     const tick = () => {
       if (!showing) return;
       frames += 1;
+      syncTop();
       if (shouldHide()) {
         hide();
         return;
@@ -197,6 +247,9 @@ export function ViewChangeLoader() {
       observer?.disconnect();
       observer = new MutationObserver(() => {
         if (!showing) return;
+        // Header may remount during soft nav — reattach size watch + resync offset.
+        watchHeaderSize();
+        syncTop();
         if (shouldHide()) hide();
       });
       observer.observe(document.body, { childList: true, subtree: true, characterData: true });
@@ -206,6 +259,10 @@ export function ViewChangeLoader() {
       // Sign-in splash covers this navigation; do not mount a second loader underneath.
       if (splashIsCovering()) return;
 
+      // Pin to top before measuring — sticky chrome + overflow:hidden otherwise leaves a
+      // squeezed hero strip above the overlay (nav scrolled away, overlay top still ~68px).
+      window.scrollTo(0, 0);
+
       if (!showing) {
         from = address();
         startSignature = contentSignature();
@@ -214,7 +271,7 @@ export function ViewChangeLoader() {
         frames = 0;
       }
       if (target) expected = target;
-      const nextTop = headerOffset();
+      const nextTop = syncTop();
       flushSync(() => {
         setTop(nextTop);
         if (target) {
@@ -227,7 +284,14 @@ export function ViewChangeLoader() {
       });
       unlock?.();
       unlock = lockPageBehindLoader(keepLoaderChrome);
+      // Re-measure after lock/fixed-chrome styles apply.
+      window.requestAnimationFrame(() => {
+        if (!showing) return;
+        window.scrollTo(0, 0);
+        syncTop();
+      });
       window.cancelAnimationFrame(raf);
+      watchHeaderSize();
       watchDom();
       raf = window.requestAnimationFrame(tick);
     };
@@ -277,17 +341,25 @@ export function ViewChangeLoader() {
       raf = window.requestAnimationFrame(tick);
     };
 
+    const onResize = () => {
+      if (!showing) return;
+      syncTop();
+    };
+
     document.addEventListener("click", onClick);
     window.addEventListener("popstate", onPop);
     window.addEventListener("hashchange", onPath);
+    window.addEventListener("resize", onResize);
     return () => {
       bridge = null;
       unlock?.();
       observer?.disconnect();
+      resizeObserver?.disconnect();
       window.cancelAnimationFrame(raf);
       document.removeEventListener("click", onClick);
       window.removeEventListener("popstate", onPop);
       window.removeEventListener("hashchange", onPath);
+      window.removeEventListener("resize", onResize);
     };
   }, []);
 
@@ -296,6 +368,12 @@ export function ViewChangeLoader() {
     if (!pending) return;
     return lockPageBehindLoader(keepLoaderChrome);
   }, [pending]);
+
+  // Keep CSS offset in sync while React holds the overlay.
+  useEffect(() => {
+    if (!pending) return;
+    publishChromeOffset(top);
+  }, [pending, top]);
 
   if (!pending) return null;
 

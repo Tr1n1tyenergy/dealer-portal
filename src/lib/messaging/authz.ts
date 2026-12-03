@@ -3,9 +3,9 @@ import { canUser } from "@/lib/permissions";
 
 type MessagingParty = { accountType?: AccountType | string | null; role?: string | null; permissions?: string | null };
 
-/** Dealers use messaging; staff need View on Messaging (role default + their ticks); depots don't. */
+/** Dealers and depot managers use messaging; staff need View on Messaging. */
 export function canUseMessaging(user: MessagingParty): boolean {
-  if (user.accountType === "DEALER") return true;
+  if (user.accountType === "DEALER" || user.accountType === "DEPOT") return true;
   return canUser(user, "messaging", "view");
 }
 
@@ -38,12 +38,17 @@ export function canMessageUser(params: {
     return { ok: false, reason: "This staff member doesn't use messaging." };
   }
   if (actor.accountType === "INTERNAL") {
-    return target.accountType === "INTERNAL" || target.accountType === "DEALER"
+    return target.accountType === "INTERNAL" || target.accountType === "DEALER" || target.accountType === "DEPOT"
       ? { ok: true }
-      : { ok: false, reason: "Staff can only message staff or dealers." };
+      : { ok: false, reason: "Staff can only message staff, dealers or depot managers." };
   }
   if (actor.accountType === "DEALER") {
     return target.accountType === "INTERNAL" ? { ok: true } : { ok: false, reason: "Dealers can only message Trinity staff." };
+  }
+  if (actor.accountType === "DEPOT") {
+    return target.accountType === "INTERNAL"
+      ? { ok: true }
+      : { ok: false, reason: "Depot managers can only message Trinity staff." };
   }
   return { ok: false, reason: "Messaging is not available for this account type." };
 }

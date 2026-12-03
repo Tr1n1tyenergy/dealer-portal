@@ -46,7 +46,8 @@ type DetailTicket = {
   closedAt?: string | null;
   resolutionSummary?: string | null;
   createdBy: { firstName: string; lastName: string; email: string };
-  dealerOrganization: { name: string };
+  dealerOrganization?: { name: string } | null;
+  depot?: { name: string } | null;
   relatedOrder?: { id: string; reference: string } | null;
   attachments: {
     id: string;
@@ -167,9 +168,12 @@ function buildProgress(ticket: DetailTicket) {
 export function SupportTicketDetail({
   ticketId,
   myUserId,
+  backHref = "/dealer/support",
 }: {
   ticketId: string;
   myUserId: string;
+  /** Portal list path for back navigation (dealer or depot). */
+  backHref?: string;
 }) {
   const [ticket, setTicket] = useState<DetailTicket | null>(null);
   const [error, setError] = useState("");
@@ -236,9 +240,14 @@ export function SupportTicketDetail({
 
   const progress = useMemo(() => (ticket ? buildProgress(ticket) : []), [ticket]);
 
+  const orgLabel = ticket
+    ? ticket.dealerOrganization?.name ||
+      ticket.depot?.name ||
+      `${ticket.createdBy.firstName} ${ticket.createdBy.lastName}`.trim() ||
+      "You"
+    : "";
   const dealerName = ticket
-    ? `${ticket.createdBy.firstName} ${ticket.createdBy.lastName}`.trim() ||
-      ticket.dealerOrganization.name
+    ? `${ticket.createdBy.firstName} ${ticket.createdBy.lastName}`.trim() || orgLabel
     : "";
 
   if (!ticket && !loadFailed && !error) {
@@ -266,7 +275,7 @@ export function SupportTicketDetail({
         <section className="ds__hero ds-ticket__hero">
           <div className="ds__hero-inner">
             <div className="ds__hero-copy">
-              <Link href="/dealer/support" className="ds-ticket__back">
+              <Link href={backHref} className="ds-ticket__back">
                 <ArrowLeft size={15} strokeWidth={2.4} />
                 Back to My Tickets
               </Link>
@@ -284,7 +293,7 @@ export function SupportTicketDetail({
               <button type="button" className="ds__btn-outline" onClick={() => void load()}>
                 Retry
               </button>
-              <Link href="/dealer/support" className="ds__btn-yellow">
+              <Link href={backHref} className="ds__btn-yellow">
                 Back to My Tickets
               </Link>
             </div>
@@ -301,7 +310,7 @@ export function SupportTicketDetail({
       <section className="ds__hero ds-ticket__hero">
         <div className="ds__hero-inner">
           <div className="ds__hero-copy">
-            <Link href="/dealer/support" className="ds-ticket__back">
+            <Link href={backHref} className="ds-ticket__back">
               <ArrowLeft size={15} strokeWidth={2.4} />
               Back to My Tickets
             </Link>
@@ -356,12 +365,12 @@ export function SupportTicketDetail({
             <div className="ds-ticket__thread" ref={threadRef}>
               <article className="ds-ticket__msg ds-ticket__msg--dealer">
                 <span className="ds-ticket__avatar ds-ticket__avatar--dealer" aria-hidden>
-                  {initials(ticket.dealerOrganization.name || dealerName)}
+                  {initials(orgLabel || dealerName)}
                 </span>
                 <div className="ds-ticket__msg-body">
                   <header>
                     <strong>
-                      {ticket.dealerOrganization.name}
+                      {orgLabel}
                       <span> (You)</span>
                     </strong>
                     <time dateTime={ticket.createdAt}>{fmt(ticket.createdAt)}</time>
@@ -385,23 +394,26 @@ export function SupportTicketDetail({
               </article>
 
               {ticket.messages.map((m) => {
-                const isDealer = m.author.accountType === "DEALER" || m.author.id === myUserId;
+                const isRequester =
+                  m.author.accountType === "DEALER" ||
+                  m.author.accountType === "DEPOT" ||
+                  m.author.id === myUserId;
                 const isYou = m.author.id === myUserId;
-                const name = isDealer
+                const name = isRequester
                   ? isYou
-                    ? `${ticket.dealerOrganization.name} (You)`
-                    : `${m.author.firstName} ${m.author.lastName}`.trim() || ticket.dealerOrganization.name
+                    ? `${orgLabel} (You)`
+                    : `${m.author.firstName} ${m.author.lastName}`.trim() || orgLabel
                   : `${m.author.firstName} ${m.author.lastName}`.trim() || "Trinity Support";
                 return (
                   <article
                     key={m.id}
-                    className={`ds-ticket__msg ${isDealer ? "ds-ticket__msg--dealer" : "ds-ticket__msg--staff"}`}
+                    className={`ds-ticket__msg ${isRequester ? "ds-ticket__msg--dealer" : "ds-ticket__msg--staff"}`}
                   >
                     <span
-                      className={`ds-ticket__avatar ${isDealer ? "ds-ticket__avatar--dealer" : "ds-ticket__avatar--staff"}`}
+                      className={`ds-ticket__avatar ${isRequester ? "ds-ticket__avatar--dealer" : "ds-ticket__avatar--staff"}`}
                       aria-hidden
                     >
-                      {isDealer ? initials(ticket.dealerOrganization.name) : "TS"}
+                      {isRequester ? initials(orgLabel) : "TS"}
                     </span>
                     <div className="ds-ticket__msg-body">
                       <header>
@@ -409,7 +421,7 @@ export function SupportTicketDetail({
                         <time dateTime={m.createdAt}>{fmt(m.createdAt)}</time>
                       </header>
                       <div
-                        className={`ds-ticket__bubble ${isDealer ? "ds-ticket__bubble--dealer" : "ds-ticket__bubble--staff"}`}
+                        className={`ds-ticket__bubble ${isRequester ? "ds-ticket__bubble--dealer" : "ds-ticket__bubble--staff"}`}
                       >
                         {m.body}
                       </div>

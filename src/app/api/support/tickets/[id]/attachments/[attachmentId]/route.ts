@@ -18,6 +18,8 @@ export async function GET(_req: Request, ctx: Ctx) {
   if (isStaff) {
     const staff = await requirePermissionApi("support", "view");
     if ("error" in staff) return staff.error;
+  } else if (user.accountType === "DEPOT") {
+    if (!user.depotId) return jsonError("Forbidden", 403);
   } else {
     const dealer = await requireDealerApi();
     if ("error" in dealer) return dealer.error;
@@ -28,6 +30,8 @@ export async function GET(_req: Request, ctx: Ctx) {
       ticketId: id,
       attachmentId,
       dealerOrganizationId: user.dealerOrganizationId,
+      depotId: user.depotId,
+      userId: user.id,
       isStaff,
     });
     const buf = await readSupportUpload(att.storageKey);

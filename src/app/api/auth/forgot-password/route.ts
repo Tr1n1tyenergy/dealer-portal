@@ -13,9 +13,12 @@ import { logActivity } from "@/lib/activity";
 import { allowPasswordReset } from "@/lib/security/auth-throttle";
 import { clientIp } from "@/lib/security/client-ip";
 import { INVALID_JSON, readJson } from "@/lib/http/read-json";
+import { portalToAccountType } from "@/lib/users/access-accounts";
 
 const schema = z.object({
   email: z.string().max(254).email(),
+  /** Which portal access grant to reset when the email has more than one. */
+  portal: z.enum(["staff", "dealer", "depot"]).optional(),
 });
 
 /** Generic success — never reveals whether the account exists or returns reset URLs. */
@@ -28,12 +31,15 @@ export async function POST(req: Request) {
   if (!parsed.success) return jsonError(parsed.error.flatten(), 400);
 
   const email = parsed.data.email.toLowerCase().trim();
+  const accountType = portalToAccountType(parsed.data.portal);
 
   // Over the limit: same answer as success, but no email (protects inboxes and the Resend quota).
   if (!(await allowPasswordReset(email, clientIp(req.headers)))) {
     return NextResponse.json(GENERIC_OK);
   }
-  const user = await prisma.user.findUnique({ where: { email } });
+  const user = await prisma.user.findFirst({
+    where: { email, accountType },
+  });
 
   // Always succeed to avoid account enumeration
   if (!user || user.status === "DISABLED") {

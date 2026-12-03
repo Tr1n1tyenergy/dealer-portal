@@ -116,7 +116,7 @@ model User {
   id           String     @id @default(cuid())
   firstName    String
   lastName     String
-  email        String     @unique
+  email        String
   passwordHash String?
   department   String
   role         Role        @default(STANDARD_USER)
@@ -150,6 +150,8 @@ model User {
   supportTicketAttachments SupportTicketAttachment[] @relation("SupportTicketAttachmentUploader")
   supportTicketEvents      SupportTicketEvent[]      @relation("SupportTicketEventActor")
 
+  /// One email may hold dealer + depot + staff access; not two of the same family.
+  @@unique([email, accountType])
   @@index([email])
   @@index([role])
   @@index([status])
@@ -547,8 +549,9 @@ model Depot {
   code      String   @unique
   createdAt DateTime @default(now())
 
-  users  User[]
-  orders DealerOrder[]
+  users          User[]
+  orders         DealerOrder[]
+  supportTickets SupportTicket[]
 }
 
 model OrderSequence {
@@ -650,6 +653,9 @@ model DealerOrderTransport {
   contactName        String?
   /** delivery.truck id linked from the driver record, when one exists. */
   odooFleetTruckId   Int?
+  /** Set when the depot manager releases this truck after loading. */
+  releasedAt         DateTime?
+  releasedById       String?
   createdAt          DateTime    @default(now())
 
   @@unique([orderId, odooDriverRecordId])
@@ -876,6 +882,7 @@ enum SupportTicketDepartment {
 enum SupportTicketOrigin {
   DEALER
   INTERNAL
+  DEPOT
 }
 
 enum SupportMessageVisibility {
@@ -905,10 +912,12 @@ model SupportTicketSequence {
 model SupportTicket {
   id                   String                   @id @default(cuid())
   reference            String                   @unique
-  /** DEALER tickets belong to an organisation; INTERNAL tickets may not. */
+  /** DEALER tickets belong to an organisation; INTERNAL tickets may not. DEPOT tickets bind to a depot. */
   origin               SupportTicketOrigin      @default(DEALER)
   dealerOrganizationId String?
   dealerOrganization   DealerOrganization?      @relation(fields: [dealerOrganizationId], references: [id], onDelete: Cascade)
+  depotId              String?
+  depot                Depot?                   @relation(fields: [depotId], references: [id], onDelete: SetNull)
   createdById          String
   createdBy            User                     @relation("SupportTicketCreator", fields: [createdById], references: [id])
   assigneeId           String?
@@ -932,6 +941,7 @@ model SupportTicket {
   events      SupportTicketEvent[]
 
   @@index([dealerOrganizationId, updatedAt])
+  @@index([depotId, updatedAt])
   @@index([department, status])
   @@index([createdById])
   @@index([assigneeId])
