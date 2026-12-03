@@ -250,7 +250,7 @@ export default async function DepotDashboardPage() {
                       {attention.map((order) => {
                         const litres = order.lines.reduce((s, l) => s + l.quantityLitres, 0);
                         const products = [...new Set(order.lines.map((l) => l.product))];
-                        const station = order.station.tradingName || order.station.name || "—";
+                        const station = order.station.name?.trim() || order.station.tradingName?.trim() || "—";
         return (
                           <tr key={order.id}>
                             <td>

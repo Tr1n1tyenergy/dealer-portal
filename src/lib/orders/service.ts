@@ -614,11 +614,14 @@ export async function submitPayment(
     entityId: order.id,
     meta: { paymentId, method: params.method },
   });
-  if (params.method === "MANUAL") await pushPaymentToOdoo(paymentId, odoo);
+  // Manual payments stay portal-only until staff Confirm & Receipt — no Odoo draft on submit.
   return { paymentId };
 }
 
-/** Creates the Odoo account.payment draft for a manual payment. Never throws: failures land in odooError. */
+/**
+ * Creates the Odoo account.payment draft for a manual payment (staff confirm path, or retry after a failed receipt).
+ * Never throws: failures land in odooError.
+ */
 export async function pushPaymentToOdoo(
   paymentId: string,
   odoo: OdooClient = getOdooClient(),
@@ -700,9 +703,10 @@ export async function retryPaymentOdoo(paymentId: string, actorId: string, odoo:
 }
 
 /**
- * Staff confirm or flag one payment. With Odoo payments on, Confirm posts the manual payment's draft
- * (or re-checks an M-PESA payment Odoo already posted) and the portal only confirms what Odoo posted;
- * Flag cancels the draft. Older payments (no account recorded) and the switch off: portal-only.
+ * Staff confirm or flag one payment. With Odoo payments on, Confirm creates the manual payment's
+ * account.payment draft (if missing) then posts it — dealers never create the draft on submit —
+ * or re-checks an M-PESA payment Odoo already posted. Flag cancels a draft only if one exists.
+ * Older payments (no account recorded) and the switch off: portal-only.
  */
 export async function reviewPayment(
   paymentId: string,
@@ -746,15 +750,11 @@ async function reviewClaimedPayment(
   options?: { forceReceipt?: boolean; currencyId?: number }
 ): Promise<"done" | "odoo-failed"> {
   const payment = await prisma.paymentRecord.findUniqueOrThrow({ where: { id: paymentId } });
-  // Manual payments use Odoo only if they went there (or tried to) while the switch was on: one sent
-  // while it was off may already be typed into Odoo by Accounts, so a new draft would count it twice.
-  const sentToOdoo = payment.odooPaymentId != null || payment.odooError != null;
-  // forceReceipt is the payment-review page: staff have just checked the mapping and asked to post it,
-  // including a payment that arrived while automatic receipting was off.
+  // Manual payments with a recorded Trinity account are receipted in Odoo on Confirm (draft + post).
+  // forceReceipt remains set by the payment-review page after staff edit the mapping.
   const useOdoo =
     odooPaymentsEnabled() &&
-    (payment.method === "MPESA_CODE" ||
-      (payment.method === "MANUAL" && payment.bankAccountNumber != null && (sentToOdoo || options?.forceReceipt === true)));
+    (payment.method === "MPESA_CODE" || (payment.method === "MANUAL" && payment.bankAccountNumber != null));
 
   if (accept && useOdoo) {
     try {

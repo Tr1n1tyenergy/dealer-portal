@@ -156,7 +156,7 @@ export default async function DepotOrdersPage({
       stageTone: depotStageTone(order.status),
       dealerName: order.dealerOrganization.name,
       dealerId: order.dealerOrganization.id,
-      stationName: order.station.tradingName || order.station.name || "—",
+      stationName: order.station.name?.trim() || order.station.tradingName?.trim() || "—",
       products,
       productsSummary: productsSummary || "—",
       valueLabel: formatKes(order.amountDue),

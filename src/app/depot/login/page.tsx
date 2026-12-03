@@ -16,8 +16,8 @@ export default function DepotLoginPage() {
       brand={
         <BrandPanel
           kicker="Depot & Operations"
-          headline="Reliable operations for a"
-          highlight="stronger tomorrow."
+          headline="Reliable operations for"
+          highlight="a stronger tomorrow."
           lede="Safe, efficient and transparent fuel release and logistics operations across East Africa."
           ariaLabel="Depot Operations"
         />

@@ -87,6 +87,10 @@ export function depotOrdersTrackerSteps(status: DealerOrderStatus): DepotOrdersT
 /**
  * Detail-page tracker for a single depot order (Documents → Loading → On the Way → Delivered),
  * with optional history timestamps for the progress notes.
+ *
+ * Once depot documents have arrived (`DEPOT_DOCS_RECEIVED` and loading statuses), "Documents at
+ * depot" is completed and Loading is active. Loading completes only when the truck is released
+ * (order moves to On the Way / `IN_TRANSIT`).
  */
 export function depotDetailTrackerSteps(
   status: DealerOrderStatus,
@@ -99,26 +103,29 @@ export function depotDetailTrackerSteps(
 ): DepotDetailTrackerStep[] {
   const stages = [
     { key: "booked", label: "Documents at depot", at: times.bookedAt },
-    { key: "loading", label: "Loading", at: times.loadingAt },
+    { key: "loading", label: "Loading", at: times.loadingAt ?? times.bookedAt },
     { key: "transit", label: "On the Way", at: times.transitAt },
     { key: "delivered", label: "Delivered", at: times.deliveredAt },
   ] as const;
 
   let current = -1;
   switch (status) {
+    // Booked / invoicing — documents not yet confirmed at the depot
     case "PAYMENT_CONFIRMED":
     case "ORDER_BOOKED":
     case "WAITING_KRA_INVOICE":
     case "KRA_INVOICE_RECEIVED":
-    case "DEPOT_DOCS_RECEIVED":
       current = 0;
       break;
+    // Docs are at the depot — documents step done; loading until Release Truck
+    case "DEPOT_DOCS_RECEIVED":
     case "RELEASED_TO_DEPOT":
     case "LOADING":
     case "LOADED":
     case "STOCK_EXCEPTION":
       current = 1;
       break;
+    // Truck released — loading done; on the way
     case "DISPATCHED":
     case "IN_TRANSIT":
     case "DELIVERY_EXCEPTION":
