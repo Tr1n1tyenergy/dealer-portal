@@ -109,8 +109,9 @@ export function StockReceiptPanel({
       <section className="ssr__card">
         <h2 className="ssr__card-title">Stock Receipt</h2>
         <p className="ssr__card-sub">
-          Completed orders for this station appear here. Split each delivery across the tanks that
-          received it. Those litres update today&apos;s opening stock.
+          Orders on the way to this station appear here. When a truck arrives, split PMS and AGO
+          across the tanks that received them. Shortfalls stay as variance for today&apos;s stock
+          sale report. Receipt stock marks the order completed.
         </p>
         <div className="ssr-receipt__tanks" aria-label="Station tanks">
           {tanks.map((tank) => (
@@ -143,6 +144,10 @@ export function StockReceiptPanel({
         const agoOrdered = order.orderedAgo;
         const pmsGot = received(order.id, "PMS");
         const agoGot = received(order.id, "AGO");
+        const pmsShort = addLitres(pmsOrdered, -pmsGot);
+        const agoShort = addLitres(agoOrdered, -agoGot);
+        const hasShortfall =
+          (pmsOrdered > 0 && pmsShort > 0.001) || (agoOrdered > 0 && agoShort > 0.001);
         const busy = pending && pendingId === order.id;
         return (
           <section key={order.id} className="ssr__card" aria-labelledby={`receipt-${order.id}`}>
@@ -152,8 +157,9 @@ export function StockReceiptPanel({
                   {order.reference}
                 </h2>
                 <p className="ssr__card-sub">
-                  Completed {order.deliveredLabel}. Enter the litres that went into each tank. The
-                  total for a product cannot be more than the order.
+                  {order.awaitingReceipt
+                    ? `${order.statusLabel} · released ${order.deliveredLabel}. Enter litres into each tank that received product. PMS tanks must total the PMS ordered (same for AGO); any shortfall is kept as delivery variance for today’s stock sale.`
+                    : `${order.statusLabel} ${order.deliveredLabel}. Update the litres that went into each tank. Totals cannot exceed the order.`}
                 </p>
               </div>
             </div>
@@ -219,11 +225,23 @@ export function StockReceiptPanel({
             <div className="ssr-receipt__totals">
               <span>
                 PMS receipted {formatLitresFixed(pmsGot)} / {formatLitresFixed(pmsOrdered)} L
+                {pmsOrdered > 0 && pmsShort > 0.001
+                  ? ` · shortfall ${formatLitresFixed(pmsShort)} L`
+                  : null}
               </span>
               <span>
                 AGO receipted {formatLitresFixed(agoGot)} / {formatLitresFixed(agoOrdered)} L
+                {agoOrdered > 0 && agoShort > 0.001
+                  ? ` · shortfall ${formatLitresFixed(agoShort)} L`
+                  : null}
               </span>
             </div>
+            {hasShortfall && !order.locked ? (
+              <p className="ssr-receipt__variance" role="status">
+                Shortfall stays out of tank opening stock and is picked up in today’s wet-stock /
+                stock-sale variance if meters disagree with tank dips.
+              </p>
+            ) : null}
             <div className="ssr-receipt__actions">
               <button
                 type="button"

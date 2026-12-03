@@ -1,4 +1,4 @@
-import type { ProductCode, StockReceiptBalanceEffect } from "@prisma/client";
+import type { ProductCode, Prisma, StockReceiptBalanceEffect } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { assertTransition } from "@/lib/orders/state-machine";
 import { formatStockReportDate, nairobiBusinessDate } from "./dates";
@@ -155,12 +155,35 @@ export type StockReceiptTankDto = {
 export type StockReceiptOrderDto = {
   id: string;
   reference: string;
+  /** True while the truck is still on the way / awaiting first receipt. */
+  awaitingReceipt: boolean;
+  statusLabel: string;
   deliveredLabel: string;
   orderedPms: number;
   orderedAgo: number;
   savedLines: { tankKey: string; litres: number }[];
   locked: boolean;
 };
+
+/** Unreceipted on-the-way orders, or deliveries that still need a tank split in today's window. */
+function receiptableOrderWhere(
+  stationId: string,
+  dealerOrganizationId: string,
+  reportingDate: Date,
+  since: Date
+): Prisma.DealerOrderWhereInput {
+  return {
+    stationId,
+    dealerOrganizationId,
+    status: { in: ["DISPATCHED", "IN_TRANSIT", "DELIVERED", "CLOSED"] },
+    OR: [
+      // Depot release sets IN_TRANSIT + dispatchedAt (not deliveredAt). Those must appear here.
+      { stockReceipt: { is: null }, status: { in: ["DISPATCHED", "IN_TRANSIT"] } },
+      { stockReceipt: { is: null }, deliveredAt: { gte: since } },
+      { stockReceipt: { is: { reportingDate } } },
+    ],
+  };
+}
 
 export async function listStockReceiptWorkspace(params: {
   dealerOrganizationId: string;
@@ -180,17 +203,14 @@ export async function listStockReceiptWorkspace(params: {
       include: { tankReadings: true },
     }),
     prisma.dealerOrder.findMany({
-      where: {
-        stationId: params.stationId,
-        dealerOrganizationId: params.dealerOrganizationId,
-        status: { in: ["IN_TRANSIT", "DELIVERED", "CLOSED"] },
-        OR: [
-          { stockReceipt: { is: null }, deliveredAt: { gte: since } },
-          { stockReceipt: { is: { reportingDate: params.reportingDate } } },
-        ],
-      },
+      where: receiptableOrderWhere(
+        params.stationId,
+        params.dealerOrganizationId,
+        params.reportingDate,
+        since
+      ),
       include: { lines: true, stockReceipt: { include: { lines: true } } },
-      orderBy: [{ deliveredAt: "desc" }, { createdAt: "desc" }],
+      orderBy: [{ dispatchedAt: "desc" }, { deliveredAt: "desc" }, { createdAt: "desc" }],
     }),
   ]);
 
@@ -219,18 +239,27 @@ export async function listStockReceiptWorkspace(params: {
         capacityLitres: tank.capacityLitres,
         bookLitres: bookByKey.get(tank.tankKey) ?? tank.lastClosingLitres,
       })),
-    orders: orders.map((order) => ({
-      id: order.id,
-      reference: order.reference,
-      deliveredLabel: order.deliveredAt
+    orders: orders.map((order) => {
+      const awaitingReceipt =
+        !order.stockReceipt && (order.status === "IN_TRANSIT" || order.status === "DISPATCHED");
+      const deliveredLabel = order.deliveredAt
         ? formatStockReportDate(nairobiBusinessDate(order.deliveredAt))
-        : "Completed",
-      orderedPms: order.lines.reduce((sum, line) => (line.product === "PMS" ? sum + line.quantityLitres : sum), 0),
-      orderedAgo: order.lines.reduce((sum, line) => (line.product === "AGO" ? sum + line.quantityLitres : sum), 0),
-      savedLines:
-        order.stockReceipt?.lines.map((line) => ({ tankKey: line.tankKey, litres: line.litres })) ?? [],
-      locked: report?.status === "CLOSED",
-    })),
+        : order.dispatchedAt
+          ? formatStockReportDate(nairobiBusinessDate(order.dispatchedAt))
+          : "today";
+      return {
+        id: order.id,
+        reference: order.reference,
+        awaitingReceipt,
+        statusLabel: awaitingReceipt ? "On the way" : order.stockReceipt ? "Receipted" : "Arrived",
+        deliveredLabel,
+        orderedPms: order.lines.reduce((sum, line) => (line.product === "PMS" ? sum + line.quantityLitres : sum), 0),
+        orderedAgo: order.lines.reduce((sum, line) => (line.product === "AGO" ? sum + line.quantityLitres : sum), 0),
+        savedLines:
+          order.stockReceipt?.lines.map((line) => ({ tankKey: line.tankKey, litres: line.litres })) ?? [],
+        locked: report?.status === "CLOSED",
+      };
+    }),
   };
 }
 
@@ -365,7 +394,7 @@ export async function saveStockReceipt(params: {
       id: params.orderId,
       stationId: params.stationId,
       dealerOrganizationId: params.dealerOrganizationId,
-      status: { in: ["IN_TRANSIT", "DELIVERED", "CLOSED"] },
+      status: { in: ["DISPATCHED", "IN_TRANSIT", "DELIVERED", "CLOSED"] },
     },
     include: { lines: true, stockReceipt: { include: { lines: true } } },
   });
@@ -373,11 +402,15 @@ export async function saveStockReceipt(params: {
   if (order.stockReceipt && order.stockReceipt.reportingDate.getTime() !== params.reportingDate.getTime()) {
     throw new StockReportingError("This order was already receipted on another day.", "CONFLICT");
   }
-  if (!order.stockReceipt && !(order.deliveredAt && order.deliveredAt >= (await receiptWindowFor(params.stationId, params.reportingDate)))) {
-    throw new StockReportingError(
-      "This delivery is already in the station's stock (a closed report or the opening stock), so it can't be receipted again.",
-      "CONFLICT"
-    );
+  const onTheWay = order.status === "IN_TRANSIT" || order.status === "DISPATCHED";
+  if (!order.stockReceipt && !onTheWay) {
+    const since = await receiptWindowFor(params.stationId, params.reportingDate);
+    if (!(order.deliveredAt && order.deliveredAt >= since)) {
+      throw new StockReportingError(
+        "This delivery is already in the station's stock (a closed report or the opening stock), so it can't be receipted again.",
+        "CONFLICT"
+      );
+    }
   }
 
   const [tanks, report, todaysReceipts] = await Promise.all([
@@ -496,7 +529,25 @@ export async function saveStockReceipt(params: {
       });
     }
 
-    if (order.status === "IN_TRANSIT") {
+    if (order.status === "DISPATCHED" || order.status === "IN_TRANSIT") {
+      let fromStatus = order.status;
+      if (fromStatus === "DISPATCHED") {
+        assertTransition("DISPATCHED", "IN_TRANSIT");
+        await tx.dealerOrder.updateMany({
+          where: { id: order.id, status: "DISPATCHED" },
+          data: { status: "IN_TRANSIT", dispatchedAt: order.dispatchedAt ?? new Date() },
+        });
+        await tx.orderStatusHistory.create({
+          data: {
+            orderId: order.id,
+            fromStatus: "DISPATCHED",
+            toStatus: "IN_TRANSIT",
+            actorId: params.userId,
+            note: "Arrived for stock receipt",
+          },
+        });
+        fromStatus = "IN_TRANSIT";
+      }
       assertTransition("IN_TRANSIT", "DELIVERED");
       const moved = await tx.dealerOrder.updateMany({
         where: { id: order.id, status: "IN_TRANSIT" },
@@ -506,7 +557,7 @@ export async function saveStockReceipt(params: {
         await tx.orderStatusHistory.create({
           data: {
             orderId: order.id,
-            fromStatus: "IN_TRANSIT",
+            fromStatus,
             toStatus: "DELIVERED",
             actorId: params.userId,
             note: "Receipted at the station",

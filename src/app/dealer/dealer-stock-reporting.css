@@ -984,6 +984,13 @@
   justify-content: flex-end;
 }
 
+.ssr-receipt__variance {
+  margin: 0 0 0.85rem;
+  font-size: var(--tri-font-sm, 0.84rem);
+  line-height: 1.45;
+  color: var(--tri-text-muted, #5b6b86);
+}
+
 .ssr-receipt__na {
   color: var(--tri-text-faint, #7b8aa5);
   font-size: 0.82rem;

@@ -183,6 +183,13 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-03 — Stock Receipt lists in-transit orders after depot release
+
+- Root cause: list/save required `deliveredAt`, but truck release only sets `IN_TRANSIT` + `dispatchedAt`, so dealers only saw the empty tank-capacity card.
+- Unreceipted `DISPATCHED` / `IN_TRANSIT` orders now appear; first receipt no longer needs a pre-set `deliveredAt`; receipt still completes → `DELIVERED`.
+- UI copy + shortfall note: tank totals vs ordered; under-receipt stays out of opening and feeds wet/stock-sale variance.
+- Files: `stock-receipt.ts`, `stock-receipt-panel.tsx`, `dealer-stock-reporting.css`.
+
 ### 2026-12-03 — Premium Confirm Truck Release modal
 
 - Fixed copy overflowing/clipping: portal dialog to `document.body`, drop panel `overflow: hidden`, force `white-space: normal` + wrap on copy.
