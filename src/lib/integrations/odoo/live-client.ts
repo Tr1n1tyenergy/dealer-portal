@@ -27,6 +27,7 @@ import {
 } from "./quotation-contract";
 import { dealerUnitPriceForStation, type DealerFuelProduct } from "./dealer-prices";
 import { parseOdooExternalId } from "./external-ids";
+import { odooAnswerText } from "./odoo-answer";
 import { nairobiDatePlusMonth } from "@/lib/time/nairobi";
 
 type JsonRpcResult<T> = { jsonrpc: string; id: number | null; result?: T; error?: { message: string; data?: unknown } };
@@ -744,10 +745,10 @@ export class LiveOdooClient implements OdooClient {
       if (!method) {
         throw new Error(`Odoo left ${order.name} in “${order.approval_status}”, which the portal cannot move.`);
       }
-      await this.execute(M.saleOrder, method, [[saleOrderId]]);
+      const answer = await this.execute<unknown>(M.saleOrder, method, [[saleOrderId]]);
       const after = await this.readSale(saleOrderId);
       if (`${after.state}:${after.approval_status}` === before) {
-        throw new Error(`Odoo did not move ${order.name} when ${method} ran (still ${order.approval_status}).`);
+        throw new Error(`Odoo did not move ${order.name} when ${method} ran (still ${order.approval_status}).${odooAnswerText(answer)}`);
       }
     }
     return this.readSale(saleOrderId);

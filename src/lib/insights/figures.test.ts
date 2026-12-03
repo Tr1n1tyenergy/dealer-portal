@@ -97,18 +97,21 @@ describe("cycleTimes", () => {
       h("c", "SUBMITTED", 30), h("c", "PFI_ISSUED", 28),         // 2 h
       h("a", "PAYMENT_CONFIRMED", 3),                            // PFI→paid 6 h
       h("d", "PFI_ISSUED", 40), h("d", "PAYMENT_CONFIRMED", 20), // 20 h
+      h("a", "ORDER_BOOKED", 2),                                 // paid→booked 1 h
     ];
     const steps = cycleTimes(history, now);
     assert.deepEqual(steps.map((s) => s.label), [
       "Order → PFI issued",
       "PFI → payment confirmed",
-      "Paid → released to depot",
-      "Released → delivered",
+      "Paid → booked in Odoo",
+      "Booked → documents at depot",
+      "Documents at depot → delivered",
     ]);
     assert.equal(steps[0].medianMs, 2 * HOUR);
     assert.equal(steps[1].medianMs, 13 * HOUR);
-    assert.equal(steps[2].medianMs, null);
-    assert.deepEqual(steps.map((s) => s.slowest), [false, true, false, false]);
+    assert.equal(steps[2].medianMs, 1 * HOUR);
+    assert.equal(steps[3].medianMs, null);
+    assert.deepEqual(steps.map((s) => s.slowest), [false, true, false, false, false]);
   });
 
   it("uses the mean of the middle two for an even count, and skips orders missing the start", () => {
