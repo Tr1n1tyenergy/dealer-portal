@@ -69,21 +69,39 @@ function setCoverMode(mode: "full" | "chrome" | null) {
 }
 
 function isViewNavigation(input: RequestInfo | URL, init?: RequestInit) {
-  const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
-  if (headers.get("rsc") !== "1") return false;
-  if (headers.get("next-router-prefetch") === "1") return false;
-  if (headers.get("next-hmr-refresh") === "1") return false;
-  const priority = (init as { priority?: string } | undefined)?.priority;
-  return priority !== "low";
+  try {
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    if (headers.get("rsc") !== "1") return false;
+    if (headers.get("next-router-prefetch") === "1") return false;
+    if (headers.get("next-hmr-refresh") === "1") return false;
+    const priority = (init as { priority?: string } | undefined)?.priority;
+    return priority !== "low";
+  } catch {
+    // Never break real fetches (incl. /api/auth/session) if header parsing fails.
+    return false;
+  }
 }
 
 function installFetchWatch() {
   if (fetchPatched || typeof window === "undefined") return;
   fetchPatched = true;
   const original = window.fetch.bind(window);
-  window.fetch = async (input, init) => {
-    if (!isViewNavigation(input, init)) return original(input, init);
-    bridge?.start(rscTarget(input instanceof Request ? input.url : input, window.location.href));
+  window.fetch = (input, init) => {
+    // Keep the loader kick off the fetch path — never throw, never flushSync here.
+    try {
+      if (isViewNavigation(input, init)) {
+        const target = rscTarget(input instanceof Request ? input.url : input, window.location.href);
+        queueMicrotask(() => {
+          try {
+            bridge?.start(target);
+          } catch {
+            /* ignore loader errors */
+          }
+        });
+      }
+    } catch {
+      /* ignore */
+    }
     return original(input, init);
   };
 }
