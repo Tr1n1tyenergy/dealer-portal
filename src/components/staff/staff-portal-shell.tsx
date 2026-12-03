@@ -21,7 +21,8 @@ export type StaffPortalNavKey =
   | "support"
   | "users"
   | "settings"
-  | "stock-reporting";
+  | "stock-reporting"
+  | "stock-inventory";
 
 function activeKey(pathname: string): StaffPortalNavKey {
   if (pathname.startsWith("/intelligence/retail/orders")) return "orders";
@@ -33,6 +34,7 @@ function activeKey(pathname: string): StaffPortalNavKey {
     return "settings";
   }
   if (pathname.startsWith("/intelligence/retail/stock-reporting")) return "stock-reporting";
+  if (pathname.startsWith("/intelligence/retail/stock-inventory")) return "stock-inventory";
   if (pathname === "/intelligence/retail" || pathname === "/intelligence/retail/") return "home";
   return "home";
 }
@@ -183,6 +185,7 @@ export function StaffPortalShell({
   const showSettings = canUser(user, "settings", "view");
   const showStockReporting =
     canUser(user, "stockReporting", "view") || showAnalytics || showOrders;
+  const showStockInventory = showOrders || showSettings;
 
   const navItems: NavItem[] = [
     { key: "home", href: "/intelligence/retail", label: "Home" },
@@ -193,6 +196,7 @@ export function StaffPortalShell({
     showUsers && { key: "users", href: "/intelligence/retail/users", label: "Users" },
     showSettings && { key: "settings", href: "/intelligence/retail/settings", label: "Settings" },
     showStockReporting && { key: "stock-reporting", href: "/intelligence/retail/stock-reporting", label: "Stock Sale Reporting" },
+    showStockInventory && { key: "stock-inventory", href: "/intelligence/retail/stock-inventory", label: "Stock & Inventory" },
   ].filter((x): x is NavItem => Boolean(x));
 
   function onSearch(e: React.FormEvent) {

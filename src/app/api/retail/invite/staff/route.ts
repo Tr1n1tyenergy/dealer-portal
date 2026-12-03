@@ -14,6 +14,10 @@ import { mayExposeSensitiveAuthUrls } from "@/lib/security/expose-sensitive-urls
 import { INVALID_JSON, readJson } from "@/lib/http/read-json";
 import { STAFF_ROLES } from "@/lib/access";
 import { resolveInviteRole } from "@/lib/users/staff-role-templates";
+import {
+  findAccessConflict,
+  sameAccessConflictMessage,
+} from "@/lib/users/access-accounts";
 
 const schema = z.object({
   email: z.string().max(254).email(),
@@ -55,10 +59,11 @@ export async function POST(req: Request) {
   }
 
   const email = parsed.data.email.toLowerCase().trim();
-  const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing) return jsonError("A user with this email already exists.", 409);
+  // Same email may already be dealer or depot; only a second staff grant is refused.
+  const conflict = await findAccessConflict(prisma, email, "INTERNAL");
+  if (conflict) return jsonError(conflict.message, conflict.status);
 
-  // Two invites for the same email at once: the unique index stops the second (409, not 500).
+  // Two staff invites for the same email at once: the unique index stops the second (409, not 500).
   const user = await prisma.user
     .create({
       data: {
@@ -76,7 +81,9 @@ export async function POST(req: Request) {
       if ((error as { code?: string }).code === "P2002") return null;
       throw error;
     });
-  if (!user) return jsonError("A user with this email already exists.", 409);
+  if (!user) {
+    return jsonError(sameAccessConflictMessage("INTERNAL", { status: "ACTIVE" }), 409);
+  }
 
   const token = generateSecureToken();
   await prisma.invitationToken.create({

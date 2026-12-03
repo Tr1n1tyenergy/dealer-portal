@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import PDFDocument from "pdfkit";
-import { PFI_BANK_ACCOUNTS, PFI_COMPANY } from "@/lib/company/pfi-settings";
+import { PFI_COMPANY, PFI_PDF_BANK_COLUMNS } from "@/lib/company/pfi-settings";
 import { formatMoney, formatVolume, type PfiTotals } from "@/lib/orders/pfi-totals";
 
 /** Everything printed on a PFI, frozen when it was issued (see loadPfiDocument). */
@@ -189,7 +189,7 @@ export function renderPfiPdf(data: PfiDocument): Promise<Buffer> {
   blueCell(LEFT, bankTop, WIDTH, 13.4);
   text("Bank Account Details", 15.4, bankTop + 9.6, 200, { font: "Label", size: 7.7, color: "#ffffff" });
   bankTop += 13.4;
-  const bankRows: [string, Exclude<keyof (typeof PFI_BANK_ACCOUNTS)[number], "odoo">][] = [
+  const bankRows: [string, keyof (typeof PFI_PDF_BANK_COLUMNS)[number]][] = [
     ["Bank:", "bank"],
     ["Beneficiary:", "beneficiary"],
     ["Account Number:", "accountNumber"],
@@ -200,8 +200,9 @@ export function renderPfiPdf(data: PfiDocument): Promise<Buffer> {
     { label: LEFT, value: 98.6, end: 306.0 },
     { label: 306.0, value: 395.0, end: RIGHT },
   ];
+  // Odoo layout: Equity (full) left; right column blank except Beneficiary.
   bankRows.forEach(([label, key]) => {
-    PFI_BANK_ACCOUNTS.forEach((account, a) => {
+    PFI_PDF_BANK_COLUMNS.forEach((account, a) => {
       const c = bankCols[a];
       rect(c.label, bankTop, c.value - c.label, 12.2);
       rect(c.value, bankTop, c.end - c.value, 12.2);

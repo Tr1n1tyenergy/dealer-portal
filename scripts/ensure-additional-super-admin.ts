@@ -44,7 +44,9 @@ async function main() {
   const prisma = new PrismaClient({ datasources: { db: { url: dbUrl() } } });
   try {
     const passwordHash = await bcrypt.hash(password, 12);
-    const existing = await prisma.user.findUnique({ where: { email } });
+    const existing = await prisma.user.findUnique({
+      where: { email_accountType: { email, accountType: "INTERNAL" } },
+    });
 
     if (existing) {
       await prisma.user.update({

@@ -10,6 +10,7 @@ import { clearLoginFailures } from "@/lib/security/auth-throttle";
 import { INVALID_JSON, readJson } from "@/lib/http/read-json";
 import { loginPathFor } from "@/lib/security/login-path";
 import { invalidateUserSessionCache } from "@/lib/auth";
+import { syncPasswordForEmail } from "@/lib/users/access-accounts";
 
 const schema = z.object({
   token: z.string().min(10).max(200),
@@ -27,7 +28,7 @@ export async function POST(req: Request) {
 
   const reset = await prisma.passwordResetToken.findUnique({
     where: { token: hashToken(parsed.data.token) },
-    include: { user: { select: { status: true } } },
+    include: { user: { select: { status: true, email: true, accountType: true } } },
   });
 
   // A disabled account stays disabled: the reset below would otherwise switch it back to ACTIVE.
@@ -36,21 +37,26 @@ export async function POST(req: Request) {
   }
 
   const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+  const passwordChangedAt = new Date();
 
-  const [user] = await prisma.$transaction([
-    prisma.user.update({
+  const { user, siblings } = await prisma.$transaction(async (tx) => {
+    const user = await tx.user.update({
       where: { id: reset.userId },
-      data: { passwordHash, status: "ACTIVE", passwordChangedAt: new Date() },
+      data: { passwordHash, status: "ACTIVE", passwordChangedAt },
       select: { email: true, accountType: true },
-    }),
-    prisma.passwordResetToken.update({
+    });
+    await tx.passwordResetToken.update({
       where: { id: reset.id },
       data: { usedAt: new Date() },
-    }),
-  ]);
+    });
+    const siblings = await syncPasswordForEmail(tx, user.email, passwordHash, passwordChangedAt);
+    return { user, siblings };
+  });
 
   // Other devices signed in before the reset are signed out: at once on this server, within 5 s on the others.
-  invalidateUserSessionCache(reset.userId);
+  for (const sibling of siblings) {
+    invalidateUserSessionCache(sibling.id);
+  }
 
   // The lock message tells people to reset their password, so a reset has to lift it.
   await clearLoginFailures(user.email);

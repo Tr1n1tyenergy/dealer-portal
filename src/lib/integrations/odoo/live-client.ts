@@ -20,7 +20,11 @@ import {
 } from "./config";
 import type { FuelProductKind } from "./fuel-products";
 import { resolveFuelProductExternalId } from "./fuel-products";
-import { fulfillmentForStation } from "./quotation-contract";
+import {
+  ACTIVE_SOURCE_LOCATION_EXTERNAL_IDS,
+  fulfillmentForStation,
+  LOADING_WAREHOUSES,
+} from "./quotation-contract";
 import { dealerUnitPriceForStation, type DealerFuelProduct } from "./dealer-prices";
 import { parseOdooExternalId } from "./external-ids";
 import { nairobiDatePlusMonth } from "@/lib/time/nairobi";
@@ -845,6 +849,59 @@ export class LiveOdooClient implements OdooClient {
       etimsReceiptNumber: invoice.l10n_ke_oscu_receipt_number || null,
       documents,
       documentError: problems.length ? problems.join(" ") : null,
+    };
+  }
+
+  /**
+   * On-hand PMS/AGO litres at a loading warehouse stock location.
+   * Resolves the warehouse source location (via quant External ID) and sums stock.quant.quantity
+   * for the LOCAL product variants. Does not invent capacities or forecasts.
+   */
+  async getFuelOnHandAtWarehouse(warehouseKey: string): Promise<{
+    pmsLitres: number;
+    agoLitres: number;
+    locationId: number;
+    retrievedAt: string;
+  }> {
+    const warehouse = LOADING_WAREHOUSES[warehouseKey];
+    if (!warehouse) throw new Error(`Unknown warehouse key: ${warehouseKey}`);
+    const sourceExternalId =
+      warehouse.sourceLocation.odooLocationExternalId ||
+      ACTIVE_SOURCE_LOCATION_EXTERNAL_IDS[warehouseKey as keyof typeof ACTIVE_SOURCE_LOCATION_EXTERNAL_IDS];
+    if (!sourceExternalId) throw new Error(`No source location mapped for ${warehouseKey}.`);
+
+    const locationId = await this.resolveSourceLocationId(sourceExternalId);
+    const [pmsProductId, agoProductId] = await Promise.all([
+      this.productId("PMS"),
+      this.productId("AGO"),
+    ]);
+
+    const quants = await this.execute<Array<{ product_id: [number, string]; quantity: number }>>(
+      M.stockQuant,
+      "search_read",
+      [
+        [
+          ["location_id", "child_of", locationId],
+          ["product_id", "in", [pmsProductId, agoProductId]],
+        ],
+      ],
+      { fields: ["product_id", "quantity"], limit: 200 }
+    );
+
+    let pmsLitres = 0;
+    let agoLitres = 0;
+    for (const row of quants) {
+      const productId = row.product_id?.[0];
+      const qty = Number(row.quantity) || 0;
+      if (productId === pmsProductId) pmsLitres += qty;
+      if (productId === agoProductId) agoLitres += qty;
+    }
+
+    return {
+      pmsLitres,
+      agoLitres,
+      locationId,
+      retrievedAt: new Date().toISOString(),
     };
   }
 }

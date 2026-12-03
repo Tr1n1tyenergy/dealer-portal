@@ -1,14 +1,17 @@
 /**
  * Create a pending Depot Manager account bound to one operational depot,
  * with a hashed invitation token for /depot/activate.
+ *
+ * Same email may already hold dealer or staff access; only a second DEPOT grant is refused.
  */
 import { prisma } from "@/lib/prisma";
 import { daysFromNow, generateSecureToken, hashToken } from "@/lib/tokens";
 import { isOperationalDepotCode } from "@/lib/depots/catalog";
-
-function normalizeEmail(email: string) {
-  return email.trim().toLowerCase();
-}
+import {
+  findAccessConflict,
+  normalizeAccessEmail,
+  sameAccessConflictMessage,
+} from "@/lib/users/access-accounts";
 
 export type DepotInviteConflict = { status: 409 | 400; message: string };
 
@@ -26,7 +29,7 @@ export async function createDepotInvite(input: {
     }
   | ({ ok: false } & DepotInviteConflict)
 > {
-  const email = normalizeEmail(input.email);
+  const email = normalizeAccessEmail(input.email);
   const depot = await prisma.depot.findUnique({
     where: { id: input.depotId },
     select: { id: true, code: true, name: true },
@@ -35,15 +38,13 @@ export async function createDepotInvite(input: {
     return { ok: false, status: 400, message: "Select a valid depot." };
   }
 
-  if (await prisma.user.findUnique({ where: { email } })) {
-    return { ok: false, status: 409, message: "A user with this email already exists." };
-  }
+  const conflict = await findAccessConflict(prisma, email, "DEPOT");
+  if (conflict) return { ok: false, ...conflict };
 
   try {
     return await prisma.$transaction(async (tx) => {
-      if (await tx.user.findUnique({ where: { email } })) {
-        return { ok: false as const, status: 409 as const, message: "A user with this email already exists." };
-      }
+      const again = await findAccessConflict(tx, email, "DEPOT");
+      if (again) return { ok: false as const, ...again };
 
       const user = await tx.user.create({
         data: {
@@ -69,7 +70,11 @@ export async function createDepotInvite(input: {
     });
   } catch (error) {
     if ((error as { code?: string }).code === "P2002") {
-      return { ok: false, status: 409, message: "A user with this email already exists." };
+      return {
+        ok: false,
+        status: 409,
+        message: sameAccessConflictMessage("DEPOT", { status: "ACTIVE" }),
+      };
     }
     throw error;
   }

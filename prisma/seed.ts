@@ -97,7 +97,12 @@ async function seedOfficialDealers(defaultPassword: string) {
     }
 
     await prisma.user.upsert({
-      where: { email: dealer.login.email.toLowerCase() },
+      where: {
+        email_accountType: {
+          email: dealer.login.email.toLowerCase(),
+          accountType: "DEALER",
+        },
+      },
       update: {
         firstName: dealer.login.firstName,
         lastName: dealer.login.lastName,
@@ -155,7 +160,7 @@ async function main() {
   const passwordHash = await bcrypt.hash(password, 12);
 
   const admin = await prisma.user.upsert({
-    where: { email },
+    where: { email_accountType: { email, accountType: "INTERNAL" } },
     update: {
       firstName,
       lastName,
@@ -209,8 +214,8 @@ async function main() {
 
   const dealer = await prisma.dealerOrganization.upsert({
     where: { code: "ABC" },
-    update: { name: "ABC Dealers Ltd" },
-    create: { code: "ABC", name: "ABC Dealers Ltd" },
+    update: { name: "ABC Supplies Limited" },
+    create: { code: "ABC", name: "ABC Supplies Limited" },
   });
 
   await prisma.station.upsert({
@@ -238,7 +243,9 @@ async function main() {
   const depotPassword = await bcrypt.hash(process.env.DEPOT_PASSWORD ?? "DepotDemo2026!", 12);
 
   await prisma.user.upsert({
-    where: { email: "dealer@abcdealers.example" },
+    where: {
+      email_accountType: { email: "dealer@abcdealers.example", accountType: "DEALER" },
+    },
     update: {
       passwordHash: dealerPassword,
       accountType: "DEALER",
@@ -260,7 +267,9 @@ async function main() {
   });
 
   await prisma.user.upsert({
-    where: { email: "depot@trinityenergyltd.com" },
+    where: {
+      email_accountType: { email: "depot@trinityenergyltd.com", accountType: "DEPOT" },
+    },
     update: {
       passwordHash: depotPassword,
       accountType: "DEPOT",
@@ -288,7 +297,9 @@ async function main() {
   await seedOfficialDealers(officialDefaultPassword);
 
   const dealerUser = await prisma.user.findUniqueOrThrow({
-    where: { email: "dealer@abcdealers.example" },
+    where: {
+      email_accountType: { email: "dealer@abcdealers.example", accountType: "DEALER" },
+    },
   });
 
   const demoOrders: Array<{

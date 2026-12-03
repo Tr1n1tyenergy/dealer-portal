@@ -8,6 +8,7 @@ import { logActivity } from "@/lib/activity";
 import { validatePasswordStrength } from "@/lib/security/password-policy";
 import { INVALID_JSON, readJson } from "@/lib/http/read-json";
 import { invalidateUserSessionCache } from "@/lib/auth";
+import { syncPasswordForEmail } from "@/lib/users/access-accounts";
 
 const schema = z.object({
   token: z.string().min(10).max(200),
@@ -55,23 +56,28 @@ export async function POST(req: Request) {
   }
 
   const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+  const passwordChangedAt = new Date();
 
-  await prisma.$transaction([
-    prisma.user.update({
+  const siblings = await prisma.$transaction(async (tx) => {
+    await tx.user.update({
       where: { id: invite.userId },
       data: {
         passwordHash,
         status: "ACTIVE",
-        passwordChangedAt: new Date(),
+        passwordChangedAt,
       },
-    }),
-    prisma.invitationToken.update({
+    });
+    await tx.invitationToken.update({
       where: { id: invite.id },
       data: { usedAt: new Date() },
-    }),
-  ]);
+    });
+    // One email / one password across dealer + depot + staff grants.
+    return syncPasswordForEmail(tx, invite.user.email, passwordHash, passwordChangedAt);
+  });
 
-  invalidateUserSessionCache(invite.userId);
+  for (const sibling of siblings) {
+    invalidateUserSessionCache(sibling.id);
+  }
 
   await logActivity({
     actorId: invite.userId,

@@ -111,20 +111,29 @@
   display: flex;
   align-items: center;
   gap: 0.7rem;
-  margin-bottom: 0.85rem;
+  margin-bottom: 0.45rem;
 }
 
 .tri-access__headline {
   margin: 0;
-  max-width: 22ch;
+  max-width: 18rem;
   font-size: var(--tri-font-display, clamp(1.85rem, 3.4vw, 2.85rem));
   font-weight: 750;
   line-height: 1.12;
   letter-spacing: -0.025em;
   color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
 }
 
-.tri-access__headline span {
+.tri-access__headline-line {
+  display: block;
+  white-space: nowrap;
+}
+
+.tri-access__headline span:not(.tri-access__headline-line) {
   color: var(--tri-yellow);
 }
 
@@ -489,7 +498,7 @@
   }
 
   .tri-access__headline {
-    max-width: 22ch;
+    max-width: none;
   }
 }
 

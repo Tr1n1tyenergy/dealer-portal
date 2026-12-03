@@ -3,7 +3,11 @@
  * Pure: amounts are compared in whole cents, stored as "1234.50" strings like PaymentRecord.amount.
  */
 import type { PaymentMethod, PaymentState } from "@prisma/client";
-import { PFI_BANK_ACCOUNTS } from "@/lib/company/pfi-settings";
+import {
+  knownPfiBankAccounts,
+  PFI_BANK_ACCOUNTS,
+  type PfiBankAccount,
+} from "@/lib/company/pfi-settings";
 import type { Parsed } from "./order-input";
 
 export type PaymentLike = { amount: string; status: PaymentState };
@@ -64,9 +68,16 @@ export function parseSafaricomPhone(value: unknown): Parsed<string> {
     : { ok: false, message: "Enter an M-PESA number starting 07, 01 or +254." };
 }
 
-export function bankAccountByNumber(accountNumber: unknown): (typeof PFI_BANK_ACCOUNTS)[number] | null {
+/** Accounts dealers may still submit on Pay PFI (Equity only). */
+export function payableBankAccountByNumber(accountNumber: unknown): (typeof PFI_BANK_ACCOUNTS)[number] | null {
   const wanted = accountNumber == null ? "" : String(accountNumber).trim();
   return PFI_BANK_ACCOUNTS.find((a) => a.accountNumber === wanted) ?? null;
+}
+
+/** Current + legacy accounts (e.g. older KCB submissions) for staff receipt / display. */
+export function bankAccountByNumber(accountNumber: unknown): PfiBankAccount | null {
+  const wanted = accountNumber == null ? "" : String(accountNumber).trim();
+  return knownPfiBankAccounts().find((a) => a.accountNumber === wanted) ?? null;
 }
 
 /** One key per real-world payment, so the same M-PESA code or bank reference can't be claimed twice. */

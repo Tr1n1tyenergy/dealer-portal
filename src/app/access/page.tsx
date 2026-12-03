@@ -81,9 +81,10 @@ export default function AccessPage() {
               <span className="tri-access__eyebrow-text">One Connected Ecosystem</span>
             </div>
             <h1 className="tri-access__headline">
-              One connected platform
-              <br />
-              for <span>Trinity Energy.</span>
+              <span className="tri-access__headline-line">One connected platform</span>
+              <span className="tri-access__headline-line">
+                for <span>Trinity Energy.</span>
+              </span>
             </h1>
             <p className="tri-access__lede">
               Intelligence, operations and collaboration — powering a smarter, more

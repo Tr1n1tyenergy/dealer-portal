@@ -1,4 +1,4 @@
-import { PFI_BANK_ACCOUNTS } from "@/lib/company/pfi-settings";
+import { PFI_BANK_ACCOUNTS, type PfiBankAccount } from "@/lib/company/pfi-settings";
 import { ODOO_KES_CURRENCY_ID } from "@/lib/integrations/odoo/config";
 import { bankAccountByNumber, toCents } from "@/lib/orders/payments";
 
@@ -38,7 +38,7 @@ export type ReceiptPreview = {
   dateNote: string;
   /** True only when a confirm click is allowed to create or post in Odoo. */
   canReceipt: boolean;
-  bank: (typeof PFI_BANK_ACCOUNTS)[number] | null;
+  bank: PfiBankAccount | null;
 };
 
 function groupedAmount(amount: string): string {
@@ -196,7 +196,7 @@ export function parseReceiptEdits(input: {
   const reference = input.reference.trim();
   if (!reference) return { ok: false, error: "Enter the bank reference." };
   const journal = journalById(input.journalId);
-  if (!journal) return { ok: false, error: "Choose the Equity or KCB journal." };
+  if (!journal) return { ok: false, error: "Choose the Equity journal." };
   if (!Number.isInteger(input.currencyId) || input.currencyId <= 0) return { ok: false, error: "Choose a currency." };
   return { ok: true, amount: (cents / 100).toFixed(2), reference: reference.slice(0, 100), journal, currencyId: input.currencyId };
 }

@@ -11,7 +11,7 @@ process.env.RESEND_API_KEY = "";
 const databaseUrl = process.env.DATABASE_URL ?? "";
 const usingTestDatabase = /\/[a-z0-9_]+_test(\?|$)/i.test(databaseUrl);
 
-const KCB = "1289725640";
+const EQUITY = "1080281394514";
 
 describe(
   "PFI payments in parts",
@@ -51,7 +51,7 @@ describe(
         method: "MANUAL",
         amount,
         bankReference,
-        bankAccountNumber: KCB,
+        bankAccountNumber: EQUITY,
       });
     }
 
@@ -93,7 +93,7 @@ describe(
         assert.equal(saved.status, "PAYMENT_VERIFICATION");
         assert.equal(payment.method, "MANUAL");
         assert.equal(payment.amount, "400.00");
-        assert.equal(payment.bankAccountNumber, KCB);
+        assert.equal(payment.bankAccountNumber, EQUITY);
         assert.equal(payment.odooState, "draft");
         assert.ok((payment.odooPaymentId ?? 0) > 900000);
       });
@@ -198,7 +198,7 @@ describe(
           },
         });
         const { paymentId } = await service.submitPayment(
-          { orderId: order.id, actorId, dealerOrganizationId: organizationId, method: "MANUAL", amount: "100", bankReference: `FTX-${run}`, bankAccountNumber: KCB },
+          { orderId: order.id, actorId, dealerOrganizationId: organizationId, method: "MANUAL", amount: "100", bankReference: `FTX-${run}`, bankAccountNumber: EQUITY },
           broken
         );
         const payment = await prisma.paymentRecord.findUniqueOrThrow({ where: { id: paymentId } });
@@ -247,12 +247,12 @@ describe(
         const order = await payableOrder();
         const ref = `FTFLAG-${run}`;
         const { paymentId } = await manual(order.id, "400", ref);
-        assert.equal(await service.reviewPayment(paymentId, staffId, false, "Not on the KCB statement"), "done");
+        assert.equal(await service.reviewPayment(paymentId, staffId, false, "Not on the Equity statement"), "done");
         const saved = await payment(paymentId);
         assert.equal(saved.status, "REJECTED");
         assert.equal(saved.claimKey, null);
         assert.equal(saved.odooState, "cancel");
-        assert.equal(saved.reviewNote, "Not on the KCB statement");
+        assert.equal(saved.reviewNote, "Not on the Equity statement");
         assert.equal(await status(order.id), "PAYMENT_EXCEPTION");
         await manual(order.id, "400", ref);
         assert.equal(await status(order.id), "PAYMENT_VERIFICATION");
@@ -315,7 +315,7 @@ describe(
       it("confirms portal-only a payment sent while Odoo payments were off", async () => {
         const order = await payableOrder("PAYMENT_VERIFICATION");
         const offPeriod = await prisma.paymentRecord.create({
-          data: { orderId: order.id, amount: "1000.00", status: "SUBMITTED", method: "MANUAL", bankAccountNumber: KCB, bankReference: `FTOFF-${run}` },
+          data: { orderId: order.id, amount: "1000.00", status: "SUBMITTED", method: "MANUAL", bankAccountNumber: EQUITY, bankReference: `FTOFF-${run}` },
         });
         let calls = 0;
         const count = async () => {
@@ -330,7 +330,7 @@ describe(
       it("never pushes a reviewed payment to Odoo", async () => {
         const order = await payableOrder("PAYMENT_EXCEPTION");
         const rejected = await prisma.paymentRecord.create({
-          data: { orderId: order.id, amount: "100.00", status: "REJECTED", method: "MANUAL", bankAccountNumber: KCB, bankReference: `FTREJ-${run}`, odooError: "earlier" },
+          data: { orderId: order.id, amount: "100.00", status: "REJECTED", method: "MANUAL", bankAccountNumber: EQUITY, bankReference: `FTREJ-${run}`, odooError: "earlier" },
         });
         let drafts = 0;
         const counting = odooWith({

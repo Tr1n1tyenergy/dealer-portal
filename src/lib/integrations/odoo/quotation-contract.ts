@@ -305,6 +305,11 @@ export const STATION_FULFILLMENT: StationFulfillment[] = [
     odooStationExternalId: "__export__.account_analytic_account_141_6a6f482b",
     odooStationName: "KABATI KITUI STATION",
   }),
+  // Dummy presentation dealer (ABC Supplies) — Lake Oil Nairobi loading
+  station("abc-station", "ABC Station", "LAKE_OIL_NRB", {
+    odooStationExternalId: "__export__.account_analytic_account_173_abc_station",
+    odooStationName: "ABC Station",
+  }),
   station("thome", "Thome", "LAKE_OIL_NRB", {
     odooStationExternalId: "__export__.account_analytic_account_152_55d29a81",
     odooStationName: "THOME STATION",

@@ -1,0 +1,52 @@
+/* Depot & Operations — brand row on shared staff shell */
+
+.dp-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  text-decoration: none;
+  color: inherit;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.dp-brand__logo {
+  height: 1.85rem;
+  width: auto;
+  display: block;
+}
+
+.dp-brand__rule {
+  width: 1px;
+  height: 1.6rem;
+  background: rgba(10, 35, 91, 0.14);
+}
+
+.dp-brand__text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  min-width: 0;
+}
+
+.dp-brand__text small {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.dp-brand__text b {
+  font-size: 0.92rem;
+  font-weight: 750;
+  color: #0a235b;
+  white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+  .dp-brand__text small {
+    display: none;
+  }
+}

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Depot Orders — KPC Nakuru</title>
+    <link rel="stylesheet" href="./depot-orders.css" />
+  </head>
+  <body>
+    <header class="shell-nav">
+      <div class="shell-nav__brand">Trinity<span>nrg</span></div>
+      <ul class="shell-nav__links">
+        <li><a href="#">Home</a></li>
+        <li><a class="is-active" href="#">Orders</a></li>
+        <li><a href="#">Documents</a></li>
+        <li><a href="#">Support</a></li>
+      </ul>
+      <div class="shell-nav__user">Depot Manager · KPC Nakuru</div>
+    </header>
+
+    <section class="hero" aria-label="Orders hero">
+      <div class="hero__copy">
+        <div class="hero__eyebrow">Depot &amp; Operations</div>
+        <h1>Orders</h1>
+        <p>
+          Manage loading and release for KPC Nakuru. Only orders assigned to this depot appear
+          here.
+        </p>
+      </div>
+    </section>
+
+    <div class="wrap">
+      <div class="kpis">
+        <div class="kpi"><strong>6</strong><span>Active at depot</span></div>
+        <div class="kpi"><strong>2</strong><span>Ready to load</span></div>
+        <div class="kpi"><strong>1</strong><span>Loading now</span></div>
+        <div class="kpi"><strong>3</strong><span>On the way</span></div>
+      </div>
+
+      <div class="tabs" role="tablist">
+        <span class="tab is-active">All active</span>
+        <span class="tab">Documents received</span>
+        <span class="tab">Loading</span>
+        <span class="tab">Ready to release</span>
+        <span class="tab">On the way</span>
+      </div>
+
+      <article class="card">
+        <div class="card__head">
+          <div>
+            <h2>Depot queue</h2>
+            <p>Orders scoped to KPC Nakuru · loading docs must be present before release</p>
+          </div>
+        </div>
+        <div class="card__body">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Reference</th>
+                <th>Dealer / Station</th>
+                <th>Product</th>
+                <th>Status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>DO-2026-000042</strong></td>
+                <td>Rutiben Agencies · Magumu</td>
+                <td>PMS 12,000 L · AGO 6,000 L</td>
+                <td><span class="chip chip--blue">Docs received</span></td>
+                <td><a class="btn btn--ghost" href="./depot-order-detail.html">Open</a></td>
+              </tr>
+              <tr>
+                <td><strong>DO-2026-000039</strong></td>
+                <td>Memisi Suppliers · Sobea</td>
+                <td>PMS 8,000 L</td>
+                <td><span class="chip chip--gold">Loading</span></td>
+                <td><a class="btn btn--ghost" href="./depot-order-detail.html">Open</a></td>
+              </tr>
+              <tr>
+                <td><strong>DO-2026-000033</strong></td>
+                <td>Sure Technologies · Kitanga</td>
+                <td>AGO 15,000 L</td>
+                <td><span class="chip chip--green">Ready to release</span></td>
+                <td><a class="btn btn--gold" href="./depot-order-release.html">Release</a></td>
+              </tr>
+              <tr>
+                <td><strong>DO-2026-000028</strong></td>
+                <td>ABC Dealers · Demo Station</td>
+                <td>PMS 10,000 L · AGO 5,000 L</td>
+                <td><span class="chip chip--slate">On the way</span></td>
+                <td><a class="btn btn--ghost" href="./depot-order-detail.html">Open</a></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+    </div>
+  </body>
+</html>

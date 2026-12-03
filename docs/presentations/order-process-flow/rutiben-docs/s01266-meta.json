@@ -1,0 +1,24 @@
+{
+  "sale": "S01266",
+  "partner": "RUTIBEN AGENCIES LIMITED-TRINITY KABATI",
+  "amount": 1085850,
+  "lines": [
+    {
+      "name": "[PMSL001] PMS LOCAL",
+      "qty": 5000,
+      "price": 201.08333333,
+      "subtotal": 1005416.67
+    }
+  ],
+  "driver": "FRANCIS MWAURA",
+  "truck": "KCQ 128Q",
+  "driverNo": "32243192",
+  "driverEpra": "—",
+  "truckEpra": "—",
+  "picking": "LakeO/OUT/00348",
+  "depot": "LakeO/Stock",
+  "dest": "Partners/Customers",
+  "invoice": "INV/2026/2829",
+  "etims": 40510,
+  "receipt": 37817
+}

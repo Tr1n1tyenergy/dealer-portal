@@ -111,10 +111,32 @@ Move portal → Odoo quotation create from numeric/hardcoded IDs to **Odoo Exter
 | `src/lib/depots/catalog.ts` | Operational depot codes/names + ensure/list for invites |
 | `src/lib/depots/depot-invite.ts` | Create pending DEPOT_MANAGER + invite token |
 | `src/lib/depots/depot-invite.test.ts` | Catalog unit tests |
+| `src/lib/users/access-accounts.ts` | Same-email cross-portal access helpers |
+| `prisma/migrations/20261201160000_user_email_account_type_unique/` | `User` unique on `(email, accountType)` |
+| `src/components/staff/stock-inventory-client.tsx` | Stock & Inventory mockup UI client |
+| `src/components/staff/industrial-stock-tank.tsx` | Hybrid photoreal tank bay (shell + liquid overlays) |
+| `public/assets2/img/retail/stock-tank-bay-shell.webp` | Empty PMS+AGO tank-bay shell (no liquid/numbers) |
 | `src/app/api/retail/depots/route.ts` | Depots for invite picker |
 | `src/app/api/retail/invite/depot/route.ts` | Depot Manager invite + email |
 | `src/app/depot/activate/page.tsx` | Depot activation password setup |
 | `src/lib/users/resend-invite.ts` | Portal paths incl. `/depot/activate` |
+| `docs/presentations/trinity-order-process.pdf` | Order-lifecycle presentation PDF |
+| `docs/presentations/screenshots/` | Captured localhost + depot-mock slides |
+| `docs/presentations/mocks/` + `public/presentations/mocks/` | Depot list/detail/release HTML mocks |
+| `scripts/capture-order-process.mjs` | Playwright capture script |
+| `scripts/capture-order-process-desktop.mjs` | 1920×1080 Brave desktop capture (no pay/receipt submit) |
+| `scripts/capture-order-flow-presentation.mjs` | HD 15-step order-flow capture (no Next badge) |
+| `scripts/build-order-flow-docx.py` | Editable Word presentation (1 step/page) |
+| `scripts/build-order-flow-pdf.mjs` | Matching PDFKit export of the same 15 steps |
+| `docs/presentations/order-process-flow/` | Word + PDF + screenshots for current walkthrough |
+| `docs/presentations/order-process-flow/Trinity-Rutiben-Order-Process.docx` | Rutiben 19-step editable Word presentation |
+| `docs/presentations/order-process-flow/Trinity-Rutiben-Order-Process.pdf` | Matching Rutiben PDF |
+| `scripts/capture-rutiben-order-flow.mjs` | Rutiben live-order HD capture |
+| `scripts/capture-rutiben-order-flow-continue.mjs` | Continue capture from created Rutiben order |
+| `scripts/build-rutiben-order-flow-docx.py` | Rutiben Word builder |
+| `scripts/build-rutiben-order-flow-pdf.mjs` | Rutiben PDF builder |
+| `scripts/save-cdp-shot.mjs` | CDP screenshot saver |
+| `scripts/build-order-process-pdf.mjs` | PDFKit assembly |
 
 ### Mapping captured
 
@@ -160,6 +182,243 @@ Other product.template candidates kept for reference only.
 ---
 
 ## Entry log
+
+### 2026-12-03 — Pay PFI modal Equity-only (KCB removed)
+
+- `PFI_BANK_ACCOUNTS` now lists Equity only, so Pay PFI no longer offers KCB.
+- KCB kept in `PFI_LEGACY_BANK_ACCOUNTS` for staff lookup of older submissions; new dealer submits use `payableBankAccountByNumber` (Equity only).
+- New PFI PDFs keep the two-column bank block matching Odoo: left = full Equity; right = Beneficiary only (other KCB fields blank) via `PFI_PDF_BANK_COLUMNS`.
+- Files: `src/lib/company/pfi-settings.ts`, `src/lib/orders/pfi-pdf.ts`, `src/lib/orders/payments.ts`, `src/lib/orders/service.ts`, `src/lib/orders/receipt-preview.ts` (+ tests), `src/lib/orders/payments.db.test.ts`.
+
+### 2026-12-03 — ABC Supplies Limited dummy customer in Odoo + portal link
+
+- Created production Odoo customer **ABC SUPPLIES LIMITED** (`res.partner` **6370**) for presentation/dummy order-process work (not a live trading dealer).
+- Created Odoo station analytic **ABC Station** (`account.analytic.account` **173**, plan Stations) linked to that partner.
+- External IDs: `__export__.res_partner_6370_abc_supplies`, `__export__.account_analytic_account_173_abc_station`.
+- Partner defaults: Kenya, Immediate Payment, Fuels/Commercials/Contact Onboarded tags, receivable/payable + default KES pricelist, `ref=ABC`.
+- Portal: org `ABC` renamed to **ABC Supplies Limited** and linked to partner 6370; **Demo Station** → **ABC Station** (`abc-station`) with partner + station External IDs; PMS/AGO tanks ensured; dealer user `dealer@abcdealers.example` rebound.
+- Code: `STATION_FULFILLMENT` entry for `abc-station` → Lake Oil Nairobi; `official-dealers.json` ABC row; seed org name updated.
+- Files: `src/lib/integrations/odoo/quotation-contract.ts`, `src/lib/dealers/official-dealers.json`, `prisma/seed.ts`, portal DB (local).
+
+### 2026-12-02 — Rutiben order-process Word/PDF (live order + Odoo docs)
+
+- Deleted prior ABC `DO-DEMO-*` and previous Rutiben presentation order `DO-2026-000021`; cancelled Odoo `S01442` + payment `15918`; cancelled duplicate `S01476` / deleted `DO-2026-000022`; cancelled payment draft `16025` and presentation quotation `S01477` after capture.
+- Placed live Rutiben order `DO-2026-000023` (Kabati Kitui, 10k PMS + 10k AGO) with real PFI/`S01477` for early steps; payment confirmation + staff review captured without posting live receipt.
+- Post-booking docs: real Rutiben eTIMS/KRA sample from Odoo (`INV/2026/2829` / S01266) plus loading/gate/sale attachments shown on dealer + depot pages.
+- Deliverables: `docs/presentations/order-process-flow/Trinity-Rutiben-Order-Process.docx` + `.pdf` + `rutiben-screenshots/` (19 steps). Scripts: `capture-rutiben-order-flow*.mjs`, `build-rutiben-order-flow-docx.py`, `build-rutiben-order-flow-pdf.mjs`.
+
+### 2026-12-02 — Order process Word/PDF presentation (localhost HD)
+
+Built a 15-step editable Word walkthrough (+ matching PDF) of the dealer → staff → depot → stock-receipt order lifecycle, with full-screen 1920×1080@2x localhost screenshots (Next.js badge removed).
+
+- Scripts: `scripts/capture-order-flow-presentation.mjs`, `scripts/build-order-flow-docx.py`, `scripts/build-order-flow-pdf.mjs`
+- Output: `docs/presentations/order-process-flow/Trinity-Order-Process.docx`, `.pdf`, and `screenshots/*.png`
+- Local-only demo prep for accurate Stock Receipt shot: Demo Station tanks seeded; `DO-DEMO-008` `deliveredAt` set so the receipt workspace lists the in-transit order
+
+### 2026-12-02 — Depot Support Centre mockup reconstruction
+- Root cause: page used `ss-hero` (not in shared cinematic hero selectors) so photo/hero type never applied; stats row was Raise button + wrong order. Rebuilt on `so-hero`, 5 KPI cards, 3-col cards, category/date filters, table empty state, split right cards + timeline connectors.
+- Files: `support/page.tsx`, `depot-support.css`.
+
+### 2026-12-02 — Depot Order Details corrective reconstruction
+- Root cause: `.so-progress` brand colors (`--so-blue`/`--so-gold`) scoped under `.so` only → transparent done/active dots on `.dp-order`. Fixed with local vars + explicit hex fills; densified cards; header Release Truck(s) for multi-truck.
+- Files: `depot-order-detail.css`, `orders/[id]/page.tsx`.
+
+### 2026-12-02 — Depot Orders corrective reconstruction
+- Hardened `.dp-orders` grids with `!important`; collapse only ≤900px; fixed card heights + internal table scroll; 5-col filters (Apply/Clear separate); colgroup table; client CSS import. Values from `amountDue` (dashes when null).
+- Files: `depot-orders.css`, `depot-orders-workspace.tsx`.
+
+### 2026-12-02 — Depot home residual density pass
+- After mid-stop resubmit: verified 2-col workspace already live; tightened KPI (6.7rem/113px), QA, EPRA/status mins, donut 9rem, open-btn, page bottom padding. At 1645×928: bottoms align (0px), scrollH≈935.
+- Files: `depot-home.css`.
+
+### 2026-12-02 — Depot home fidelity polish pass
+- Tightened KPI/QA/EPRA/status proportions toward mockup (~1645×928); kept 2-col workspace + 4 KPI/QA cols; short-laptop density media; EPRA/status min-heights for bottom alignment when EPRA empty.
+- Files: `depot-home.css`.
+
+### 2026-12-02 — Depot Orders Management mockup reconstruction
+- Rebuilt `/depot/orders` to match approved mockup: cinematic hero, 5 floating KPIs, status tabs, period/dealer/search filters, premium 7-col table with selection, Order Tracking panel + 5-stage progress. amountDue for Value when present.
+- Files: `orders/page.tsx`, `depot-orders-workspace.tsx`, `orders-tracker.ts`, `depot-orders.css`.
+
+### 2026-12-02 — Loader: no squeezed hero above skeleton
+- Scroll-lock was breaking sticky nav so the previous page hero peeked above the overlay. Fix: scroll to top on show, pin chrome `position: fixed`, clamp overlay offset to nav height, hide `.sp-main`/`.dp-content` while locked.
+- Files: `view-change-loader.tsx`, `brand-loaders.css`.
+
+### 2026-12-02 — Depot home dashboard mockup reconstruction
+- Rebuilt Depot & Operations home to match approved mockup: compact hero, floating horizontal KPIs (gutter-aligned), attention table, independent Quick Actions row, EPRA + horizontal donut/legend. Logic/data unchanged.
+- Files: `depot/(portal)/dashboard/page.tsx`, `depot-home.css`.
+
+### 2026-12-02 — Loader overlay keeps header fixed + flush
+- View-change skeleton no longer squeezes/hides the portal header or leaves a gap under it: live chrome offset sync, scrollbar-gutter, lock only main content (not header), CSS `--bl-chrome-offset`.
+- Files: `view-change-loader.tsx`, `loader-lock.ts`, `brand-loaders.css`.
+
+### 2026-12-02 — Clip summary Total Stock bleed
+- Stock Summary yellow Total bar was overflowing into the gap under Inventory Breakdown; clip side cards (`overflow: hidden`).
+- Files: `stock-inventory.css`.
+
+### 2026-12-02 — Side cards match mockup (no fake capacity)
+- Restyled Stock Summary (qty + share %, yellow Total Stock bar) and Inventory Breakdown (on-hand + composition bar/legend). No invented tank capacity / “of X L”.
+- Files: `stock-inventory-client.tsx`, `stock-inventory.css`.
+
+### 2026-12-02 — Stock card header no longer covered by bay
+- Tank stage was overflowing the flex card and painting over the heading/unit toggle. Constrain `.si-scene`/`__stage` to remaining space; keep `.si-card__head` above with solid card background.
+- Files: `stock-inventory.css`.
+
+### 2026-12-02 — Widen AGO glass fill
+- AGO pane/cutout widened `343→365` so diesel liquid reaches the right glass edge like PMS (`?v=56`).
+- Files: `industrial-stock-tank.tsx`, `stock-inventory.css`, shell-cutout.
+
+### 2026-12-02 — Realistic flowing liquid (same panes)
+- Replaced flat sticker fills with depth gradients, dual seamless surface waves, meniscus/specular highlights, and glass sheen. Same tank/pane geometry; reduced-motion supported.
+- Files: `industrial-stock-tank.tsx`, `stock-inventory.css`.
+
+### 2026-12-02 — Liquid flush to glass (v55)
+- Recut shell holes to measured glass interior (`pms 172,96,353×212` / `ago 777,96,343×212`), radius 14; liquid fills 100% width; no inner box; ladders opaque. `?v=55`.
+- Files: `industrial-stock-tank.tsx`, shell-cutout + chamber-back.
+
+### 2026-12-02 — Liquid edge-to-edge inside glass bezel
+- Cutouts locked to inner glass bezel (`pms 176,98,348×208` / `ago 736,96,340×210`, `?v=54`); liquid fills hole width 100%; chamber-back is natural shell metal; ladder restore limited to ladder columns only.
+- Files: `industrial-stock-tank.tsx`, shell-cutout + chamber-back.
+
+### 2026-12-02 — Liquid fills full glass (no inner container)
+- Expanded shell cutouts to the full outer glass faces; chamber-back uses natural tank metal (not a dark box). Liquid is a flat level only — no SVG rounded “opacity container”. `?v=52`.
+- Files: `industrial-stock-tank.tsx`, `stock-inventory.css`, shell-cutout + chamber-back.
+
+### 2026-12-02 — Add liquid levels only (same panes/tanks)
+- Restored liquid behind existing glass only (`PMS #FFCC00` / `AGO #3551A5`), same pane geometry; tanks/pane sizes unchanged. Shell cutout `?v=51` for see-through glass only.
+- Files: `industrial-stock-tank.tsx`, `stock-inventory.css`, shell-cutout + chamber-back assets.
+
+### 2026-12-02 — Strip liquid + openings (metal + glass only)
+- Removed all liquid layers, chamber-back, and shell cutout holes. Bay is now a single opaque photoreal shell (`stock-tank-bay-shell.png?v=50`) with glass panes and live Odoo labels only.
+- Files: `industrial-stock-tank.tsx`, `stock-inventory.css`.
+
+### 2026-12-02 — Precision outer-pane glass + premium liquid
+- Regenerated shell cutouts as clean AA rounded rects (`pms 160,90,355×228` / `ago 720,88,345×228`, `?v=48`) so liquid reaches the outer glass bezel with no nested inner opening; hardware (ladders/pipes) protected. Chamber-back cavities rebuilt without recessed inner-frame texture. Liquid: opaque Trinity yellow/blue base, depth gradients, dual seamless wave ribbons, glass sheen; IntersectionObserver pauses animation off-screen; `prefers-reduced-motion` respected. Odoo labels/integration unchanged.
+- Files: `industrial-stock-tank.tsx`, `stock-inventory.css`, `stock-tank-bay-shell-cutout.*`, `stock-tank-bay-chamber-back.*`.
+- Screenshots: `docs/presentations/screenshots/stock-tank-fullpane-v47.png`, `stock-tank-pms-v47.png`.
+
+### 2026-12-02 — Full glass pane liquid (no inner window)
+- Removed smaller central openings; liquid fills entire outer glass panes (`pms 170,100,335×210` / `ago 725,98,330×210`, `?v=43`). Ladder/pipe pixels forced opaque in shell. Premium glass sheen + dual-wave animation; labels centred. Metal tank design preserved.
+- Files: `industrial-stock-tank.tsx`, `stock-inventory.css`, shell/back assets.
+
+### 2026-12-02 — Liquid contained inside metal (bezel + aspect)
+- Liquid read as outside the tanks. Per-chamber overflow windows under a cutout shell (`pms 220,128,260×160` / `ago 790,125,255×155`, `?v=38`); chamber-back `z-index:0` so fill sits above the back wall; shell alpha keeps metal/ladders in front; stage keeps intrinsic aspect.
+- Files: `industrial-stock-tank.tsx`, `stock-inventory.css`, shell/back assets.
+
+### 2026-12-02 — Contain liquid inside metal cutouts
+- Liquid was painting over the tank exterior. Punched transparent chamber holes in the shell so metal/ladders sit above liquid; recalibrated chamber boxes. Assets `stock-tank-bay-shell-cutout.webp` + `stock-tank-bay-chamber-back.webp` (`?v=31`).
+- Files: `industrial-stock-tank.tsx`, `stock-inventory.css`.
+
+### 2026-12-02 — Complete layered tank reconstruction (generated empty shell)
+- Root cause of prior failures: using text+liquid-baked mockup crops, then covering with blur/white cards. Replaced with GenerateImage empty shell (no text/liquid), split back/front layers, SVG liquid clipped to chamber windows, live Odoo typography with no plates. No invented %/70k scale.
+- Assets: `public/assets2/img/retail/stock-tank-bay-back.webp`, `stock-tank-bay-front.webp`, `stock-tank-bay-shell.webp` (`?v=30`).
+- Files: `industrial-stock-tank.tsx`, `stock-inventory.css`.
+- Screenshots: `stock-inventory-tank-bay-card.png`, `stock-inventory-tank-anim-a/b.png`.
+
+### 2026-12-02 — Fix jumbled tank labels (double text)
+- Cause: live Odoo DOM labels stacked on pristine mockup that still has baked name/qty/%. Opaque local glass plates now fully cover baked type so only one crisp label set shows (`?v=28`).
+- Files: `industrial-stock-tank.tsx`, `stock-inventory.css`, pristine `stock-tank-bay-shell.webp`.
+
+### 2026-12-02 — Remove inpaint fog; use pristine mockup bay
+- The cloudy “blurry stuff” on tank tops was OpenCV inpaint damage from wiping baked labels. Switched to a pristine mockup crop (`?v=25`) with no wipe; live Odoo labels + liquid-tint `%` cover sit on top; subtle surface wave overlay retained.
+- Files: `industrial-stock-tank.tsx`, `stock-inventory.css`, `public/assets2/img/retail/stock-tank-bay-shell.webp|.png`.
+
+### 2026-12-02 — Restore photoreal tank bay (mockup shell + live overlays)
+- Reverted the flat SVG-only bay (wrong tradeoff after asset scrub failures). Restored the photoreal mockup crop as `stock-tank-bay-shell.webp` with baked name/qty/%/scale wiped via black-hat inpaint; liquid + hardware kept.
+- Layered CSS/SVG wave windows over chambers + live Odoo DOM labels (no invented %/70k). Cache `?v=24`.
+- Files: `industrial-stock-tank.tsx`, `stock-inventory.css`, `public/assets2/img/retail/stock-tank-bay-shell.webp|.png`.
+- Screenshots: `docs/presentations/screenshots/stock-inventory-tank-bay-card.png`, `stock-inventory-tank-bay-1648x900.png`.
+
+### 2026-12-02 — Premium layered SVG stock tank reconstruction
+- Rebuilt Current Stock Levels as a pure layered SVG industrial bay: shared foundation → metallic shells → ellipse-clipped animated liquid (full chamber width, behind ladders) → gloss/hardware → live Odoo DOM labels.
+- Removed raster shell overlays, dark/blur text patches, baked percentages, and invented 70k scales. Capacity/% omitted until authoritative capacity exists; illustrative disclaimer retained.
+- Liquid animation via CSS (`si-liq-flow-a/b`, sheen, glow) with prefers-reduced-motion support; Odoo qty + L/m³ + warehouse wiring unchanged.
+- Files: `src/components/staff/industrial-stock-tank.tsx`, `src/app/intelligence/retail/(home)/stock-inventory/stock-inventory.css`.
+- Screenshots: `docs/presentations/screenshots/stock-inventory-tank-bay-card.png`, `stock-inventory-tank-bay-1648x900.png`, `stock-inventory-tank-bay-m3.png`.
+
+### 2026-12-02 — Stock tanks: fix black wave blobs + in-liquid labels
+- Removed broken SVG wave layer that painted black blobs under the page. Replaced with a small CSS shimmer on the liquid surface. Labels forced transparent (no white cards); live qty sits in the liquid (`?v=18`).
+- Files: `industrial-stock-tank.tsx`, `stock-inventory.css`.
+
+### 2026-12-02 — Access hero headline line breaks
+- Forced “One connected platform” on one line and “for Trinity Energy.” on the next; tightened kicker (“One Connected Ecosystem”) closer above the headline.
+- Files: `src/app/access/page.tsx`, `src/app/access/access.css`. Screenshot: `docs/presentations/screenshots/access-page-desktop.png`.
+
+### 2026-12-02 — Single premium tank bay (no second layer)
+- Removed CSS liquid-window ovals (the “smaller tanks on top”). Shell is the pristine mockup crop (`?v=14`) with integrated liquid + baked 70k scales. Live Odoo name/qty/% only, on center plates covering baked type — no duplicate scale layer.
+- Files: `industrial-stock-tank.tsx`, `stock-inventory.css`, `public/assets2/img/retail/stock-tank-bay-shell.webp|.png`.
+
+### 2026-12-02 — Remove double-tank liquid ovals
+- Root cause of “tanks on tanks”: CSS liquid ellipses sat as smaller frosted bubbles on top of the photoreal bay. Removed liquid-window layer entirely; shell is the premium mockup bay (integrated liquid kept; baked text/scales wiped) with live Odoo labels + decorative %/70k overlays only (`?v=7`).
+- Files: `industrial-stock-tank.tsx`, `stock-inventory.css`, `public/assets2/img/retail/stock-tank-bay-shell.webp|.png`.
+
+### 2026-12-02 — Stock tank shell visual repair
+- Image generation unavailable; rebuilt empty opaque shell from mockup (text/scale wipe + hard frost fill for glass faces), liquid layered with multiply blend inside calibrated ellipses, cache-busted asset `stock-tank-bay-shell.webp?v=6`.
+- Files: `industrial-stock-tank.tsx`, `stock-inventory.css`, `public/assets2/img/retail/stock-tank-bay-shell.webp|.png`.
+- Screenshots refreshed: `docs/presentations/screenshots/stock-inventory-tank-bay-card.png`, `stock-inventory-tank-bay-1648x900.png`.
+
+### 2026-12-02 — Exact stock tank mockup match (hybrid bay)
+- Replaced flat SVG tanks with a hybrid photoreal bay: empty shell asset `public/assets2/img/retail/stock-tank-bay-shell.webp` (+ `.png`), dynamic clipped PMS/AGO liquid, live Odoo qty labels, decorative `% Full` + 10k–70k scales; illustrative disclaimer retained. No Odoo/capacity model changes.
+- Files: `industrial-stock-tank.tsx`, `stock-inventory.css`, shell assets under `public/assets2/img/retail/`.
+- Screenshots: `docs/presentations/screenshots/stock-inventory-tank-bay-1648x900.png`, `stock-inventory-tank-bay-card.png`, `stock-inventory-tank-bay-m3.png` (unit toggle verified).
+
+### 2026-12-02 — Stock & Inventory hero matches shared staff plate
+- Removed `.si .so-hero` height/padding overrides so Stock & Inventory uses the canonical `staff-portal-hero.css` plate (same visible hero crop as Settings / other staff pages). Content may sit lower; that is intentional.
+
+### 2026-12-02 — Stock & Inventory corrective redesign (geometry + tanks)
+- Root cause of “unstyled” look: aggressive `@media (max-width: 980px/640px)` + narrow IDE/browser panes collapsed the toolbar to 1-col and stacked tanks; CSS import moved onto the client so Turbopack always attaches `stock-inventory.css`.
+- Desktop-first layout at ~1648×928: toolbar single row, 2.3fr/1fr cards (~1116×485), page fits without scroll, unified SVG tank scene (shared foundation, labels inside vessels).
+- Files: `stock-inventory-client.tsx`, `industrial-stock-tank.tsx`, `stock-inventory.css`, `stock-inventory/page.tsx`; screenshot `docs/presentations/screenshots/stock-inventory-1648x928.png`.
+
+### 2026-12-02 — Stock & Inventory mockup redesign
+- Redesigned `/intelligence/retail/stock-inventory` to the approved mockup: correct `so-hero__text` hero (yellow accent + white type), floating warehouse selector (status pill, refresh, ⋮ force refresh), L/m³ toggle, industrial horizontal tank bay (shared concrete pad + hazard stripes), Stock Summary + Inventory Breakdown cards, Odoo info bar.
+- Tanks are illustrative (no invented 70k/140k capacities); composition % only in breakdown. Live Odoo warehouse stock wiring unchanged.
+- Files: `src/components/staff/stock-inventory-client.tsx`, `src/components/staff/industrial-stock-tank.tsx`, `stock-inventory/page.tsx`, `stock-inventory.css`.
+
+### 2026-12-01 — SupportTicket schema: depotId + DEPOT origin
+- Prisma schema was missing fields already applied by `20261201120000_depot_portal_release_support` (`SupportTicket.depotId`, `SupportTicketOrigin.DEPOT`, Depot↔ticket relation). Depot Support page crashed with `Unknown argument 'depotId'`.
+- Files: `prisma/schema.prisma` (client regenerate).
+
+### 2026-12-01 — One email, three access families
+- `User.email` is no longer globally unique; uniqueness is `@@unique([email, accountType])` so one address may hold dealer + depot + internal grants, but not two of the same family.
+- Invites (dealer/depot/staff/admin) only conflict on the same access family. Login and forgot-password resolve by portal → accountType. Activate/reset sync the password hash across sibling grants for that email.
+- Files: `prisma/schema.prisma`, `prisma/migrations/20261201160000_user_email_account_type_unique/`, `src/lib/users/access-accounts.ts`, invite/auth/seed/bootstrap paths above.
+
+### 2026-12-01 — Users page floating toast notices
+- Invite/action notices on Users no longer sit in document flow above the invite cards (that shoved the hero-overlapping containers down and hid the notice). They are fixed top-right toasts matching the success mockup.
+- Clearer depot-invite 409 copy when the email already belongs to a dealer, depot, or staff account.
+
+### 2026-12-01 — Rutiben order cleanup (portal + Odoo)
+
+- **Kept:** `DO-2026-000021` / Odoo `S01442` (KES 2,634,040 — 7000 PMS + 5000 AGO).
+- **Deleted from portal DB:** `DO-2026-000020`, `DO-2026-000019`, `DO-2026-000017` (payments, lines, docs, receipt cascade).
+- **Odoo:** cancelled payment `15916` (PEQT/2026/00989); confirmed `S01419` cancelled; cancelled leftover draft `S01312` (KES 2.19M); `S01438` already gone. Historical confirmed Rutiben sales left untouched.
+
+### 2026-12-01 — Depot portal parity polish + Stock tanks
+- `/depot` redirects to dashboard. Support: FAQ/Contact nav, ticket table + status filters, related-order picker, ticket detail via shared `SupportTicketDetail` (`backHref=/depot/support`).
+- Support APIs accept dealer **or** depot (`requireDealerOrDepotApi`); `getTicketForDepot` / `listTicketsForDepot` / `addDealerReply` depot scope; attachment access includes depot tickets.
+- Stock & Inventory tanks use reusable SVG `StockTankVisual` (illustrative fill, live litre labels). Implementation screenshots under `docs/presentations/depot-implementation/`.
+- Local demo: `depot.manager@kpcnakuru.example` / `DepotDemo2026!` bound to KPC Nakuru; mid-funnel demo orders assigned + multi-truck transports on DO-DEMO-007.
+
+### 2026-12-01 — Depot & Operations Portal + Staff Stock & Inventory
+- Full Depot portal shell (Home, Orders, Order detail with per-truck release, Messages, Support) under `/depot/*`, warehouse-scoped via `depotOrderScope` / `canActOnDepotOrder`.
+- Unified depot codes: booking `terminalDepot` prefers `LOADING_WAREHOUSES` keys (`KPC_NAKURU`…) so invite-bound managers see booked orders; legacy short codes remapped in `ensureOperationalDepots`.
+- Truck release: `releaseTruckToStation` + `releaseTruckAction` marks `DealerOrderTransport.releasedAt` then advances order to `IN_TRANSIT` when all trucks are released (no Odoo stock deduction on release).
+- Depot messaging: DEPOT accounts allowed in messaging authz (depot↔INTERNAL only). Support tickets gain `origin=DEPOT` + `depotId`.
+- Staff **Stock & Inventory** at `/intelligence/retail/stock-inventory`: Odoo `stock.quant` on-hand for PMS/AGO via warehouse source locations; tanks are illustrative only (no invented capacities).
+- Migration: `prisma/migrations/20261201120000_depot_portal_release_support`.
+
+### 2026-12-01 — Order-process PDF redo at desktop viewport
+- Replaced Cursor-pane screenshots with 1920×1080 Brave/Playwright captures so dealer/staff layouts render at full desktop width (Computer Use blocked: Accessibility + Screen Recording not granted to Cursor).
+- No live payment confirm / stock receipt submit — demo orders + Pay PFI modal open only; staff Payment Review viewed without Confirm.
+- Seeded PFI rows on DO-DEMO-002/003 so Needs Payment + Pay PFI CTA appear; kept waiting payment + docs on DEMO-004/005.
+- Files: `scripts/capture-order-process-desktop.mjs`, refreshed `docs/presentations/screenshots/*`, rebuilt `docs/presentations/trinity-order-process.pdf`.
+
+### 2026-11-30 — Order-process PDF presentation (localhost)
+- Premium landscape PDF of the dealer → staff → depot(mock) → dealer completion order lifecycle, with one screenshot + caption per slide.
+- Depot slides are static HTML mocks under `docs/presentations/mocks/` (also served from `public/presentations/mocks/`) matching dealer/staff hero/table language — no real `/depot/orders` routes.
+- Capture helpers: `scripts/capture-order-process.mjs` (Playwright), `scripts/save-cdp-shot.mjs` (browser CDP fallback), `scripts/build-order-process-pdf.mjs` (PDFKit).
+- Deliverable: `docs/presentations/trinity-order-process.pdf` + `docs/presentations/screenshots/01–20`.
+- Local demo notes: seeded waiting payment on DO-DEMO-004 for Payment Review; document tiles on DO-DEMO-005 for booked/docs slide; depot release is mock-only.
 
 ### 2026-11-30 — Depot Manager invites on Users page
 - Left invite card is now “Invite User” with a Dealer / Depot Manager segmented switch. Depot Manager invites create `DEPOT` / `DEPOT_MANAGER` users bound to an operational depot (`KPC_*` / `LAKE_OIL_NRB`), email `/depot/activate`, and appear in Users lists/filters. Staff invite card unchanged. Dealer invites preserved.

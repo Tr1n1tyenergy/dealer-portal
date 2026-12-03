@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Release Truck — DO-2026-000033</title>
+    <link rel="stylesheet" href="./depot-orders.css" />
+  </head>
+  <body>
+    <header class="shell-nav">
+      <div class="shell-nav__brand">Trinity<span>nrg</span></div>
+      <ul class="shell-nav__links">
+        <li><a href="./depot-orders-list.html">Orders</a></li>
+        <li><a href="./depot-order-detail.html">Order detail</a></li>
+        <li><a class="is-active" href="#">Release</a></li>
+      </ul>
+      <div class="shell-nav__user">Depot Manager · KPC Nakuru</div>
+    </header>
+
+    <section class="hero" aria-label="Release hero">
+      <div class="hero__copy">
+        <div class="hero__eyebrow">Depot &amp; Operations / Release</div>
+        <h1>Release truck</h1>
+        <p>
+          Confirm loading is finished, then release DO-2026-000033 to Kitanga. The order advances to
+          On the way.
+        </p>
+      </div>
+    </section>
+
+    <div class="wrap">
+      <div class="layout">
+        <article class="card">
+          <div class="card__head">
+            <div>
+              <h2>Release checklist</h2>
+              <p>DO-2026-000033 · Sure Technologies · Kitanga</p>
+            </div>
+            <span class="chip chip--green">Loaded</span>
+          </div>
+          <div class="card__body">
+            <dl class="kv">
+              <dt>Depot</dt>
+              <dd>KPC Nakuru</dd>
+              <dt>Loading order</dt>
+              <dd>Present</dd>
+              <dt>Gate pass</dt>
+              <dd>Present</dd>
+              <dt>Sale order</dt>
+              <dd>Present</dd>
+              <dt>Loaded volume</dt>
+              <dd>AGO 15,000 L</dd>
+              <dt>Loading ref</dt>
+              <dd>LO-NKR-88421</dd>
+            </dl>
+
+            <div class="action-panel" style="margin-top: 1rem">
+              <h3>Release to station</h3>
+              <p>
+                Once released, the dealer sees the delivery as On the way and can receipt stock when
+                the truck arrives.
+              </p>
+              <div class="fields">
+                <div class="field">
+                  <label for="truck">Truck registration</label>
+                  <input id="truck" value="KDA 482X" readonly />
+                </div>
+                <div class="field">
+                  <label for="driver">Driver</label>
+                  <input id="driver" value="James Mwangi" readonly />
+                </div>
+              </div>
+              <button class="btn btn--gold" type="button">Release truck · mark On the way</button>
+            </div>
+          </div>
+        </article>
+
+        <aside class="stack">
+          <article class="card">
+            <div class="card__head">
+              <div>
+                <h2>What happens next</h2>
+              </div>
+            </div>
+            <div class="card__body">
+              <ol style="margin: 0; padding-left: 1.1rem; color: var(--tri-muted); font-size: 0.82rem; line-height: 1.55">
+                <li>Order status becomes On the way / In transit.</li>
+                <li>Dealer tracking updates on the portal.</li>
+                <li>Dealer completes Stock Receipt when the truck arrives.</li>
+                <li>Order closes as Completed / Delivered.</li>
+              </ol>
+            </div>
+          </article>
+        </aside>
+      </div>
+    </div>
+  </body>
+</html>

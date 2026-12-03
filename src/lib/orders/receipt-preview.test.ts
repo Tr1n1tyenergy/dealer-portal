@@ -3,8 +3,7 @@ import { describe, it } from "node:test";
 import { PFI_BANK_ACCOUNTS } from "@/lib/company/pfi-settings";
 import { balanceAfterConfirming, buildReceiptPreview, parseReceiptEdits, paymentDraftValues } from "@/lib/orders/receipt-preview";
 
-const equity = PFI_BANK_ACCOUNTS[1];
-const kcb = PFI_BANK_ACCOUNTS[0];
+const equity = PFI_BANK_ACCOUNTS[0];
 const base = {
   method: "MANUAL" as const,
   amount: "2193200.00",
@@ -38,13 +37,6 @@ describe("receipt preview", () => {
     assert.equal(preview.canReceipt, true);
   });
 
-  it("maps a KCB payment to the KCB journal, not the Equity journal", () => {
-    const draft = paymentDraftValues({ ...base, accountNumber: kcb.accountNumber, amount: "100.00" });
-    assert.equal(draft.journalId, kcb.odoo.journalId);
-    assert.notEqual(draft.journalId, equity.odoo.journalId);
-    assert.equal(draft.partnerBankId, kcb.odoo.partnerBankId);
-  });
-
   it("blocks receipting when the customer, journal, or reference is missing", () => {
     const missingCustomer = buildReceiptPreview({ ...base, partnerId: null, partnerExternalId: null, accountNumber: equity.accountNumber });
     assert.equal(missingCustomer.canReceipt, false);
@@ -65,7 +57,7 @@ describe("receipt preview", () => {
     assert.match(preview.blockers.join(" "), /off/);
   });
 
-  it("accepts an edited amount, reference and either journal", () => {
+  it("accepts an edited amount, reference and the Equity journal", () => {
     const equityEdit = parseReceiptEdits({ amount: "100.5", reference: " FT1 ", journalId: equity.odoo.journalId, currencyId: 92 });
     assert.equal(equityEdit.ok, true);
     if (equityEdit.ok) {
@@ -73,9 +65,6 @@ describe("receipt preview", () => {
       assert.equal(equityEdit.reference, "FT1");
       assert.equal(equityEdit.journal.accountNumber, equity.accountNumber);
     }
-    const kcbEdit = parseReceiptEdits({ amount: "10", reference: "ABC", journalId: kcb.odoo.journalId, currencyId: 92 });
-    assert.equal(kcbEdit.ok, true);
-    if (kcbEdit.ok) assert.equal(kcbEdit.journal.journalId, kcb.odoo.journalId);
     assert.equal(parseReceiptEdits({ amount: "0", reference: "ABC", journalId: equity.odoo.journalId, currencyId: 92 }).ok, false);
     assert.equal(parseReceiptEdits({ amount: "10", reference: "  ", journalId: equity.odoo.journalId, currencyId: 92 }).ok, false);
     assert.equal(parseReceiptEdits({ amount: "10", reference: "ABC", journalId: 999, currencyId: 92 }).ok, false);

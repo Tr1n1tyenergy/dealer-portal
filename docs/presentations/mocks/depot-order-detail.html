@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Depot Order Detail — DO-2026-000033</title>
+    <link rel="stylesheet" href="./depot-orders.css" />
+  </head>
+  <body>
+    <header class="shell-nav">
+      <div class="shell-nav__brand">Trinity<span>nrg</span></div>
+      <ul class="shell-nav__links">
+        <li><a href="./depot-orders-list.html">Orders</a></li>
+        <li><a class="is-active" href="#">Order detail</a></li>
+      </ul>
+      <div class="shell-nav__user">Depot Manager · KPC Nakuru</div>
+    </header>
+
+    <section class="hero" aria-label="Order hero">
+      <div class="hero__copy">
+        <div class="hero__eyebrow">Depot &amp; Operations / Orders</div>
+        <h1>DO-2026-000033</h1>
+        <p>Sure Technologies · Kitanga · AGO 15,000 L · Ready to release after loading.</p>
+      </div>
+    </section>
+
+    <div class="wrap">
+      <div class="layout">
+        <div class="stack">
+          <article class="card">
+            <div class="card__head">
+              <div>
+                <h2>Order summary</h2>
+                <p>Depot-scoped fulfilment record</p>
+              </div>
+              <span class="chip chip--green">Ready to release</span>
+            </div>
+            <div class="card__body">
+              <dl class="kv">
+                <dt>Dealer</dt>
+                <dd>Sure Technologies Co. Limited</dd>
+                <dt>Station</dt>
+                <dd>Kitanga</dd>
+                <dt>Depot</dt>
+                <dd>KPC Nakuru</dd>
+                <dt>Product</dt>
+                <dd>AGO 15,000 L</dd>
+                <dt>Truck</dt>
+                <dd>KDA 482X · Driver James Mwangi</dd>
+                <dt>Loaded</dt>
+                <dd>AGO 15,000 L · Ref LO-NKR-88421</dd>
+              </dl>
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card__head">
+              <div>
+                <h2>Depot documents</h2>
+                <p>Generated when staff booked the order after payment confirmation</p>
+              </div>
+            </div>
+            <div class="card__body">
+              <div class="docs">
+                <div class="doc">
+                  <strong>Loading Order</strong>
+                  <span>Available · PDF</span>
+                </div>
+                <div class="doc">
+                  <strong>Gate Pass</strong>
+                  <span>Available · PDF</span>
+                </div>
+                <div class="doc">
+                  <strong>Sale Order</strong>
+                  <span>Available · PDF</span>
+                </div>
+              </div>
+              <div class="banner">
+                All required depot documents are on this order. After the truck is loaded, release it
+                to the station to mark the delivery On the way.
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <aside class="stack">
+          <article class="card">
+            <div class="card__head">
+              <div>
+                <h2>Progress</h2>
+                <p>Depot stage</p>
+              </div>
+            </div>
+            <div class="card__body">
+              <div class="tabs" style="margin: 0">
+                <span class="tab">Docs</span>
+                <span class="tab">Loading</span>
+                <span class="tab is-active">Release</span>
+                <span class="tab">On the way</span>
+              </div>
+            </div>
+          </article>
+
+          <div class="action-panel">
+            <h3>Next action</h3>
+            <p>
+              Loading is complete. Release the truck to update the order to On the way for the
+              dealer.
+            </p>
+            <a class="btn btn--gold" href="./depot-order-release.html">Open release</a>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </body>
+</html>

@@ -12,6 +12,7 @@ import { notifySalesOfPayment } from "@/lib/orders/payment-notify";
 import {
   applyDepotAction,
   lookUpMpesaCode,
+  releaseTruckToStation,
   submitDealerOrder,
   submitPayment,
 } from "@/lib/orders/service";
@@ -175,6 +176,30 @@ export async function depotOrderAction(formData: FormData) {
     }));
   } catch (error) {
     // Another depot's order, or a second click from a stale tab: nothing to do but show the current board.
+    if (error instanceof OrderInputError || error instanceof InvalidOrderTransition) return refresh();
+    throw error;
+  }
+  refresh();
+}
+
+/** Confirm release of one truck (or whole order when no transports). Does not call Odoo stock ops. */
+export async function releaseTruckAction(formData: FormData) {
+  const session = await requireDepot();
+  if (!canOperateDepot(session.user.role)) throw new Error("Depot action is not permitted.");
+  const orderId = String(formData.get("orderId") || "");
+  const transportId = freeText(formData.get("transportId")) || null;
+  const refresh = () => {
+    revalidatePath("/depot/dashboard");
+    revalidatePath("/depot/orders");
+    revalidatePath(`/depot/orders/${orderId}`);
+    revalidatePath("/intelligence/retail/orders");
+    revalidatePath(`/intelligence/retail/orders/${orderId}`);
+    revalidatePath(`/dealer/orders/${orderId}`);
+  };
+  if (!orderId) return refresh();
+  try {
+    await ignoreStaleTransition(() => releaseTruckToStation(orderId, session.user, transportId));
+  } catch (error) {
     if (error instanceof OrderInputError || error instanceof InvalidOrderTransition) return refresh();
     throw error;
   }
