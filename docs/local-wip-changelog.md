@@ -183,6 +183,24 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-03 — Confirm & Receipt runs full book → KRA → dealer/depot docs
+
+- After booking, KRA blocked with `waiting_picking` until the OUT delivery was validated; posting alone never sent eTIMS; PDF pull used `/web/session/authenticate` which rejects API keys.
+- Fix in `fulfillPaidOrder`: validate fuel pickings (qty_done + Trinity volumes + `button_validate`), post **all** SO invoices, send via `account.move.send` with `l10n_ke_checkbox_oscu`, render PDFs through temp `mail.template` + `ir.attachment` (no web session). Longer RPC timeout for the run.
+- Verified ABC `DO-2026-000024` / `S01483` → `DEPOT_DOCS_RECEIVED` with eTIMS + sale/loading/gate on `LAKE_OIL_NRB`.
+- Files: `live-client.ts`, `types.ts`.
+
+### 2026-12-03 — Auto-book after Confirm & Receipt (prepayment + allocation wizard)
+
+- Root cause: Odoo holds cash customers until a **customer prepayment** funds the SO; portal posted plain inbound payments. `action_book_order` then opens `delivery.wizard` (Allocation Matrix), which the portal never confirmed.
+- Fix: `createPaymentDraft` / `writePaymentDraft` set `is_prepayment` + `sale_order_id`; `advanceFuelOrder` auto-completes `delivery.wizard` with full remaining litres then continues HOD marketing → approved.
+- Files: `live-client.ts`, `types.ts`, `service.ts` (pass quotation id), `receipt-preview.ts`, `live-client.payments.test.ts`.
+
+### 2026-12-03 — Finish Rutiben portal order wipe
+
+- Deleted remaining Rutiben portal order `DO-2026-000023` (payments/docs/PFI cascade). Odoo `S01477` + payment `16025` were already cancelled.
+- Script: `scripts/wipe-rutiben-portal-orders.ts` (dry-run / `--apply`). Remaining Rutiben portal orders: **0**. Dealer org/users/stations kept.
+
 ### 2026-12-03 — Soften next-auth CLIENT_FETCH_ERROR overlay
 
 - Transient `/api/auth/session` failures ("Load failed" / aborted / offline / HMR) no longer open the Next.js red overlay (console.error → warn filter; avoid `next-auth/utils/logger` which is not a public export).

@@ -91,8 +91,18 @@ describe("live Odoo client: payments", () => {
         journal_id: 23,
         payment_method_line_id: 28,
         partner_bank_id: 492,
+        is_prepayment: true,
       },
     ]);
+  });
+
+  it("links the draft to the sale order as a customer prepayment when a quotation id is known", async () => {
+    answer = (c) => (c.method === "search" ? [] : c.method === "create" ? 88 : null);
+    const result = await (await client()).createPaymentDraft({ ...draft, saleOrderId: 1484 });
+    assert.deepEqual(result, { id: 88, state: "draft" });
+    const create = calls.find((c) => c.method === "create")!;
+    assert.equal((create.args[0] as { is_prepayment?: boolean; sale_order_id?: number }).is_prepayment, true);
+    assert.equal((create.args[0] as { sale_order_id?: number }).sale_order_id, 1484);
   });
 
   it("reuses an existing matching draft instead of creating a second one", async () => {

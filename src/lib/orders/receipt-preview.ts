@@ -152,6 +152,8 @@ export function paymentDraftValues(input: ReceiptPreviewInput) {
     journalId: bank?.odoo.journalId ?? null,
     paymentMethodLineId: bank?.odoo.paymentMethodLineId ?? null,
     partnerBankId: bank?.odoo.partnerBankId ?? null,
+    /** Matches live createPaymentDraft — required for cash-customer fuel booking. */
+    isPrepayment: true,
   };
 }
 

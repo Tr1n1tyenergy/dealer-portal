@@ -90,6 +90,12 @@ export type PaymentDraftInput = {
   partnerBankId: number;
   /** res.currency id. Omitted means KES. */
   currencyId?: number;
+  /**
+   * Linked sale.order id. Trinity fuel booking treats dealers as cash customers and only
+   * releases hold when advance/prepayment is visible on the quotation — set before post so
+   * Odoo builds the prepayment ledger and attaches the payment to the SO.
+   */
+  saleOrderId?: number | null;
 };
 
 export type OdooCurrency = { id: number; code: string };
@@ -133,7 +139,8 @@ export interface OdooClient {
   /** A posted payment in Odoo's M-PESA journal whose reference ends with this code; null if none. */
   findMpesaPayment(code: string): Promise<OdooMpesaPayment | null>;
   /**
-   * Book a paid fuel quotation, approve it, create the invoice and post it so KRA can brand it.
+   * Book a paid fuel quotation, validate the OUT delivery, post invoices, send them to eTIMS,
+   * and pull the branded PDFs (eTIMS + sale/loading/gate) for the dealer and depot portals.
    * Safe to call again: a step Odoo has already passed is not repeated.
    */
   fulfillPaidOrder(saleOrderId: number): Promise<PaidOrderFulfillment>;

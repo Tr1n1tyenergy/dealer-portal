@@ -645,6 +645,7 @@ export async function pushPaymentToOdoo(
   try {
     if (!account || !payment.bankReference) throw new Error("This payment has no Trinity account or bank reference.");
     const { order } = payment;
+    const saleOrderId = Number(order.odooQuotationId);
     const draft = await odoo.createPaymentDraft({
       idempotencyKey: `payment:${payment.id}`,
       dealerCode: order.dealerOrganization.code,
@@ -658,6 +659,7 @@ export async function pushPaymentToOdoo(
       paymentMethodLineId: account.odoo.paymentMethodLineId,
       partnerBankId: account.odoo.partnerBankId,
       currencyId,
+      saleOrderId: Number.isFinite(saleOrderId) && saleOrderId > 0 ? saleOrderId : null,
     });
     // Only the first writer records its draft (a retry racing the dealer's own push).
     await prisma.paymentRecord.updateMany({
@@ -681,6 +683,7 @@ async function writeReviewedDraft(paymentId: string, odoo: OdooClient, currencyI
     throw new Error("This payment has no Odoo draft, Trinity account, or bank reference.");
   }
   const { order } = payment;
+  const saleOrderId = Number(order.odooQuotationId);
   await odoo.writePaymentDraft(payment.odooPaymentId, {
     idempotencyKey: `payment:${payment.id}`,
     dealerCode: order.dealerOrganization.code,
@@ -694,6 +697,7 @@ async function writeReviewedDraft(paymentId: string, odoo: OdooClient, currencyI
     paymentMethodLineId: account.odoo.paymentMethodLineId,
     partnerBankId: account.odoo.partnerBankId,
     currencyId,
+    saleOrderId: Number.isFinite(saleOrderId) && saleOrderId > 0 ? saleOrderId : null,
   });
 }
 

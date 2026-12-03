@@ -557,7 +557,16 @@ export class LiveOdooClient implements OdooClient {
       ],
       { limit: 1 }
     );
-    if (existing[0]) return { id: existing[0], state: "draft" };
+    if (existing[0]) {
+      // Older drafts may lack prepayment flags — stamp them before staff post.
+      if (input.saleOrderId) {
+        await this.execute(M.payment, "write", [
+          [existing[0]],
+          { is_prepayment: true, sale_order_id: input.saleOrderId },
+        ]);
+      }
+      return { id: existing[0], state: "draft" };
+    }
     const id = await this.execute<number>(M.payment, "create", [
       {
         is_internal_transfer: false,
@@ -571,6 +580,9 @@ export class LiveOdooClient implements OdooClient {
         journal_id: input.journalId,
         payment_method_line_id: input.paymentMethodLineId,
         partner_bank_id: input.partnerBankId,
+        // Cash-customer fuel booking reads the prepayment ledger created on post.
+        is_prepayment: true,
+        ...(input.saleOrderId ? { sale_order_id: input.saleOrderId } : {}),
       },
     ]);
     return { id, state: "draft" };
@@ -590,6 +602,8 @@ export class LiveOdooClient implements OdooClient {
         journal_id: input.journalId,
         payment_method_line_id: input.paymentMethodLineId,
         partner_bank_id: input.partnerBankId,
+        is_prepayment: true,
+        ...(input.saleOrderId ? { sale_order_id: input.saleOrderId } : {}),
       },
     ]);
     return this.paymentState(id);
@@ -649,32 +663,117 @@ export class LiveOdooClient implements OdooClient {
       : null;
   }
 
-  private async sessionCookie(): Promise<string> {
-    const res = await fetch(`${this.env.baseUrl}/web/session/authenticate`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        method: "call",
-        params: { db: this.env.database, login: this.env.username, password: this.env.apiKey },
-      }),
-      cache: "no-store",
-    });
-    const cookie = res.headers.get("set-cookie") ?? "";
-    const session = cookie.match(/session_id=([^;]+)/)?.[1];
-    if (!session) throw new Error("Odoo did not open a session for the document.");
-    return `session_id=${session}`;
+  private hasEtimsNumber(value: string | number | false | null | undefined) {
+    return (
+      (typeof value === "number" && value > 0) ||
+      (typeof value === "string" && value.trim() !== "" && value !== "0" && value !== "false")
+    );
   }
 
-  private async renderPdf(reportName: string, ids: number[], cookie: string): Promise<Buffer> {
-    const res = await fetch(`${this.env.baseUrl}/report/pdf/${reportName}/${ids.join(",")}`, {
-      headers: { Cookie: cookie },
-      cache: "no-store",
-    });
-    if (!res.ok) throw new Error(`Odoo report ${reportName} returned HTTP ${res.status}.`);
-    const bytes = Buffer.from(await res.arrayBuffer());
-    if (bytes.subarray(0, 5).toString() !== "%PDF-") throw new Error(`Odoo report ${reportName} was not a PDF.`);
+  private validationMessageText(raw: string | false | Record<string, unknown> | null | undefined) {
+    if (typeof raw === "string") return raw.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    if (!raw || typeof raw !== "object") return "";
+    return Object.values(raw)
+      .map((entry) => {
+        if (!entry || typeof entry !== "object") return "";
+        const message = (entry as { message?: unknown }).message;
+        return typeof message === "string" ? message : "";
+      })
+      .filter(Boolean)
+      .join(" ");
+  }
+
+  /** Read a PDF binary from ir.attachment via JSON-RPC (API key works; web session auth does not). */
+  private async readAttachmentPdf(attachmentId: number): Promise<Buffer> {
+    const rows = await this.execute<Array<{ datas: string | false; name: string; mimetype: string }>>(
+      "ir.attachment",
+      "read",
+      [[attachmentId], ["datas", "name", "mimetype"]]
+    );
+    const row = rows[0];
+    if (!row || typeof row.datas !== "string" || !row.datas) {
+      throw new Error(`Odoo attachment ${attachmentId} has no PDF data.`);
+    }
+    const bytes = Buffer.from(row.datas, "base64");
+    if (bytes.subarray(0, 5).toString() !== "%PDF-") {
+      throw new Error(`Odoo attachment ${row.name || attachmentId} was not a PDF.`);
+    }
     return bytes;
+  }
+
+  /**
+   * Render a QWeb PDF through a temporary mail.template + compose wizard.
+   * Odoo blocks remote `_render_qweb_pdf`, and API keys cannot open `/web/session/authenticate`.
+   */
+  private async renderReportPdf(reportName: string, model: string, resId: number): Promise<Buffer> {
+    const reports = await this.execute<Array<{ id: number }>>(
+      "ir.actions.report",
+      "search_read",
+      [[["report_name", "=", reportName]]],
+      { fields: ["id"], limit: 1 }
+    );
+    const reportId = reports[0]?.id;
+    if (reportId == null) throw new Error(`Odoo report ${reportName} was not found.`);
+
+    const modelIds = await this.execute<number[]>("ir.model", "search", [[["model", "=", model]]], { limit: 1 });
+    const modelId = modelIds[0];
+    if (modelId == null) throw new Error(`Odoo model ${model} was not found.`);
+
+    const templateId = await this.execute<number>("mail.template", "create", [
+      {
+        name: `Portal report ${reportName} ${Date.now()}`,
+        model_id: modelId,
+        subject: "Portal document",
+        body_html: "<p>.</p>",
+        report_template_ids: [[6, 0, [reportId]]],
+      },
+    ]);
+    let attachmentId: number | null = null;
+    try {
+      const composerId = await this.execute<number>("mail.compose.message", "create", [
+        {
+          model,
+          res_ids: JSON.stringify([resId]),
+          composition_mode: "comment",
+          template_id: templateId,
+        },
+      ]);
+      const composers = await this.execute<Array<{ attachment_ids: number[] }>>(
+        "mail.compose.message",
+        "read",
+        [[composerId], ["attachment_ids"]]
+      );
+      attachmentId = composers[0]?.attachment_ids?.[0] ?? null;
+      if (attachmentId == null) throw new Error(`Odoo did not generate a PDF for ${reportName}.`);
+      return await this.readAttachmentPdf(attachmentId);
+    } finally {
+      if (attachmentId != null) {
+        try {
+          await this.execute("ir.attachment", "unlink", [[attachmentId]]);
+        } catch {
+          /* leave orphan attachment rather than fail the booking */
+        }
+      }
+      try {
+        await this.execute("mail.template", "unlink", [[templateId]]);
+      } catch {
+        /* temporary template may already be gone */
+      }
+    }
+  }
+
+  /** Prefer the signed eTIMS PDF already attached to the move; otherwise render the invoice report. */
+  private async renderEtimsInvoicePdf(invoiceId: number): Promise<Buffer> {
+    const rows = await this.execute<Array<{ message_main_attachment_id: [number, string] | false }>>(
+      "account.move",
+      "read",
+      [[invoiceId], ["message_main_attachment_id"]]
+    );
+    const attachment = rows[0]?.message_main_attachment_id;
+    if (Array.isArray(attachment) && typeof attachment[0] === "number") {
+      return this.readAttachmentPdf(attachment[0]);
+    }
+    return this.renderReportPdf("account.report_invoice_with_payments", "account.move", invoiceId);
   }
 
   private async readSale(id: number) {
@@ -722,13 +821,53 @@ export class LiveOdooClient implements OdooClient {
     return row;
   }
 
+  private isDeliveryBookingWizard(answer: unknown): boolean {
+    if (!answer || typeof answer !== "object") return false;
+    const action = answer as { type?: unknown; res_model?: unknown };
+    return action.type === "ir.actions.act_window" && action.res_model === "delivery.wizard";
+  }
+
+  /**
+   * Trinity's Book Order button opens the Allocation Matrix (`delivery.wizard`) instead of
+   * moving approval_status by itself. Fill every line at remaining qty and confirm — same as
+   * Accounts pressing Confirm on that wizard with a full allocation.
+   */
+  private async completeDeliveryBookingWizard(saleOrderId: number) {
+    const bookCtx = { active_id: saleOrderId, from_book_order: true, default_sale_order_id: saleOrderId };
+    const defaults = await this.execute<Record<string, unknown>>(
+      "delivery.wizard",
+      "default_get",
+      [["sale_order_id", "delivery_line_ids"]],
+      { context: bookCtx }
+    );
+    const rawLines = Array.isArray(defaults.delivery_line_ids) ? defaults.delivery_line_ids : [];
+    if (rawLines.length === 0) {
+      throw new Error("Odoo opened the booking wizard but returned no delivery lines to allocate.");
+    }
+    const lines = rawLines.map((cmd) => {
+      const vals =
+        Array.isArray(cmd) && cmd.length >= 3 && cmd[2] && typeof cmd[2] === "object"
+          ? (cmd[2] as Record<string, unknown>)
+          : {};
+      const qty = Number(vals.remaining_qty ?? vals.order_qty ?? 0);
+      return [0, 0, { ...vals, delivery_qty: qty }];
+    });
+    const wizardId = await this.execute<number>(
+      "delivery.wizard",
+      "create",
+      [{ sale_order_id: saleOrderId, delivery_line_ids: lines }],
+      { context: bookCtx }
+    );
+    await this.execute("delivery.wizard", "action_confirm", [[wizardId]], { context: bookCtx });
+  }
+
   /**
    * Walk the fuel buttons this API user can press: send for approval, approve the quotation,
-   * book, submit to the CS manager, then approve and confirm. Each call is skipped once Odoo
-   * has moved past that status.
+   * book (incl. Allocation Matrix wizard), submit to the CS manager, then approve and confirm.
+   * Each call is skipped once Odoo has moved past that status.
    */
   private async advanceFuelOrder(saleOrderId: number) {
-    for (let step = 0; step < 6; step += 1) {
+    for (let step = 0; step < 8; step += 1) {
       const order = await this.readSale(saleOrderId);
       if (order.state === "cancel") {
         throw new Error(`Odoo quotation ${order.name} is cancelled, so it cannot be booked.`);
@@ -746,6 +885,23 @@ export class LiveOdooClient implements OdooClient {
         throw new Error(`Odoo left ${order.name} in “${order.approval_status}”, which the portal cannot move.`);
       }
       const answer = await this.execute<unknown>(M.saleOrder, method, [[saleOrderId]]);
+      if (this.isDeliveryBookingWizard(answer)) {
+        await this.completeDeliveryBookingWizard(saleOrderId);
+      } else if (method === "action_book_order") {
+        // Some builds return true with no window; if still stuck, run the Allocation Matrix
+        // directly (needed once the receipt payment is linked as a customer prepayment).
+        const mid = await this.readSale(saleOrderId);
+        if (`${mid.state}:${mid.approval_status}` === before) {
+          try {
+            await this.completeDeliveryBookingWizard(saleOrderId);
+          } catch (wizardError) {
+            throw new Error(
+              `Odoo did not move ${order.name} when ${method} ran (still ${order.approval_status}).${odooAnswerText(answer)}` +
+                (wizardError instanceof Error ? ` Wizard: ${wizardError.message}` : "")
+            );
+          }
+        }
+      }
       const after = await this.readSale(saleOrderId);
       if (`${after.state}:${after.approval_status}` === before) {
         throw new Error(`Odoo did not move ${order.name} when ${method} ran (still ${order.approval_status}).${odooAnswerText(answer)}`);
@@ -754,103 +910,264 @@ export class LiveOdooClient implements OdooClient {
     return this.readSale(saleOrderId);
   }
 
-  async fulfillPaidOrder(saleOrderId: number): Promise<PaidOrderFulfillment> {
-    let order = await this.advanceFuelOrder(saleOrderId);
-    if (order.approval_status !== "approved") {
-      throw new Error(`Odoo did not confirm ${order.name}. It is still “${order.approval_status}”.`);
-    }
-
-    if (order.invoice_ids.length === 0) {
-      const wizardId = await this.execute<number>("sale.advance.payment.inv", "create", [
-        {
-          advance_payment_method: "delivered",
-          sale_order_ids: [[6, 0, [saleOrderId]]],
-        },
-      ]);
-      await this.execute("sale.advance.payment.inv", "create_invoices", [[wizardId]]);
-      order = await this.readSale(saleOrderId);
-    }
-    const invoiceId = order.invoice_ids[0] ?? null;
-    if (invoiceId == null) throw new Error(`Odoo confirmed ${order.name} but did not create an invoice.`);
-
-    let invoice = await this.readInvoice(invoiceId);
-    if (invoice.state !== "posted") {
-      if (!invoice.reviewed_by_id) await this.execute("account.move", "action_trinity_review", [[invoiceId]]);
-      invoice = await this.readInvoice(invoiceId);
-      if (!invoice.approved_by_id) await this.execute("account.move", "action_trinity_approve", [[invoiceId]]);
-      invoice = await this.readInvoice(invoiceId);
-      if (invoice.state !== "posted") await this.execute("account.move", "action_post", [[invoiceId]]);
-    }
-    for (let attempt = 0; attempt < 4 && !invoice.l10n_ke_oscu_invoice_number; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-      invoice = await this.readInvoice(invoiceId);
-    }
-    order = await this.readSale(saleOrderId);
-    const pickingId = order.picking_ids[0] ?? null;
-    const etimsInvoiceNumber = invoice.l10n_ke_oscu_invoice_number || null;
-    const documents: OdooOrderDocument[] = [];
-    const problems: string[] = [];
-    if (etimsInvoiceNumber) {
-      try {
-        const cookie = await this.sessionCookie();
-        const jobs: Array<{ kind: OdooOrderDocument["kind"]; report: string; ids: number[]; fileName: string }> = [
-          {
-            kind: "etims-invoice",
-            report: "account.report_invoice_with_payments",
-            ids: [invoiceId],
-            fileName: `eTIMS-${invoice.name || invoiceId}.pdf`,
-          },
-          {
-            kind: "sale-order",
-            report: "delivery_report.sale_order_report",
-            ids: [saleOrderId],
-            fileName: `Sale-order-${order.name}.pdf`,
-          },
-        ];
-        if (pickingId != null) {
-          jobs.push(
-            {
-              kind: "loading-order",
-              report: "delivery_report.loading_order_report",
-              ids: [pickingId],
-              fileName: `Loading-order-${order.name}.pdf`,
-            },
-            {
-              kind: "gate-pass",
-              report: "delivery_report.gate_pass_report",
-              ids: [pickingId],
-              fileName: `Gate-pass-${order.name}.pdf`,
-            },
-          );
-        } else {
-          problems.push("Odoo has not created the delivery yet, so the loading order and gate pass are not ready.");
-        }
-        for (const job of jobs) {
-          try {
-            documents.push({ kind: job.kind, fileName: job.fileName, bytes: await this.renderPdf(job.report, job.ids, cookie) });
-          } catch (error) {
-            problems.push(error instanceof Error ? error.message : String(error));
-          }
-        }
-      } catch (error) {
-        problems.push(error instanceof Error ? error.message : String(error));
+  /** Trinity fuel OUT pickings usually sit on sale.delivery.line, not sale.order.picking_ids. */
+  private async resolvePickingIds(saleOrderId: number, salePickingIds: number[]) {
+    const ids = [...salePickingIds];
+    const deliveryLines = await this.execute<Array<{ picking_id: [number, string] | false }>>(
+      "sale.delivery.line",
+      "search_read",
+      [[["sale_order_id", "=", saleOrderId]]],
+      { fields: ["picking_id"], limit: 40 }
+    );
+    for (const line of deliveryLines) {
+      if (Array.isArray(line.picking_id) && typeof line.picking_id[0] === "number") {
+        ids.push(line.picking_id[0]);
       }
     }
-    const validation = invoice.l10n_ke_validation_message
-      ? String(invoice.l10n_ke_validation_message).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()
-      : "";
-    if (!etimsInvoiceNumber && validation) problems.push(validation);
-    return {
-      approvalStatus: order.approval_status,
-      saleState: order.state,
-      invoiceId,
-      invoiceNumber: invoice.name || null,
-      pickingId,
-      etimsInvoiceNumber,
-      etimsReceiptNumber: invoice.l10n_ke_oscu_receipt_number || null,
-      documents,
-      documentError: problems.length ? problems.join(" ") : null,
-    };
+    return [...new Set(ids)];
+  }
+
+  /**
+   * KRA eTIMS refuses posted fuel invoices while the OUT picking is still open
+   * ("Sent quantities and customer invoice do not correspond"). Set done qty to the
+   * reserved litres and validate — same as Accounts validating the delivery before Send to eTIMS.
+   */
+  private async validateFuelPicking(pickingId: number) {
+    const picks = await this.execute<Array<{ id: number; state: string; name: string; move_line_ids: number[] }>>(
+      "stock.picking",
+      "read",
+      [[pickingId], ["state", "name", "move_line_ids"]]
+    );
+    const pick = picks[0];
+    if (!pick) throw new Error(`Odoo delivery ${pickingId} was not found.`);
+    if (pick.state === "done" || pick.state === "cancel") return;
+
+    if (pick.move_line_ids.length) {
+      const lines = await this.execute<Array<{ id: number; quantity: number; qty_done: number }>>(
+        "stock.move.line",
+        "read",
+        [pick.move_line_ids, ["quantity", "qty_done"]]
+      );
+      for (const line of lines) {
+        const qty = Number(line.quantity) || 0;
+        if (qty > 0 && Number(line.qty_done) !== qty) {
+          await this.execute("stock.move.line", "write", [[line.id], { qty_done: qty }]);
+        }
+      }
+    }
+
+    const moves = await this.execute<Array<{ id: number; product_uom_qty: number; volume_obs: number }>>(
+      "stock.move",
+      "search_read",
+      [[["picking_id", "=", pickingId]]],
+      { fields: ["product_uom_qty", "volume_obs"], limit: 40 }
+    );
+    let totalVolume = 0;
+    for (const move of moves) {
+      const qty = Number(move.product_uom_qty) || 0;
+      totalVolume += qty;
+      if (qty > 0 && Number(move.volume_obs) !== qty) {
+        try {
+          await this.execute("stock.move", "write", [[move.id], { volume_obs: qty }]);
+        } catch {
+          /* volume_obs may be related/computed on some builds */
+        }
+      }
+    }
+    if (totalVolume > 0) {
+      try {
+        await this.execute("stock.picking", "write", [
+          [pickingId],
+          { v_obs: totalVolume, volume: totalVolume, is_volume_obs: true, is_volume_20: true },
+        ]);
+      } catch {
+        /* optional Trinity volume fields */
+      }
+    }
+
+    let answer: unknown = await this.execute("stock.picking", "button_validate", [[pickingId]]);
+    for (let step = 0; step < 4; step += 1) {
+      if (!answer || answer === true) break;
+      if (typeof answer !== "object") break;
+      const action = answer as { type?: unknown; res_model?: unknown; res_id?: unknown; context?: Record<string, unknown> };
+      if (action.type !== "ir.actions.act_window" || typeof action.res_model !== "string") break;
+      const wizardModel = action.res_model;
+      const ctx = { ...(action.context ?? {}), active_id: pickingId, active_ids: [pickingId] };
+      let wizardId = typeof action.res_id === "number" ? action.res_id : null;
+      if (wizardId == null) {
+        const defaults = await this.execute<Record<string, unknown>>(wizardModel, "default_get", [[]], { context: ctx });
+        wizardId = await this.execute<number>(wizardModel, "create", [defaults], { context: ctx });
+      }
+      if (wizardModel === "stock.backorder.confirmation") {
+        answer = await this.execute(wizardModel, "process_cancel_backorder", [[wizardId]], { context: ctx });
+      } else if (wizardModel === "confirm.stock.sms") {
+        answer = await this.execute(wizardModel, "dont_send_sms", [[wizardId]], { context: ctx });
+      } else {
+        throw new Error(`Odoo asked for “${wizardModel}” while validating ${pick.name}, which the portal cannot complete.`);
+      }
+    }
+
+    const after = await this.execute<Array<{ state: string; name: string }>>("stock.picking", "read", [[pickingId], ["state", "name"]]);
+    if (after[0]?.state !== "done") {
+      throw new Error(`Odoo delivery ${after[0]?.name || pickingId} is still “${after[0]?.state ?? "unknown"}” after validate.`);
+    }
+  }
+
+  private async postFuelInvoice(invoiceId: number) {
+    let invoice = await this.readInvoice(invoiceId);
+    if (invoice.state === "posted") return invoice;
+    if (!invoice.reviewed_by_id) await this.execute("account.move", "action_trinity_review", [[invoiceId]]);
+    invoice = await this.readInvoice(invoiceId);
+    if (!invoice.approved_by_id) await this.execute("account.move", "action_trinity_approve", [[invoiceId]]);
+    invoice = await this.readInvoice(invoiceId);
+    if (invoice.state !== "posted") await this.execute("account.move", "action_post", [[invoiceId]]);
+    return this.readInvoice(invoiceId);
+  }
+
+  /** Open the Send wizard with “Send to eTIMS” checked and confirm — required; posting alone does not register with KRA. */
+  private async sendInvoicesToEtims(invoiceIds: number[]) {
+    if (invoiceIds.length === 0) return;
+    const pending: number[] = [];
+    for (const invoiceId of invoiceIds) {
+      const invoice = await this.readInvoice(invoiceId);
+      if (!this.hasEtimsNumber(invoice.l10n_ke_oscu_invoice_number)) pending.push(invoiceId);
+    }
+    if (pending.length === 0) return;
+
+    const ctx = { active_ids: pending, active_model: "account.move" };
+    const wizardId = await this.execute<number>(
+      "account.move.send",
+      "create",
+      [
+        {
+          move_ids: [[6, 0, pending]],
+          l10n_ke_checkbox_oscu: true,
+          checkbox_send_mail: false,
+          checkbox_download: false,
+        },
+      ],
+      { context: ctx }
+    );
+    await this.execute("account.move.send", "action_send_and_print", [[wizardId]], { context: ctx });
+  }
+
+  async fulfillPaidOrder(saleOrderId: number): Promise<PaidOrderFulfillment> {
+    const previousTimeout = this.timeoutMs;
+    this.timeoutMs = 180_000;
+    try {
+      let order = await this.advanceFuelOrder(saleOrderId);
+      if (order.approval_status !== "approved") {
+        throw new Error(`Odoo did not confirm ${order.name}. It is still “${order.approval_status}”.`);
+      }
+
+      const pickingIds = await this.resolvePickingIds(saleOrderId, order.picking_ids);
+      for (const pickingId of pickingIds) {
+        await this.validateFuelPicking(pickingId);
+      }
+      const pickingId = pickingIds[0] ?? null;
+
+      if (order.invoice_ids.length === 0) {
+        const wizardId = await this.execute<number>("sale.advance.payment.inv", "create", [
+          {
+            advance_payment_method: "delivered",
+            sale_order_ids: [[6, 0, [saleOrderId]]],
+          },
+        ]);
+        await this.execute("sale.advance.payment.inv", "create_invoices", [[wizardId]]);
+        order = await this.readSale(saleOrderId);
+      }
+      const invoiceIds = order.invoice_ids;
+      if (invoiceIds.length === 0) throw new Error(`Odoo confirmed ${order.name} but did not create an invoice.`);
+
+      for (const id of invoiceIds) {
+        await this.postFuelInvoice(id);
+      }
+      await this.sendInvoicesToEtims(invoiceIds);
+
+      let invoices = await Promise.all(invoiceIds.map((id) => this.readInvoice(id)));
+      for (let attempt = 0; attempt < 8; attempt += 1) {
+        if (invoices.every((inv) => this.hasEtimsNumber(inv.l10n_ke_oscu_invoice_number))) break;
+        await new Promise((resolve) => setTimeout(resolve, 2500));
+        invoices = await Promise.all(invoiceIds.map((id) => this.readInvoice(id)));
+        if (attempt === 3 || attempt === 6) {
+          await this.sendInvoicesToEtims(invoiceIds);
+        }
+      }
+
+      const primary =
+        invoices.find((inv) => this.hasEtimsNumber(inv.l10n_ke_oscu_invoice_number)) ?? invoices[0];
+      const invoiceId = primary.id;
+      const etimsInvoiceNumber = this.hasEtimsNumber(primary.l10n_ke_oscu_invoice_number)
+        ? String(primary.l10n_ke_oscu_invoice_number)
+        : null;
+      const etimsReceiptNumber = this.hasEtimsNumber(primary.l10n_ke_oscu_receipt_number)
+        ? String(primary.l10n_ke_oscu_receipt_number)
+        : null;
+
+      const documents: OdooOrderDocument[] = [];
+      const problems: string[] = [];
+      const jobs: Array<{ kind: OdooOrderDocument["kind"]; run: () => Promise<Buffer>; fileName: string }> = [];
+      if (etimsInvoiceNumber) {
+        jobs.push({
+          kind: "etims-invoice",
+          fileName: `eTIMS-${primary.name || invoiceId}.pdf`,
+          run: () => this.renderEtimsInvoicePdf(invoiceId),
+        });
+      }
+      jobs.push({
+        kind: "sale-order",
+        fileName: `Sale-order-${order.name}.pdf`,
+        run: () => this.renderReportPdf("delivery_report.sale_order_report", "sale.order", saleOrderId),
+      });
+      if (pickingId != null) {
+        jobs.push(
+          {
+            kind: "loading-order",
+            fileName: `Loading-order-${order.name}.pdf`,
+            run: () => this.renderReportPdf("delivery_report.loading_order_report", "stock.picking", pickingId),
+          },
+          {
+            kind: "gate-pass",
+            fileName: `Gate-pass-${order.name}.pdf`,
+            run: () => this.renderReportPdf("delivery_report.gate_pass_report", "stock.picking", pickingId),
+          }
+        );
+      } else {
+        problems.push("Odoo has not created the delivery yet, so the loading order and gate pass are not ready.");
+      }
+      for (const job of jobs) {
+        try {
+          documents.push({ kind: job.kind, fileName: job.fileName, bytes: await job.run() });
+        } catch (error) {
+          problems.push(error instanceof Error ? error.message : String(error));
+        }
+      }
+
+      for (const inv of invoices) {
+        if (this.hasEtimsNumber(inv.l10n_ke_oscu_invoice_number)) continue;
+        const validation = this.validationMessageText(
+          inv.l10n_ke_validation_message as string | false | Record<string, unknown>
+        );
+        if (validation) problems.push(`${inv.name}: ${validation}`);
+      }
+      if (!etimsInvoiceNumber && problems.every((p) => !/eTIMS|KRA|quantit/i.test(p))) {
+        problems.push("KRA has not returned an eTIMS invoice number yet.");
+      }
+
+      return {
+        approvalStatus: order.approval_status,
+        saleState: order.state,
+        invoiceId,
+        invoiceNumber: primary.name || null,
+        pickingId,
+        etimsInvoiceNumber,
+        etimsReceiptNumber,
+        documents,
+        documentError: problems.length ? problems.join(" ") : null,
+      };
+    } finally {
+      this.timeoutMs = previousTimeout;
+    }
   }
 
   /**
