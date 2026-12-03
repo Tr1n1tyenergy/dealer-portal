@@ -65,7 +65,7 @@ export const FAQ_ENTRIES: FaqEntry[] = [
     question: "What payment methods are available?",
     keywords: ["payment", "bank", "transfer", "pay pfi"],
     answer:
-      "Payable orders are settled by bank transfer to Trinity’s listed accounts. Use Pay for this PFI on a payable order, transfer the exact amount shown, then submit your payment reference in the portal. Card payment is not available in the portal yet.",
+      "Pay your PFI at your bank, in full or in parts, to one of the Trinity accounts shown on the PFI. Then press Pay on the order and enter your bank reference and the amount you paid. Trinity confirms each payment. M-PESA and card payments are not available in the portal yet.",
   },
   {
     id: "download-docs",

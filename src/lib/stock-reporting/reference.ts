@@ -65,6 +65,10 @@ export function monetarySidebarStatus(state: string): string {
       return "Shortage";
     case "OVERAGE":
       return "Overage";
+    case "NOT_STARTED":
+      return "Not started";
+    case "INCOMPLETE":
+      return "Incomplete";
     default:
       return "Completed";
   }

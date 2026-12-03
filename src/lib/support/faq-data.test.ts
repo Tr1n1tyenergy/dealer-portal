@@ -28,3 +28,11 @@ describe("filterFaqs", () => {
     assert.ok(rows.every((r) => r.category === "Orders"));
   });
 });
+
+describe("payment methods answer", () => {
+  it("tells dealers they may pay in parts", () => {
+    const answer = FAQ_ENTRIES.find((e) => e.question === "What payment methods are available?")?.answer ?? "";
+    assert.match(answer, /in full or in parts/);
+    assert.doesNotMatch(answer, /exact amount/);
+  });
+});

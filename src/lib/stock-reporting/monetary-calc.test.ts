@@ -5,6 +5,7 @@ import {
   expectedAmountKes,
   parseKesInput,
 } from "./monetary-calc";
+import { resolveSellingPrices } from "./monetary";
 
 describe("expectedAmountKes", () => {
   it("matches mockup PMS and AGO expected amounts", () => {
@@ -77,5 +78,12 @@ describe("parseKesInput", () => {
     assert.equal(parseKesInput("-1"), null);
     assert.equal(parseKesInput("abc"), null);
     assert.equal(parseKesInput("1,200,000.00"), 1_200_000);
+  });
+});
+
+describe("resolveSellingPrices", () => {
+  it("explains the price to dealers in plain words", () => {
+    const { note } = resolveSellingPrices({ stationCode: "kitale" });
+    assert.equal(note, "Selling prices are the EPRA maximum pump prices for your area.");
   });
 });

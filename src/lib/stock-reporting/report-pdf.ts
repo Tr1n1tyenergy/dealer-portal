@@ -2,7 +2,7 @@ import PDFDocument from "pdfkit";
 import { formatStockReportDate } from "./dates";
 import { formatKesWithCurrency, formatKesFixed } from "./monetary-calc";
 import { formatLitresWithUnit } from "./pump-calc";
-import { wetResolutionLabel } from "./reference";
+import { monetarySidebarStatus, wetResolutionLabel } from "./reference";
 
 export type StockSaleReportPdfData = {
   reportReference: string;
@@ -123,7 +123,7 @@ export function renderStockSaleReportPdf(data: StockSaleReportPdfData): Promise<
 
   doc.fillColor(blue).fontSize(12).text("Monetary Reconciliation");
   doc.fillColor(ink).fontSize(10);
-  doc.text(`State: ${data.monetaryState}`);
+  doc.text(`State: ${monetarySidebarStatus(data.monetaryState)}`);
   doc.text(`Difference: ${money(data.monetaryDifference)}`);
   if (data.discrepancyReason) doc.text(`Discrepancy note: ${data.discrepancyReason}`);
 

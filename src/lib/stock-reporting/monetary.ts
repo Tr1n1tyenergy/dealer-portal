@@ -72,7 +72,7 @@ export function resolveSellingPrices(params: {
     pms,
     ago,
     source: "epra_temp_pump_max",
-    note: "Temporary EPRA maximum pump prices for the station loading region. Station-specific pump pricelists and intra-day price changes are not yet wired.",
+    note: "Selling prices are the EPRA maximum pump prices for your area.",
   };
 }
 

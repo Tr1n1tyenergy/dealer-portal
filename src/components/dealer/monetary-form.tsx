@@ -30,6 +30,7 @@ import {
   formatKesWithCurrency,
   parseKesInput,
 } from "@/lib/stock-reporting/monetary-calc";
+import { wetResolutionLabel } from "@/lib/stock-reporting/reference";
 import { cn } from "@/lib/utils";
 import { StockReportingWizardShell } from "./stock-reporting-wizard-shell";
 
@@ -632,7 +633,7 @@ export function MonetaryForm({
               <div>
                 <dt>Wet stock</dt>
                 <dd>
-                  {wetResolution} · {wetState}
+                  {wetResolutionLabel(wetResolution, wetState)}
                 </dd>
               </div>
             </dl>

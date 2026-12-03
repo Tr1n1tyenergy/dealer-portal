@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   buildStockReportReference,
+  monetarySidebarStatus,
   stationCodeForReference,
   wetResolutionLabel,
 } from "./reference";
@@ -23,5 +24,13 @@ describe("wetResolutionLabel", () => {
   it("maps loss and balanced outcomes", () => {
     assert.equal(wetResolutionLabel("RECORD_LOSS", "VARIANCE_RECORDED"), "Recorded as Loss");
     assert.equal(wetResolutionLabel("BALANCED", "BALANCED"), "Balanced");
+  });
+});
+
+describe("monetarySidebarStatus", () => {
+  it("words every state, including a report that is not finished", () => {
+    assert.equal(monetarySidebarStatus("BALANCED"), "Balanced");
+    assert.equal(monetarySidebarStatus("NOT_STARTED"), "Not started");
+    assert.equal(monetarySidebarStatus("INCOMPLETE"), "Incomplete");
   });
 });

@@ -4,6 +4,7 @@ import { requireDealer } from "@/lib/session";
 import { StockReportingModuleShell } from "@/components/dealer/stock-reporting-module-shell";
 import { formatKesAmount, formatLitres, formatProductVolumes } from "@/lib/stock-reporting/format";
 import { formatStockReportDate } from "@/lib/stock-reporting/dates";
+import { monetarySidebarStatus, wetResolutionLabel } from "@/lib/stock-reporting/reference";
 import { getReportForDealer, StockReportingError } from "@/lib/stock-reporting/service";
 
 export default async function StockSaleReportDetailPage({
@@ -91,8 +92,8 @@ export default async function StockSaleReportDetailPage({
               ["Expected revenue", formatKesAmount(report.expectedRevenueKes)],
               ["Collections", formatKesAmount(report.collectionsKes)],
               ["Monetary difference", formatKesAmount(report.monetaryDifferenceKes)],
-              ["Monetary state", report.monetaryState],
-              ["Wet stock", `${report.wetResolution} · ${report.wetState}`],
+              ["Monetary state", monetarySidebarStatus(report.monetaryState)],
+              ["Wet stock", wetResolutionLabel(report.wetResolution, report.wetState)],
             ] as const
           ).map(([label, value]) => (
             <div key={label}>
