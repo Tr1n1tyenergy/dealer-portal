@@ -35,7 +35,7 @@
   white-space: nowrap;
 }
 
-/* Overlay used by ViewChangeLoader, flush under the portal header. */
+/* Overlay used by ViewChangeLoader — under-header for page skeletons. */
 .bl-overlay {
   position: fixed;
   z-index: 40;
@@ -47,6 +47,12 @@
   pointer-events: auto;
   touch-action: none;
   overscroll-behavior: none;
+}
+/* Portal orbit (cross-module / cross-portal): full viewport above all chrome. */
+.bl-overlay--full {
+  inset: 0;
+  top: 0;
+  z-index: 100;
 }
 .bl-overlay > .bl {
   flex: 1;
@@ -67,12 +73,15 @@ html[data-bl-lock] body {
 }
 
 /*
-  While the view-change skeleton is up:
+  While the under-header page skeleton is up:
   - Pin portal chrome fixed at the top (sticky breaks under overflow:hidden scroll-lock).
   - Hide page content under the chrome so a squeezed hero can never peek above the overlay.
+  Full-cover portal orbit uses .bl-overlay--full (z-index 100) — do not elevate headers above it.
 */
-html[data-bl-lock] .sp-header,
-html[data-bl-lock] .dp-topbar {
+html[data-bl-lock]:not([data-bl-cover="full"]) .sp-header,
+html[data-bl-lock]:not([data-bl-cover="full"]) .dp-topbar,
+html[data-bl-lock]:not([data-bl-cover="full"]) .tri-header,
+html[data-bl-lock]:not([data-bl-cover="full"]) .msh-head {
   position: fixed !important;
   top: 0;
   left: 0;
@@ -80,6 +89,12 @@ html[data-bl-lock] .dp-topbar {
   width: 100%;
   z-index: 60;
   background: #fff;
+}
+html[data-bl-lock][data-bl-cover="full"] .sp-header,
+html[data-bl-lock][data-bl-cover="full"] .dp-topbar,
+html[data-bl-lock][data-bl-cover="full"] .tri-header,
+html[data-bl-lock][data-bl-cover="full"] .msh-head {
+  z-index: 1;
 }
 html[data-bl-lock] .sp-header__inner {
   min-height: 4.25rem;
@@ -98,7 +113,10 @@ html[data-bl-lock] .sp-header__inner {
   }
 }
 html[data-bl-lock] .sp-main,
-html[data-bl-lock] .dp-content {
+html[data-bl-lock] .dp-content,
+html[data-bl-lock] .tri-main,
+html[data-bl-lock] .msh-main,
+html[data-bl-lock] main.mh {
   visibility: hidden !important;
 }
 

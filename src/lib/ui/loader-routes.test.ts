@@ -15,6 +15,8 @@ describe("which loader a navigation shows", () => {
   it("shows the portal orbit only when the portal or module changes", () => {
     assert.equal(loaderFor("/intelligence/dashboard", "/intelligence/retail"), "portal");
     assert.equal(loaderFor("/intelligence/retail/orders", "/intelligence/note-taker"), "portal");
+    assert.equal(loaderFor("/dealer/dashboard", "/depot/dashboard"), "portal");
+    assert.equal(loaderFor("/access", "/intelligence/retail"), "portal");
     assert.equal(loaderFor("/intelligence/retail/orders", "/intelligence/retail/analytics"), "page");
     assert.equal(loaderFor("/dealer/dashboard", "/dealer/orders?tab=open"), "page");
     assert.equal(loaderFor("/intelligence/retail", "/intelligence/retail?tab=x"), "page");
