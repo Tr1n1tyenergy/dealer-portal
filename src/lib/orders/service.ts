@@ -1023,20 +1023,28 @@ async function bookClaimedOrder(
   let current = (await prisma.dealerOrder.findUniqueOrThrow({ where: { id: orderId } })).status;
   const start = BOOKING_PATH.indexOf(current as (typeof BOOKING_PATH)[number]);
   const end = BOOKING_PATH.indexOf(target);
-  if (start < 0 || end < 0) return;
-  for (let index = start; index < end; index += 1) {
-    const next = BOOKING_PATH[index + 1];
-    if (!next) break;
-    await prisma.$transaction((tx) =>
-      recordTransition(tx, {
-        orderId,
-        from: current,
-        to: next,
-        actorId,
-        note: BOOKING_NOTE[next],
-      })
-    );
-    current = next;
+  if (start >= 0 && end >= 0) {
+    for (let index = start; index < end; index += 1) {
+      const next = BOOKING_PATH[index + 1];
+      if (!next) break;
+      await prisma.$transaction((tx) =>
+        recordTransition(tx, {
+          orderId,
+          from: current,
+          to: next,
+          actorId,
+          note: BOOKING_NOTE[next],
+        })
+      );
+      current = next;
+    }
+  }
+
+  try {
+    const { notifyOrderChanged } = await import("@/lib/orders/live");
+    await notifyOrderChanged(orderId);
+  } catch {
+    /* live notify is best-effort */
   }
 }
 

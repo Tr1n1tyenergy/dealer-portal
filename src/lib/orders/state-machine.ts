@@ -184,8 +184,8 @@ function trackerPosition(status: DealerOrderStatus): {
       return { current: 3, note: "Waiting for KRA invoice" };
     case "KRA_INVOICE_RECEIVED":
       return { current: 3, note: "KRA invoice received" };
+    // Docs already at the depot — booked step is done; Loading is active until release.
     case "DEPOT_DOCS_RECEIVED":
-      return { current: 3, note: "Documents at depot" };
     case "RELEASED_TO_DEPOT":
     case "LOADING":
     case "LOADED":
@@ -229,9 +229,7 @@ export function dealerTrackerSteps(status: DealerOrderStatus): {
         ? "Waiting for KRA invoice"
         : status === "KRA_INVOICE_RECEIVED"
           ? "KRA invoice received"
-          : status === "DEPOT_DOCS_RECEIVED"
-            ? "Documents at depot"
-            : "Order booked";
+          : "Order booked";
     const label =
       step.key === "booked" && isCurrent
         ? bookedLabel

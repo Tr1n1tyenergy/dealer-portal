@@ -31,6 +31,8 @@ export function DepotPortalShell({
   user,
   depotName,
   notificationCount = 0,
+  depots = [],
+  activeDepotId = null,
   children,
 }: {
   user: {
@@ -41,6 +43,8 @@ export function DepotPortalShell({
   };
   depotName: string;
   notificationCount?: number;
+  depots?: { id: string; code: string; name: string }[];
+  activeDepotId?: string | null;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -49,8 +53,10 @@ export function DepotPortalShell({
   const [userOpen, setUserOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const userRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
+  const showSwitcher = depots.length > 1;
 
   useEffect(() => {
     function onDoc(e: MouseEvent) {
@@ -81,6 +87,23 @@ export function DepotPortalShell({
     router.push(q ? `/depot/orders?q=${encodeURIComponent(q)}` : "/depot/orders");
   }
 
+  async function switchDepot(nextId: string) {
+    if (!nextId || nextId === activeDepotId || switching) return;
+    setSwitching(true);
+    try {
+      const res = await fetch("/api/depot/active", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ depotId: nextId }),
+      });
+      if (!res.ok) return;
+      setUserOpen(false);
+      router.refresh();
+    } finally {
+      setSwitching(false);
+    }
+  }
+
   return (
     <div className="sp dp-shell">
       <header className="sp-header">
@@ -103,6 +126,23 @@ export function DepotPortalShell({
           </nav>
 
           <div className="sp-header__right">
+            {showSwitcher ? (
+              <label className="dp-depot-switch" title="Switch depot">
+                <span className="visually-hidden">Active depot</span>
+                <select
+                  value={activeDepotId ?? ""}
+                  disabled={switching}
+                  onChange={(e) => void switchDepot(e.target.value)}
+                  aria-label="Active depot"
+                >
+                  {depots.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
             <div ref={searchRef} className="sp-search-wrap">
               <button
                 type="button"

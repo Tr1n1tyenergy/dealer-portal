@@ -32,6 +32,10 @@ export async function GET() {
       depot: {
         select: { id: true, name: true, code: true },
       },
+      depotMemberships: {
+        select: { depot: { select: { id: true, name: true, code: true } } },
+        orderBy: { createdAt: "asc" },
+      },
     },
   });
 

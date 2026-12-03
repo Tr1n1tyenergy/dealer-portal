@@ -33,6 +33,7 @@ import { DealerHeroActions } from "@/components/dealer/dealer-hero-actions";
 import { PayPfiProvider } from "@/components/dealer/pay-pfi-context";
 import { payPfiForOrder } from "@/lib/dealer/pay-pfi";
 import { DealerHeroMedia } from "@/components/dealer/dealer-hero-media";
+import { OrderLiveRefresh } from "@/components/orders/order-live-refresh";
 import "@/components/dealer/order-tracking.css";
 import "@/app/dealer/dealer-portal-hero.css";
 
@@ -320,6 +321,7 @@ export default async function DealerOrderPage({ params }: { params: Promise<{ id
 
   return (
     <div className="ot">
+      <OrderLiveRefresh orderId={order.id} />
       <section className="ot__hero">
         <DealerHeroMedia />
         <div className="ot__hero-veil" aria-hidden />

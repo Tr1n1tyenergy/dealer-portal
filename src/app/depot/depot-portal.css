@@ -50,3 +50,33 @@
     display: none;
   }
 }
+
+.dp-depot-switch {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 0.35rem;
+}
+
+.dp-depot-switch select {
+  max-width: 12rem;
+  height: 2.15rem;
+  border: 1px solid rgba(10, 35, 91, 0.14);
+  border-radius: 0.55rem;
+  background: #fff;
+  color: #0a235b;
+  font-size: 0.78rem;
+  font-weight: 650;
+  padding: 0 0.65rem;
+}
+
+.dp-depot-switch .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

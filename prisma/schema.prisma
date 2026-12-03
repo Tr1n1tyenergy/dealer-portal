@@ -149,6 +149,7 @@ model User {
   supportTicketMessages    SupportTicketMessage[]    @relation("SupportTicketMessageAuthor")
   supportTicketAttachments SupportTicketAttachment[] @relation("SupportTicketAttachmentUploader")
   supportTicketEvents      SupportTicketEvent[]      @relation("SupportTicketEventActor")
+  depotMemberships         DepotMembership[]
 
   /// One email may hold dealer + depot + staff access; not two of the same family.
   @@unique([email, accountType])
@@ -550,8 +551,27 @@ model Depot {
   createdAt DateTime @default(now())
 
   users          User[]
+  memberships    DepotMembership[]
   orders         DealerOrder[]
   supportTickets SupportTicket[]
+}
+
+/**
+ * Which depots a Depot Manager may operate.
+ * One live membership per depot (@@unique depotId); one user may hold many memberships.
+ * User.depotId is the currently selected depot in the portal switcher.
+ */
+model DepotMembership {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  depotId   String
+  depot     Depot    @relation(fields: [depotId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, depotId])
+  @@index([userId])
+  @@index([depotId])
 }
 
 model OrderSequence {

@@ -70,6 +70,7 @@ type RetailUser = {
     stations: { name: string; tradingName: string | null; code: string | null }[];
   } | null;
   depot?: { id: string; name: string; code: string } | null;
+  depotMemberships?: { depot: { id: string; name: string; code: string } }[];
 };
 
 type DepotOpt = { id: string; code: string; name: string };
@@ -117,6 +118,10 @@ function orgLabel(u: RetailUser) {
     return u.department?.trim() || "Head Office";
   }
   if (u.accountType === "DEPOT") {
+    const names = (u.depotMemberships ?? [])
+      .map((m) => m.depot.name)
+      .filter(Boolean);
+    if (names.length) return names.join(", ");
     return u.depot?.name || "Depot";
   }
   const stations = u.dealerOrganization?.stations ?? [];
@@ -188,7 +193,14 @@ export function RetailUsersClient() {
   const [dealerLast, setDealerLast] = useState("");
 
   const [depotId, setDepotId] = useState("");
+  const [depotIds, setDepotIds] = useState<string[]>([]);
   const [depotEmail, setDepotEmail] = useState("");
+  const [existingDepotManager, setExistingDepotManager] = useState<{
+    user: { id: string; email: string; firstName: string; lastName: string; status: string };
+    managedDepots: { id: string; code: string; name: string }[];
+    addableDepots: { id: string; code: string; name: string }[];
+  } | null>(null);
+  const [depotEmailLooking, setDepotEmailLooking] = useState(false);
   const [depotFirst, setDepotFirst] = useState("");
   const [depotLast, setDepotLast] = useState("");
 
@@ -479,19 +491,58 @@ export function RetailUsersClient() {
     await load();
   }
 
+  useEffect(() => {
+    if (inviteKind !== "depot") return;
+    const email = depotEmail.trim().toLowerCase();
+    if (!email.includes("@") || !email.includes(".")) {
+      setExistingDepotManager(null);
+      setDepotEmailLooking(false);
+      return;
+    }
+    let cancelled = false;
+    setDepotEmailLooking(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/retail/invite/depot?email=${encodeURIComponent(email)}`);
+        const data = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        const manager = data.manager ?? null;
+        setExistingDepotManager(manager);
+        if (manager) {
+          setDepotFirst(manager.user.firstName ?? "");
+          setDepotLast(manager.user.lastName ?? "");
+          setDepotIds((prev) =>
+            prev.filter((id) => manager.addableDepots.some((d: { id: string }) => d.id === id))
+          );
+        }
+      } catch {
+        if (!cancelled) setExistingDepotManager(null);
+      } finally {
+        if (!cancelled) setDepotEmailLooking(false);
+      }
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [depotEmail, inviteKind]);
+
   async function inviteDepot(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError("");
     setOk("");
+    const selected = depotIds.length ? depotIds : depotId ? [depotId] : [];
+    const addingToExisting = Boolean(existingDepotManager);
     const res = await fetch("/api/retail/invite/depot", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        depotId,
+        depotIds: selected,
         email: depotEmail,
-        firstName: depotFirst,
-        lastName: depotLast,
+        ...(addingToExisting
+          ? {}
+          : { firstName: depotFirst, lastName: depotLast }),
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -500,17 +551,42 @@ export function RetailUsersClient() {
       setError(typeof data.error === "string" ? data.error : "Depot manager invite failed");
       return;
     }
-    setOk(`An invitation has been sent to ${depotEmail}.`, "Depot manager invited successfully");
+    const addedOnly = Boolean(data.addedOnly) || addingToExisting;
+    const names =
+      Array.isArray(data.user?.depotNames) && data.user.depotNames.length
+        ? data.user.depotNames.join(", ")
+        : "the selected depot(s)";
+    setOk(
+      addedOnly
+        ? `${existingDepotManager?.user.firstName || depotEmail} can now also manage ${names}. They’ll see a depot switcher when they sign in.`
+        : `An invitation has been sent to ${depotEmail}.`,
+      addedOnly ? "Depot added under existing manager" : "Depot manager invited successfully"
+    );
     setDepotId("");
+    setDepotIds([]);
     setDepotEmail("");
     setDepotFirst("");
     setDepotLast("");
-    setTab("pending");
+    setExistingDepotManager(null);
+    setTab(addedOnly ? "active" : "pending");
     await load();
   }
 
+  const depotPickerOptions = existingDepotManager ? existingDepotManager.addableDepots : depots;
+  const managedDepotLabel =
+    existingDepotManager?.managedDepots.map((d) => d.name).join(", ") || "another depot";
+
   const depotInviteReady =
-    Boolean(depotId) && Boolean(depotEmail.trim()) && Boolean(depotFirst.trim()) && Boolean(depotLast.trim());
+    depotIds.length > 0 &&
+    Boolean(depotEmail.trim()) &&
+    (existingDepotManager
+      ? true
+      : Boolean(depotFirst.trim()) && Boolean(depotLast.trim()));
+
+  function toggleDepotId(id: string) {
+    setDepotIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    setDepotId("");
+  }
 
   async function inviteStaff(e: React.FormEvent) {
     e.preventDefault();
@@ -922,69 +998,122 @@ export function RetailUsersClient() {
                   <div className="ru-invite-section">
                     <h3>Invite Depot Manager</h3>
                     <p>
-                      Send an invitation to a depot manager to access the Depot &amp; Operations
-                      portal for a specific depot.
+                      Enter an email first. New managers get name fields and an activation email. If
+                      they already manage a depot, you only pick another depot to add under them.
                     </p>
                   </div>
-                  <div className="ru-form__row ru-form__row--4">
-                    <div className="ru-field">
-                      <label htmlFor="depot">Depot</label>
-                      <div className="ru-field__control">
-                        <MapPin size={15} strokeWidth={1.75} />
-                        <select
-                          id="depot"
-                          required
-                          value={depotId}
-                          onChange={(e) => setDepotId(e.target.value)}
-                        >
-                          <option value="">Select depot...</option>
-                          {depots.map((d) => (
-                            <option key={d.id} value={d.id}>
-                              {d.name}
-                            </option>
-                          ))}
-                        </select>
+
+                  <div className="ru-field" style={{ marginBottom: "0.85rem" }}>
+                    <label htmlFor="dm-email">Email Address</label>
+                    <div className="ru-field__control">
+                      <Mail size={15} strokeWidth={1.75} />
+                      <input
+                        id="dm-email"
+                        type="email"
+                        required
+                        placeholder="Email address"
+                        value={depotEmail}
+                        onChange={(e) => setDepotEmail(e.target.value)}
+                        autoComplete="off"
+                      />
+                    </div>
+                    {depotEmailLooking ? (
+                      <p className="ru-muted" style={{ marginTop: "0.35rem" }}>
+                        Checking whether this email already manages a depot…
+                      </p>
+                    ) : null}
+                  </div>
+
+                  {existingDepotManager ? (
+                    <div
+                      className="ru-info"
+                      style={{ marginBottom: "0.85rem", alignItems: "flex-start" }}
+                      role="status"
+                    >
+                      <Info size={15} strokeWidth={1.75} />
+                      <span>
+                        <strong>
+                          {existingDepotManager.user.firstName} {existingDepotManager.user.lastName}
+                        </strong>{" "}
+                        ({existingDepotManager.user.email}) is already a depot manager at{" "}
+                        <strong>{managedDepotLabel}</strong>. Select another depot below to add under
+                        them — no need to re-enter their name. They’ll switch depots in the portal
+                        header after sign-in.
+                        {!existingDepotManager.addableDepots.length ? (
+                          <>
+                            {" "}
+                            Every other operational depot already has a manager, so nothing can be
+                            added right now.
+                          </>
+                        ) : null}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="ru-form__row ru-form__row--2" style={{ marginBottom: "0.85rem" }}>
+                      <div className="ru-field">
+                        <label htmlFor="dm-first">First Name</label>
+                        <div className="ru-field__control">
+                          <UserRound size={15} strokeWidth={1.75} />
+                          <input
+                            id="dm-first"
+                            required={!existingDepotManager}
+                            placeholder="First name"
+                            value={depotFirst}
+                            onChange={(e) => setDepotFirst(e.target.value)}
+                          />
+                        </div>
+                      </div>
+                      <div className="ru-field">
+                        <label htmlFor="dm-last">Last Name</label>
+                        <div className="ru-field__control">
+                          <UserRound size={15} strokeWidth={1.75} />
+                          <input
+                            id="dm-last"
+                            required={!existingDepotManager}
+                            placeholder="Last name"
+                            value={depotLast}
+                            onChange={(e) => setDepotLast(e.target.value)}
+                          />
+                        </div>
                       </div>
                     </div>
-                    <div className="ru-field">
-                      <label htmlFor="dm-email">Email Address</label>
-                      <div className="ru-field__control">
-                        <Mail size={15} strokeWidth={1.75} />
-                        <input
-                          id="dm-email"
-                          type="email"
-                          required
-                          placeholder="Email address"
-                          value={depotEmail}
-                          onChange={(e) => setDepotEmail(e.target.value)}
-                        />
-                      </div>
-                    </div>
-                    <div className="ru-field">
-                      <label htmlFor="dm-first">First Name</label>
-                      <div className="ru-field__control">
-                        <UserRound size={15} strokeWidth={1.75} />
-                        <input
-                          id="dm-first"
-                          required
-                          placeholder="First name"
-                          value={depotFirst}
-                          onChange={(e) => setDepotFirst(e.target.value)}
-                        />
-                      </div>
-                    </div>
-                    <div className="ru-field">
-                      <label htmlFor="dm-last">Last Name</label>
-                      <div className="ru-field__control">
-                        <UserRound size={15} strokeWidth={1.75} />
-                        <input
-                          id="dm-last"
-                          required
-                          placeholder="Last name"
-                          value={depotLast}
-                          onChange={(e) => setDepotLast(e.target.value)}
-                        />
-                      </div>
+                  )}
+
+                  <div className="ru-field" style={{ marginBottom: "0.85rem" }}>
+                    <label>{existingDepotManager ? "Add depot" : "Depots"}</label>
+                    <div
+                      className="ru-field__control"
+                      style={{
+                        flexWrap: "wrap",
+                        gap: "0.45rem",
+                        height: "auto",
+                        minHeight: "2.5rem",
+                        padding: "0.45rem 0.65rem",
+                      }}
+                    >
+                      <MapPin size={15} strokeWidth={1.75} />
+                      {depotPickerOptions.map((d) => {
+                        const on = depotIds.includes(d.id);
+                        return (
+                          <button
+                            key={d.id}
+                            type="button"
+                            className={on ? "ru-btn ru-btn--gold" : "ru-btn"}
+                            style={{ padding: "0.35rem 0.7rem", fontSize: "0.78rem" }}
+                            aria-pressed={on}
+                            onClick={() => toggleDepotId(d.id)}
+                          >
+                            {d.name}
+                          </button>
+                        );
+                      })}
+                      {!depotPickerOptions.length ? (
+                        <span className="ru-muted">
+                          {existingDepotManager
+                            ? "No free depots left to add under this manager."
+                            : "No depots available."}
+                        </span>
+                      ) : null}
                     </div>
                   </div>
 
@@ -992,9 +1121,9 @@ export function RetailUsersClient() {
                     <div className="ru-info">
                       <Info size={15} strokeWidth={1.75} />
                       <span>
-                        The depot manager will receive an invitation email with instructions to create
-                        their account and access the Depot &amp; Operations portal for the selected
-                        depot.
+                        {existingDepotManager
+                          ? "Adding a depot updates access immediately — no new invitation email is required for an active manager."
+                          : "New managers receive an activation email. Each depot may only have one manager."}
                       </span>
                     </div>
                     <button
@@ -1003,7 +1132,7 @@ export function RetailUsersClient() {
                       disabled={busy || !canActRetailUsers || !depotInviteReady}
                     >
                       <Send size={15} strokeWidth={1.75} />
-                      Send depot invite
+                      {existingDepotManager ? "Add depot under manager" : "Send depot invite"}
                     </button>
                   </div>
                 </form>

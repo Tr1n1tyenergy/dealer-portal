@@ -89,6 +89,10 @@ export async function PATCH(req: Request, ctx: Ctx) {
       depot: {
         select: { id: true, name: true, code: true },
       },
+      depotMemberships: {
+        select: { depot: { select: { id: true, name: true, code: true } } },
+        orderBy: { createdAt: "asc" },
+      },
     },
   });
   invalidateUserSessionCache(id);

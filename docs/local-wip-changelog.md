@@ -183,6 +183,25 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-03 — Premium Confirm Truck Release modal
+
+- Fixed copy overflowing/clipping: portal dialog to `document.body`, drop panel `overflow: hidden`, force `white-space: normal` + wrap on copy.
+- Sleeker layout: blurred backdrop, gold wash header, truck icon, fact strip, close control; tokens for type/space.
+- Files: `release-truck-button.tsx`, `depot-home.css`.
+
+### 2026-12-03 — Add depot under existing manager (invite UX)
+
+- Typing an email that already holds DEPOT access shows: already manager at depot X — pick another depot to add; name fields hidden (reuse existing).
+- `GET /api/retail/invite/depot?email=` lookup; POST allows omitting first/last when extending; button “Add depot under manager”.
+- Files: `depot-invite.ts` (`lookupDepotManagerByEmail`), invite route GET+schema, `retail-users-client.tsx`.
+
+### 2026-12-03 — Tracker Loading + live order updates + multi-depot managers
+
+- **Tracker:** `DEPOT_DOCS_RECEIVED` now completes the booked step and activates **Loading** on dealer/staff trackers (`state-machine.ts` + tests). Matches depot detail tracker.
+- **Live updates:** Pusher `private-order-*` / dealer-org / depot / staff-orders channels; `notifyOrderChanged` after booking + order actions; `OrderLiveRefresh` soft-`router.refresh()` on dealer/staff/depot shells and order detail pages. Auth extended in messaging Pusher route.
+- **Multi-depot managers:** `DepotMembership` (+ migration/backfill); invite accepts multiple depots; one live manager per depot (app check); same email can gain more depots; depot header switcher + `/api/depot/active`; Users list shows all managed depots.
+- Files: `state-machine.ts`, `live.ts`, `live-access.ts`, `order-live-refresh.tsx`, `pusher/*`, `actions.ts`, `service.ts`, `depot-invite.ts`, `memberships.ts`, retail invite UI, depot shell/layout, prisma schema/migration.
+
 ### 2026-12-03 — Confirm & Receipt runs full book → KRA → dealer/depot docs
 
 - After booking, KRA blocked with `waiting_picking` until the OUT delivery was validated; posting alone never sent eTIMS; PDF pull used `/web/session/authenticate` which rejects API keys.

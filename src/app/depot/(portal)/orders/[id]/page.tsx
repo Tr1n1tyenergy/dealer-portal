@@ -20,6 +20,7 @@ import { prisma } from "@/lib/prisma";
 import { formatLitres } from "@/lib/retail/staff-home";
 import { requireDepot } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { OrderLiveRefresh } from "@/components/orders/order-live-refresh";
 import "@/app/intelligence/retail/staff-orders.css";
 import "@/app/intelligence/retail/staff-portal-hero.css";
 import "@/app/depot/depot-home.css";
@@ -105,6 +106,7 @@ export default async function DepotOrderDetailPage({
 
   return (
     <div className="dp-order">
+      <OrderLiveRefresh orderId={order.id} />
       <header className="so-hero" aria-label="Order hero">
         <div className="so-hero__text">
           <div className="so-hero__eyebrow">Orders / Order Details</div>

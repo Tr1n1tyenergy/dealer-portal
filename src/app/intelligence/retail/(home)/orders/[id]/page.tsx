@@ -26,6 +26,7 @@ import { StaffOrderDetailGrid } from "@/components/staff/staff-order-bottom-row"
 import { StaffOrderActions, type StaffWaitingPayment } from "@/components/staff/staff-order-actions";
 import { OrderTransportPanel } from "@/components/orders/order-transport";
 import { transportFromOrder } from "@/lib/orders/transport";
+import { OrderLiveRefresh } from "@/components/orders/order-live-refresh";
 import "@/app/intelligence/retail/staff-orders.css";
 
 export const maxDuration = 60;
@@ -123,6 +124,7 @@ export default async function StaffOrderDetailsPage({
 
   return (
     <div className="so">
+      <OrderLiveRefresh orderId={order.id} />
       <header className="so-hero" aria-label="Order details hero">
         <div className="so-hero__text">
           <div className="so-hero__crumbs">

@@ -108,7 +108,9 @@ describe("dealerTrackerSteps", () => {
     assert.equal(labelOf("ORDER_BOOKED"), "Order booked");
     assert.equal(labelOf("WAITING_KRA_INVOICE"), "Waiting for KRA invoice");
     assert.equal(labelOf("KRA_INVOICE_RECEIVED"), "KRA invoice received");
-    assert.equal(labelOf("DEPOT_DOCS_RECEIVED"), "Documents at depot");
+    // Once docs land at the depot, booked is done and Loading is in progress.
+    assert.deepEqual(states("DEPOT_DOCS_RECEIVED"), ["done", "done", "done", "done", "active", "pending"]);
+    assert.equal(labelOf("DEPOT_DOCS_RECEIVED"), "Loading");
     for (const status of ["RELEASED_TO_DEPOT", "LOADING", "LOADED"] as const) {
       assert.deepEqual(states(status), ["done", "done", "done", "done", "active", "pending"], status);
       assert.equal(labelOf(status), "Loading", status);

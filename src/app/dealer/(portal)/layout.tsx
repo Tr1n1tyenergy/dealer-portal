@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { DealerShell } from "@/components/dealer/dealer-shell";
 import { unreadMessageCount } from "@/lib/messaging/service";
 import { DEALER_PAYABLE_STATUSES, toPayPfiProps } from "@/lib/dealer/pay-pfi";
+import { OrderLiveRefresh } from "@/components/orders/order-live-refresh";
 import "../dealer-portal.css";
 import "../dealer-portal-hero.css";
 
@@ -74,6 +75,7 @@ export default async function DealerPortalLayout({
       unread={unread}
       payPfi={payPfi}
     >
+      <OrderLiveRefresh dealerOrganizationId={orgId} />
       {children}
     </DealerShell>
   );

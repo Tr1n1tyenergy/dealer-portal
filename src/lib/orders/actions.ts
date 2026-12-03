@@ -27,9 +27,14 @@ import {
 } from "@/lib/orders/order-input";
 import { parseDriverRecordIds } from "@/lib/orders/transport";
 import { DEALER_ORDERING_UNAVAILABLE, dealerCommercialOrdersBlockedReason } from "@/lib/security/launch-mode";
+import { notifyOrderChanged } from "@/lib/orders/live";
 
 /** What the dealer forms get back: a message to show, or null when the action went through. */
 export type ActionResult = { error: string } | null;
+
+function liveRefresh(orderId: string) {
+  after(() => notifyOrderChanged(orderId));
+}
 
 function submissionKey(value: FormDataEntryValue | null) {
   const key = String(value || "");
@@ -69,6 +74,7 @@ export async function placeOrderAction(_prev: ActionResult, formData: FormData):
   revalidatePath("/dealer/dashboard");
   revalidatePath("/dealer/orders");
   revalidatePath(`/dealer/orders/${order.id}`);
+  liveRefresh(order.id);
   redirect(`/dealer/orders/${order.id}`);
 }
 
@@ -100,6 +106,7 @@ export async function paymentAction(_prev: ActionResult, formData: FormData): Pr
   }
   revalidatePath(`/dealer/orders/${orderId}`);
   revalidatePath("/dealer/dashboard");
+  liveRefresh(orderId);
   // After the dealer has their answer: emailing Sales never slows or fails the payment.
   after(() => notifySalesOfPayment(paymentId));
   return null;
@@ -123,6 +130,7 @@ export async function internalOrderAction(formData: FormData) {
   revalidatePath("/intelligence/retail/orders");
   revalidatePath(`/intelligence/retail/orders/${orderId}`);
   revalidatePath(`/intelligence/retail/orders/${orderId}/payment`);
+  if (orderId) liveRefresh(orderId);
   const back = `/intelligence/retail/orders/${orderId}`;
   if (outcome === "invalid") {
     const paymentId = String(formData.get("paymentId") || "");
@@ -157,6 +165,7 @@ export async function depotOrderAction(formData: FormData) {
   const refresh = () => {
     revalidatePath("/depot/dashboard");
     revalidatePath(`/depot/orders/${orderId}`);
+    if (orderId) liveRefresh(orderId);
   };
   // A crafted or stale request changes nothing and refreshes the board, rather than an error page.
   if (!isDepotAction(action)) return refresh();
@@ -195,6 +204,7 @@ export async function releaseTruckAction(formData: FormData) {
     revalidatePath("/intelligence/retail/orders");
     revalidatePath(`/intelligence/retail/orders/${orderId}`);
     revalidatePath(`/dealer/orders/${orderId}`);
+    if (orderId) liveRefresh(orderId);
   };
   if (!orderId) return refresh();
   try {
