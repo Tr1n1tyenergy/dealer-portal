@@ -100,8 +100,9 @@ export function routeKey(href: string, base = "http://localhost"): string {
 }
 
 /**
- * The overlay stays until the address has left the starting page and the route skeleton
- * is gone. Login/access pages have no portal shell; an empty signature there still means arrived.
+ * The overlay stays until the destination view is on screen.
+ * Login/access pages have no portal shell; an empty signature there still means arrived.
+ * Same-URL soft refresh (router.refresh) must not wait forever for a URL change.
  */
 export function viewHasArrived(params: {
   from: string;
@@ -112,14 +113,21 @@ export function viewHasArrived(params: {
 }): boolean {
   const hereKey = routeKey(params.here);
   const fromKey = routeKey(params.from);
+  const expectedKey = params.expected ? routeKey(params.expected) : null;
 
-  // Same-URL UI change (tabs): wait for the content fingerprint to change.
+  // Same-URL UI change (tabs / in-place updates): wait for the content fingerprint to change.
   if (!params.expected) {
     if (params.signature === "loading" || !params.signature) return false;
     return params.signature !== params.startSignature;
   }
 
-  // Still on the page we left from.
+  // Soft refresh of the current route (e.g. stock receipt → router.refresh): URL never changes.
+  // Leave as soon as the route skeleton is gone — do not require a fingerprint change.
+  if (hereKey === fromKey && expectedKey === hereKey) {
+    return Boolean(params.signature) && params.signature !== "loading";
+  }
+
+  // Still on the page we left from (navigating to a different URL).
   if (hereKey === fromKey) return false;
 
   // Destination route is resolving its loading.tsx skeleton.

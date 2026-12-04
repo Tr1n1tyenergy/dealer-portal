@@ -119,6 +119,29 @@ describe("when the loading screen may leave", () => {
     );
   });
 
+  it("leaves a same-URL soft refresh once the skeleton is gone (router.refresh after stock receipt)", () => {
+    assert.equal(
+      viewHasArrived({
+        from: "/dealer/stock-reporting/rtt",
+        expected: "/dealer/stock-reporting/rtt",
+        here: "/dealer/stock-reporting/rtt",
+        startSignature: "RTT|10|400",
+        signature: "loading",
+      }),
+      false
+    );
+    assert.equal(
+      viewHasArrived({
+        from: "/dealer/stock-reporting/rtt",
+        expected: "/dealer/stock-reporting/rtt",
+        here: "/dealer/stock-reporting/rtt",
+        startSignature: "RTT|10|400",
+        signature: "RTT|10|400",
+      }),
+      true
+    );
+  });
+
   it("leaves as soon as login or access pages land, even with no portal shell", () => {
     assert.equal(
       viewHasArrived({

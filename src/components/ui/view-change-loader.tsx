@@ -89,6 +89,12 @@ function installFetchWatch() {
     try {
       if (isViewNavigation(input, init)) {
         const target = rscTarget(input instanceof Request ? input.url : input, window.location.href);
+        const here = `${window.location.pathname}${window.location.search}`;
+        // router.refresh() / same-URL RSC must not cover the page — stock receipt and other
+        // in-place updates finish under their own pending UI, not the brand loader.
+        if (target && routeKey(target) === routeKey(here)) {
+          return original(input, init);
+        }
         queueMicrotask(() => {
           try {
             bridge?.start(target);

@@ -183,6 +183,12 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-04 — Stop brand loader sticking after stock receipt refresh
+
+- Receipt stock calls `router.refresh()` (same URL RSC). The fetch watcher started the page loader, and arrival rules required a URL change — so “Preparing your stock reports…” never cleared.
+- Skip same-URL RSC in the loader fetch watch; if a same-URL loader did start, dismiss once the skeleton is gone.
+- Files: `view-change-loader.tsx`, `loader-routes.ts`, `loader-routes.test.ts`.
+
 ### 2026-12-04 — Dealer sales quotation + payment confirmation downloads after book
 
 - Once status is **Order booked** or later, dealer Documents list links Sales quotation and Payment confirmation to downloadable PDFs.
