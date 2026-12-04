@@ -51,7 +51,7 @@ export async function GET(_req: Request, ctx: Ctx) {
   return new NextResponse(new Uint8Array(pdf), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="Payment-confirmation-${name}.pdf"`,
+      "Content-Disposition": `attachment; filename="Payment-confirmation-${name}.pdf"`,
       "Cache-Control": "private, no-store",
     },
   });
