@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { after } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import {
   Building2,
@@ -22,6 +23,7 @@ import { odooPaymentsEnabled } from "@/lib/integrations/odoo/config";
 import { stageOf, statusLabel } from "@/lib/orders/stages";
 import { paymentSummary, stepCompletionTimes } from "@/lib/orders/staff-views";
 import { dealerTrackerSteps, trackerStepSecondary } from "@/lib/orders/state-machine";
+import { resumeBookingIfNeeded } from "@/lib/orders/internal-order-actions";
 import { StaffOrderDetailGrid } from "@/components/staff/staff-order-bottom-row";
 import { StaffOrderActions, type StaffWaitingPayment } from "@/components/staff/staff-order-actions";
 import { OrderTransportPanel } from "@/components/orders/order-transport";
@@ -112,15 +114,18 @@ export default async function StaffOrderDetailsPage({
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   const odooPayments = odooPaymentsEnabled();
   const contact = order.dealerOrganization.users[0] ?? null;
-  const documentKinds = new Set(order.documents.map((document) => document.kind));
-  const bookingStatuses = ["PAYMENT_CONFIRMED", "ORDER_BOOKED", "WAITING_KRA_INVOICE"];
-  const bookingReady =
-    bookingStatuses.includes(order.status) ||
-    (order.status === "KRA_INVOICE_RECEIVED" &&
-      (!order.depotId || !documentKinds.has("loading-order") || !documentKinds.has("gate-pass") || !documentKinds.has("sale-order")));
+  // Include KRA_INVOICE_RECEIVED even when docs already exist — status may still need DEPOT_DOCS_RECEIVED.
+  const bookingReady = ["PAYMENT_CONFIRMED", "ORDER_BOOKED", "WAITING_KRA_INVOICE", "KRA_INVOICE_RECEIVED"].includes(
+    order.status
+  );
   const depotNoteStatuses = ["DEPOT_DOCS_RECEIVED", "RELEASED_TO_DEPOT", "LOADING", "LOADED", "DISPATCHED", "IN_TRANSIT"];
   const actorName = (actor: { firstName: string | null; lastName: string | null } | null) =>
     actor ? [actor.firstName, actor.lastName].filter(Boolean).join(" ") || "Staff" : "System";
+
+  // Background confirm booking can be cut off mid-path; resume automatically when staff open the order.
+  if (mayAct && bookingReady) {
+    after(() => resumeBookingIfNeeded(order.id, session.user.id));
+  }
 
   return (
     <div className="so">

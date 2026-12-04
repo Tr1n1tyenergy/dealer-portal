@@ -183,6 +183,15 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-04 — Auto-book after Confirm still finishes (no manual-only path)
+
+- Confirm still schedules booking in the background; Book order is resume, not the primary path.
+- Fast-path when Odoo docs/eTIMS already on the order: advance to `DEPOT_DOCS_RECEIVED` without re-calling fulfill.
+- Manual Book order forces the booking claim; opening a mid-path order auto-resumes booking.
+- Show Book order through `KRA_INVOICE_RECEIVED` until depot handoff status is set.
+- Production: repaired ABC `DO-2026-000029` to `DEPOT_DOCS_RECEIVED`.
+- Files: `service.ts`, `internal-order-actions.ts`, `orders/[id]/page.tsx`.
+
 ### 2026-12-04 — Loaders stay until the destination view is actually ready
 
 - Removed the hard **4s** dismiss cap on `ViewChangeLoader` and `SignInSplash` that uncovered the old page before slow navigations finished.

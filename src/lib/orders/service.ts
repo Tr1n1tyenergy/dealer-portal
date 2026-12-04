@@ -909,8 +909,14 @@ async function saveOrderDocument(orderId: string, kind: string, fileName: string
  * After a payment clears the balance: book and approve the Odoo order, post the invoice to KRA,
  * and keep the branded invoice plus the loading documents on the order.
  * A second call continues from whatever Odoo and the portal already finished.
+ * Pass `force` from the staff Book order action so a dead background claim cannot block resume.
  */
-export async function continuePaidOrder(orderId: string, actorId: string, odoo: OdooClient = getOdooClient()) {
+export async function continuePaidOrder(
+  orderId: string,
+  actorId: string,
+  odoo: OdooClient = getOdooClient(),
+  options?: { force?: boolean }
+) {
   if (odoo.mode !== "live") return;
   const order = await prisma.dealerOrder.findUnique({ where: { id: orderId }, include: { station: true } });
   if (!order || !BOOKING_PATH.includes(order.status as (typeof BOOKING_PATH)[number])) return;
@@ -924,12 +930,19 @@ export async function continuePaidOrder(orderId: string, actorId: string, odoo: 
   }
 
   // One run at a time: two runs side by side would both see "no invoice yet" and invoice twice.
-  // A run cut off by the 60 s limit leaves its claim behind; it expires after 2 minutes.
-  const claimed = await prisma.dealerOrder.updateMany({
-    where: { id: orderId, OR: [{ bookingStartedAt: null }, { bookingStartedAt: { lt: new Date(Date.now() - 120_000) } }] },
-    data: { bookingStartedAt: new Date() },
-  });
-  if (claimed.count === 0) return;
+  // A run cut off by the platform leaves its claim behind; background retries wait 30s, Book order forces.
+  if (options?.force) {
+    await prisma.dealerOrder.update({ where: { id: orderId }, data: { bookingStartedAt: new Date() } });
+  } else {
+    const claimed = await prisma.dealerOrder.updateMany({
+      where: {
+        id: orderId,
+        OR: [{ bookingStartedAt: null }, { bookingStartedAt: { lt: new Date(Date.now() - 30_000) } }],
+      },
+      data: { bookingStartedAt: new Date() },
+    });
+    if (claimed.count === 0) return;
+  }
   try {
     await bookClaimedOrder(order, saleOrderId, actorId, odoo);
   } finally {
@@ -954,13 +967,82 @@ async function terminalDepot(stationCode: string | null) {
   return { depot, terminal: `${fulfillment.warehouseName} (${key})` };
 }
 
+async function advanceBookingStatus(
+  orderId: string,
+  actorId: string,
+  target: (typeof BOOKING_PATH)[number]
+) {
+  let current = (await prisma.dealerOrder.findUniqueOrThrow({ where: { id: orderId } })).status;
+  const start = BOOKING_PATH.indexOf(current as (typeof BOOKING_PATH)[number]);
+  const end = BOOKING_PATH.indexOf(target);
+  if (start < 0 || end < 0 || start >= end) return;
+  for (let index = start; index < end; index += 1) {
+    const next = BOOKING_PATH[index + 1];
+    if (!next) break;
+    await prisma.$transaction((tx) =>
+      recordTransition(tx, {
+        orderId,
+        from: current,
+        to: next,
+        actorId,
+        note: BOOKING_NOTE[next],
+      })
+    );
+    current = next;
+  }
+}
+
 async function bookClaimedOrder(
-  order: { id: string; depotId: string | null; station: { code: string | null } },
+  order: {
+    id: string;
+    depotId: string | null;
+    station: { code: string | null };
+    etimsInvoiceNumber?: string | null;
+    etimsReceiptNumber?: string | null;
+    odooInvoiceId?: number | null;
+    odooInvoiceNumber?: string | null;
+    odooPickingId?: number | null;
+  },
   saleOrderId: number,
   actorId: string,
   odoo: OdooClient
 ) {
   const orderId = order.id;
+
+  // Fast resume: a prior run already pulled Odoo docs but died before the last status step.
+  const already = await prisma.orderDocument.findMany({ where: { orderId }, select: { kind: true } });
+  const alreadyKinds = new Set(already.map((d) => d.kind));
+  const alreadyEtims = Boolean(order.etimsInvoiceNumber) && alreadyKinds.has("etims-invoice");
+  const alreadyDepotDocs =
+    alreadyKinds.has("loading-order") && alreadyKinds.has("gate-pass") && alreadyKinds.has("sale-order");
+  if (alreadyEtims && alreadyDepotDocs) {
+    const { depot, terminal } = order.depotId
+      ? { depot: { id: order.depotId }, terminal: "" }
+      : await terminalDepot(order.station.code);
+    if (!depot) {
+      await prisma.dealerOrder.update({
+        where: { id: orderId },
+        data: {
+          fulfillmentError: `No depot is set up for ${terminal}, so the depot cannot see this order. Add that depot, then press Book order.`,
+        },
+      });
+      await advanceBookingStatus(orderId, actorId, "KRA_INVOICE_RECEIVED");
+      return;
+    }
+    await prisma.dealerOrder.update({
+      where: { id: orderId },
+      data: { depotId: depot.id, fulfillmentError: null },
+    });
+    await advanceBookingStatus(orderId, actorId, "DEPOT_DOCS_RECEIVED");
+    try {
+      const { notifyOrderChanged } = await import("@/lib/orders/live");
+      await notifyOrderChanged(orderId);
+    } catch {
+      /* live notify is best-effort */
+    }
+    return;
+  }
+
   let result;
   try {
     result = await odoo.fulfillPaidOrder(saleOrderId);
@@ -970,7 +1052,7 @@ async function bookClaimedOrder(
     return;
   }
 
-  const savedKinds = new Set<string>();
+  const savedKinds = new Set<string>(alreadyKinds);
   const saveProblems: string[] = [];
   for (const document of result.documents) {
     try {
@@ -981,7 +1063,8 @@ async function bookClaimedOrder(
     }
   }
   const documentError = [result.documentError, ...saveProblems].filter(Boolean).join(" ") || null;
-  const hasEtims = Boolean(result.etimsInvoiceNumber) && savedKinds.has("etims-invoice");
+  const etimsNumber = result.etimsInvoiceNumber || order.etimsInvoiceNumber;
+  const hasEtims = Boolean(etimsNumber) && savedKinds.has("etims-invoice");
   const hasDepotDocs = savedKinds.has("loading-order") && savedKinds.has("gate-pass") && savedKinds.has("sale-order");
   let target: (typeof BOOKING_PATH)[number] = hasEtims ? (hasDepotDocs ? "DEPOT_DOCS_RECEIVED" : "KRA_INVOICE_RECEIVED") : "WAITING_KRA_INVOICE";
   const { depot, terminal } = order.depotId ? { depot: { id: order.depotId }, terminal: "" } : await terminalDepot(order.station.code);
@@ -992,11 +1075,11 @@ async function bookClaimedOrder(
     where: { id: orderId },
     data: {
       depotId: depot?.id,
-      odooInvoiceId: result.invoiceId,
-      odooInvoiceNumber: result.invoiceNumber,
-      odooPickingId: result.pickingId,
-      etimsInvoiceNumber: result.etimsInvoiceNumber,
-      etimsReceiptNumber: result.etimsReceiptNumber,
+      odooInvoiceId: result.invoiceId ?? order.odooInvoiceId,
+      odooInvoiceNumber: result.invoiceNumber ?? order.odooInvoiceNumber,
+      odooPickingId: result.pickingId ?? order.odooPickingId,
+      etimsInvoiceNumber: etimsNumber,
+      etimsReceiptNumber: result.etimsReceiptNumber ?? order.etimsReceiptNumber,
       fulfillmentError: noDepot
         ? `No depot is set up for ${terminal}, so the depot cannot see this order. Add that depot, then press Book order.`
         : target === "DEPOT_DOCS_RECEIVED"
@@ -1005,25 +1088,7 @@ async function bookClaimedOrder(
     },
   });
 
-  let current = (await prisma.dealerOrder.findUniqueOrThrow({ where: { id: orderId } })).status;
-  const start = BOOKING_PATH.indexOf(current as (typeof BOOKING_PATH)[number]);
-  const end = BOOKING_PATH.indexOf(target);
-  if (start >= 0 && end >= 0) {
-    for (let index = start; index < end; index += 1) {
-      const next = BOOKING_PATH[index + 1];
-      if (!next) break;
-      await prisma.$transaction((tx) =>
-        recordTransition(tx, {
-          orderId,
-          from: current,
-          to: next,
-          actorId,
-          note: BOOKING_NOTE[next],
-        })
-      );
-      current = next;
-    }
-  }
+  await advanceBookingStatus(orderId, actorId, target);
 
   try {
     const { notifyOrderChanged } = await import("@/lib/orders/live");

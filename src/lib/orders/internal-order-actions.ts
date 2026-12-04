@@ -25,29 +25,39 @@ export function returnPathAfterReview(outcome: StaffActionOutcome, value: FormDa
  * Awaiting this on the same request hit the platform limit: payment posted, staff saw
  * Application error, and booking stopped mid-path with bookingStartedAt still set.
  */
-function scheduleBookingAfterConfirm(orderId: string, actorId: string) {
-  const run = async () => {
-    try {
-      const paid = await prisma.dealerOrder.findUnique({
-        where: { id: orderId },
-        include: { proforma: true, payments: true },
-      });
-      if (!paid || paid.status !== "PAYMENT_CONFIRMED") return;
-      const totals = paymentTotals(paid.proforma?.amount ?? paid.amountDue, paid.payments);
-      if (totals.balanceCents !== 0) return;
-      await continuePaidOrder(orderId, actorId);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      await prisma.dealerOrder
-        .update({ where: { id: orderId }, data: { fulfillmentError: message.slice(0, 500) } })
-        .catch(() => undefined);
-    }
-  };
+const BOOKING_RESUME = new Set([
+  "PAYMENT_CONFIRMED",
+  "ORDER_BOOKED",
+  "WAITING_KRA_INVOICE",
+  "KRA_INVOICE_RECEIVED",
+]);
+
+/** Continue book → KRA → depot docs when payment is clear; safe mid-path. */
+export async function resumeBookingIfNeeded(orderId: string, actorId: string) {
   try {
-    after(run);
+    const paid = await prisma.dealerOrder.findUnique({
+      where: { id: orderId },
+      include: { proforma: true, payments: true },
+    });
+    if (!paid || !BOOKING_RESUME.has(paid.status)) return;
+    const totals = paymentTotals(paid.proforma?.amount ?? paid.amountDue, paid.payments);
+    if (totals.balanceCents !== 0) return;
+    await continuePaidOrder(orderId, actorId);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    await prisma.dealerOrder
+      .update({ where: { id: orderId }, data: { fulfillmentError: message.slice(0, 500) } })
+      .catch(() => undefined);
+  }
+}
+
+/** Kick booking without holding the Confirm response. */
+export function scheduleBookingAfterConfirm(orderId: string, actorId: string) {
+  try {
+    after(() => resumeBookingIfNeeded(orderId, actorId));
   } catch {
     // Outside a Next request (unit/db tests): still book without blocking the caller forever.
-    void run();
+    void resumeBookingIfNeeded(orderId, actorId);
   }
 }
 
@@ -111,6 +121,6 @@ export async function applyInternalOrderAction(
     }
   }
   if (action === "retry-payment-odoo") await retryPaymentOdoo(String(formData.get("paymentId") || ""), actor.id);
-  if (action === "continue-booking") await continuePaidOrder(orderId, actor.id);
+  if (action === "continue-booking") await continuePaidOrder(orderId, actor.id, undefined, { force: true });
   return "done";
 }
