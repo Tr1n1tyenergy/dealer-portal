@@ -854,9 +854,8 @@ async function reviewClaimedPayment(
     },
   });
   const journal = bankAccountByNumber(recorded?.bankAccountNumber);
-  // Booking/fulfillment is scheduled by the server-action caller (after()), not awaited here.
-  // Awaiting it on Confirm used to keep the request open past the platform limit: payment
-  // already posted, staff saw an Application error, and bookingStopped mid-path with a claim.
+  // Booking/fulfillment is awaited by applyInternalOrderAction after this returns,
+  // so Confirm & Receipt stays pending until book → KRA → depot docs finish.
 
   await logActivity({
     actorId,
