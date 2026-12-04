@@ -29,9 +29,6 @@ import { parseDriverRecordIds } from "@/lib/orders/transport";
 import { DEALER_ORDERING_UNAVAILABLE, dealerCommercialOrdersBlockedReason } from "@/lib/security/launch-mode";
 import { notifyOrderChanged } from "@/lib/orders/live";
 
-/** Confirm & Receipt awaits Odoo book → KRA → depot docs; allow the full fulfill window. */
-export const maxDuration = 300;
-
 /** What the dealer forms get back: a message to show, or null when the action went through. */
 export type ActionResult = { error: string } | null;
 

@@ -183,11 +183,16 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-04 — Fix prod build: no maxDuration in "use server" actions
+
+- Vercel build failed: `export const maxDuration` is illegal in `actions.ts` ("Only async functions are allowed").
+- Keep `maxDuration = 300` on payment + order detail pages only (covers the Confirm & Receipt server action).
+
 ### 2026-12-04 — Confirm & Receipt awaits full book → docs (300s)
 
 - Root cause of early “Book order”: confirm returned after payment while booking ran in `after()`, and/or the route `maxDuration` was **60s** so Odoo fulfill was cut off.
 - Confirm now **awaits** `resumeBookingIfNeeded` (force) before redirect; button shows **Receipting & booking…** until done.
-- Raised `maxDuration` to **300** on payment page, order detail, and `actions.ts`.
+- Raised `maxDuration` to **300** on payment page and order detail (not in `"use server"` actions file).
 - Redirect adds `booked=1` when status is `DEPOT_DOCS_RECEIVED`; banner confirms docs ready.
 - Files: `internal-order-actions.ts`, `actions.ts`, `payment/page.tsx`, `orders/[id]/page.tsx`, `payment-review-editor.tsx`.
 
