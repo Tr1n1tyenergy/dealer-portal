@@ -20,11 +20,6 @@ export function returnPathAfterReview(outcome: StaffActionOutcome, value: FormDa
   return outcome === "done" ? reviewReturnPath(value, orderId) : null;
 }
 
-/**
- * Book/invoice/depot docs after confirm without holding the Confirm response open.
- * Awaiting this on the same request hit the platform limit: payment posted, staff saw
- * Application error, and booking stopped mid-path with bookingStartedAt still set.
- */
 const BOOKING_RESUME = new Set([
   "PAYMENT_CONFIRMED",
   "ORDER_BOOKED",
@@ -32,8 +27,11 @@ const BOOKING_RESUME = new Set([
   "KRA_INVOICE_RECEIVED",
 ]);
 
-/** Continue book → KRA → depot docs when payment is clear; safe mid-path. */
-export async function resumeBookingIfNeeded(orderId: string, actorId: string) {
+/**
+ * Continue book → KRA → depot docs when payment is clear; safe mid-path.
+ * Confirm & Receipt awaits this so the button stays on “Receipting…” until docs are ready.
+ */
+export async function resumeBookingIfNeeded(orderId: string, actorId: string, options?: { force?: boolean }) {
   try {
     const paid = await prisma.dealerOrder.findUnique({
       where: { id: orderId },
@@ -42,7 +40,7 @@ export async function resumeBookingIfNeeded(orderId: string, actorId: string) {
     if (!paid || !BOOKING_RESUME.has(paid.status)) return;
     const totals = paymentTotals(paid.proforma?.amount ?? paid.amountDue, paid.payments);
     if (totals.balanceCents !== 0) return;
-    await continuePaidOrder(orderId, actorId);
+    await continuePaidOrder(orderId, actorId, undefined, { force: options?.force });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     await prisma.dealerOrder
@@ -51,12 +49,11 @@ export async function resumeBookingIfNeeded(orderId: string, actorId: string) {
   }
 }
 
-/** Kick booking without holding the Confirm response. */
-export function scheduleBookingAfterConfirm(orderId: string, actorId: string) {
+/** Background resume when staff open a mid-path order (safety net only). */
+export function scheduleBookingResume(orderId: string, actorId: string) {
   try {
     after(() => resumeBookingIfNeeded(orderId, actorId));
   } catch {
-    // Outside a Next request (unit/db tests): still book without blocking the caller forever.
     void resumeBookingIfNeeded(orderId, actorId);
   }
 }
@@ -116,8 +113,10 @@ export async function applyInternalOrderAction(
     );
     if (result === "odoo-failed") return "odoo-failed";
     if (result === "stale" || result == null) return "stale";
+    // Await the full book → KRA → depot docs path so Confirm & Receipt does not return early.
+    // maxDuration on the payment/order routes must cover Odoo fulfill (see payment page).
     if (action === "confirm-payment" && result === "done") {
-      scheduleBookingAfterConfirm(orderId, actor.id);
+      await resumeBookingIfNeeded(orderId, actor.id, { force: true });
     }
   }
   if (action === "retry-payment-odoo") await retryPaymentOdoo(String(formData.get("paymentId") || ""), actor.id);

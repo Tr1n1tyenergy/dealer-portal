@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { after } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import {
   Building2,
@@ -23,7 +22,7 @@ import { odooPaymentsEnabled } from "@/lib/integrations/odoo/config";
 import { stageOf, statusLabel } from "@/lib/orders/stages";
 import { paymentSummary, stepCompletionTimes } from "@/lib/orders/staff-views";
 import { dealerTrackerSteps, trackerStepSecondary } from "@/lib/orders/state-machine";
-import { resumeBookingIfNeeded } from "@/lib/orders/internal-order-actions";
+import { scheduleBookingResume } from "@/lib/orders/internal-order-actions";
 import { StaffOrderDetailGrid } from "@/components/staff/staff-order-bottom-row";
 import { StaffOrderActions, type StaffWaitingPayment } from "@/components/staff/staff-order-actions";
 import { OrderTransportPanel } from "@/components/orders/order-transport";
@@ -31,7 +30,8 @@ import { transportFromOrder } from "@/lib/orders/transport";
 import { OrderLiveRefresh } from "@/components/orders/order-live-refresh";
 import "@/app/intelligence/retail/staff-orders.css";
 
-export const maxDuration = 60;
+/** Book order / auto-resume may call Odoo fulfill; keep above the platform default 60s. */
+export const maxDuration = 300;
 
 const when = (at: Date | null | undefined, withTime = true) =>
   at
@@ -76,7 +76,7 @@ export default async function StaffOrderDetailsPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ paymentConfirmed?: string; amount?: string; odoo?: string }>;
+  searchParams: Promise<{ paymentConfirmed?: string; amount?: string; odoo?: string; booked?: string }>;
 }) {
   const session = await requireInternal();
   if (!canUser(session.user, "orders", "view")) redirect("/intelligence/retail");
@@ -122,9 +122,9 @@ export default async function StaffOrderDetailsPage({
   const actorName = (actor: { firstName: string | null; lastName: string | null } | null) =>
     actor ? [actor.firstName, actor.lastName].filter(Boolean).join(" ") || "Staff" : "System";
 
-  // Background confirm booking can be cut off mid-path; resume automatically when staff open the order.
+  // Safety net if a prior confirm/book was cut off; Confirm & Receipt normally finishes inline.
   if (mayAct && bookingReady) {
-    after(() => resumeBookingIfNeeded(order.id, session.user.id));
+    scheduleBookingResume(order.id, session.user.id);
   }
 
   return (
@@ -152,7 +152,7 @@ export default async function StaffOrderDetailsPage({
           {confirmedNotice.paymentConfirmed === "odoo" || confirmedNotice.paymentConfirmed === "portal" ? (
             <p className="spr-notice" role="status">
               {confirmedNotice.paymentConfirmed === "odoo"
-                ? `Payment receipted${confirmedNotice.amount ? ` · ${confirmedNotice.amount}` : ""}${confirmedNotice.odoo ? ` · Odoo payment ${confirmedNotice.odoo}` : ""}. Outstanding ${outstanding}.`
+                ? `Payment receipted${confirmedNotice.amount ? ` · ${confirmedNotice.amount}` : ""}${confirmedNotice.odoo ? ` · Odoo payment ${confirmedNotice.odoo}` : ""}. Outstanding ${outstanding}.${confirmedNotice.booked === "1" ? " Order booked · KRA invoice and loading documents are ready for the dealer and depot." : ""}`
                 : `Payment confirmed in Trinity${confirmedNotice.amount ? ` · ${confirmedNotice.amount}` : ""}. Automatic receipting is off, so this was not posted to Odoo. Outstanding ${outstanding}.`}
             </p>
           ) : null}

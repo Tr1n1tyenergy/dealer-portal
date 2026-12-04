@@ -183,6 +183,14 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-04 — Confirm & Receipt awaits full book → docs (300s)
+
+- Root cause of early “Book order”: confirm returned after payment while booking ran in `after()`, and/or the route `maxDuration` was **60s** so Odoo fulfill was cut off.
+- Confirm now **awaits** `resumeBookingIfNeeded` (force) before redirect; button shows **Receipting & booking…** until done.
+- Raised `maxDuration` to **300** on payment page, order detail, and `actions.ts`.
+- Redirect adds `booked=1` when status is `DEPOT_DOCS_RECEIVED`; banner confirms docs ready.
+- Files: `internal-order-actions.ts`, `actions.ts`, `payment/page.tsx`, `orders/[id]/page.tsx`, `payment-review-editor.tsx`.
+
 ### 2026-12-04 — Auto-book after Confirm still finishes (no manual-only path)
 
 - Confirm still schedules booking in the background; Book order is resume, not the primary path.

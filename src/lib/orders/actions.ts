@@ -29,6 +29,9 @@ import { parseDriverRecordIds } from "@/lib/orders/transport";
 import { DEALER_ORDERING_UNAVAILABLE, dealerCommercialOrdersBlockedReason } from "@/lib/security/launch-mode";
 import { notifyOrderChanged } from "@/lib/orders/live";
 
+/** Confirm & Receipt awaits Odoo book → KRA → depot docs; allow the full fulfill window. */
+export const maxDuration = 300;
+
 /** What the dealer forms get back: a message to show, or null when the action went through. */
 export type ActionResult = { error: string } | null;
 
@@ -149,10 +152,15 @@ export async function internalOrderAction(formData: FormData) {
           select: { amount: true, status: true, odooState: true, odooPaymentId: true },
         })
       : null;
+    const order = await prisma.dealerOrder.findUnique({
+      where: { id: orderId },
+      select: { status: true },
+    });
     const mode = payment?.status === "CONFIRMED" && payment.odooState === "posted" ? "odoo" : "portal";
     const query = new URLSearchParams({ paymentConfirmed: mode });
     if (payment?.amount) query.set("amount", formatKes(payment.amount));
     if (mode === "odoo" && payment?.odooPaymentId) query.set("odoo", String(payment.odooPaymentId));
+    if (order?.status === "DEPOT_DOCS_RECEIVED") query.set("booked", "1");
     redirect(`${back}?${query.toString()}`);
   }
 }

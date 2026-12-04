@@ -267,7 +267,11 @@ export function PaymentReviewEditor({
             <div className="spr-actions">
               <Link href={back} className="spr-cancel">{open ? "Cancel" : "Back to order"}</Link>
               {open && mayAct ? (
-                <PendingSubmit className="spr-confirm" pendingLabel={postReady ? "Receipting…" : "Confirming…"} disabled={!edited.ok || (automatic && !customerLinked)}>
+                <PendingSubmit
+                  className="spr-confirm"
+                  pendingLabel={postReady ? "Receipting & booking…" : "Confirming…"}
+                  disabled={!edited.ok || (automatic && !customerLinked)}
+                >
                   {postReady ? "Confirm Payment & Receipt" : "Confirm in Trinity"}
                   <ArrowRight size={15} strokeWidth={2.4} aria-hidden />
                 </PendingSubmit>

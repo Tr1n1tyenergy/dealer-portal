@@ -14,7 +14,8 @@ import { prisma } from "@/lib/prisma";
 import { requireInternal } from "@/lib/session";
 import "@/app/intelligence/retail/staff-orders.css";
 
-export const maxDuration = 60;
+/** Confirm & Receipt awaits book → KRA → depot docs in one request (Odoo fulfill can exceed 60s). */
+export const maxDuration = 300;
 
 const when = (at: Date | null | undefined) =>
   at
