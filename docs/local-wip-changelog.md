@@ -183,6 +183,28 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-04 — Confirm & Receipt: stop Application error on long booking
+
+- Root cause: Confirm awaited `continuePaidOrder` (Odoo book → KRA → docs) in the same request; Vercel killed it after payment already posted → Application error; refresh showed payment “already reviewed” with only Cancel; order stuck at `WAITING_KRA_INVOICE` with `bookingStartedAt` set.
+- Fix: return after payment confirm; schedule booking via `after()` in `internal-order-actions.ts`. Reviewed payment CTA label → “Back to order”.
+- Production repair: ABC `DO-2026-000028` advanced to `DEPOT_DOCS_RECEIVED` (docs/eTIMS/depot were already present).
+- Files: `service.ts`, `internal-order-actions.ts`, `payment-review-editor.tsx`.
+
+### 2026-12-03 — ABC Customer Service full order-process Word + PDF
+
+- Reused ABC dealer HD screenshots; added staff login/home/payment review + depot login/order docs/release captures (`abc-cs-screenshots/`).
+- 23-step CS deck: dealer → staff Confirm & Receipt → depot docs/release → on the way → stock receipt.
+- Deliverables: `Trinity-ABC-Customer-Service-Order-Process.docx` + `.pdf`.
+- Scripts: `capture-abc-cs-staff-depot.mjs`, `build-abc-cs-order-flow-docx.py`, `build-abc-cs-order-flow-pdf.mjs`.
+
+### 2026-12-03 — ABC dealer-only order-process Word + PDF (production HD)
+
+- Dealer-facing presentation only (no staff/depot UI pages): invite set-password → Access → login → place/pay → booked docs → on the way → Stock Receipt.
+- Production captures on `dealer-portal-murex.vercel.app` at 1440×900 @2x (13.3" MBP Retina); ABC Supplies Limited / ABC Station; Equity-only PFI.
+- Live Confirm & Receipt for new DO-026 blocked by Odoo prepayment ledger permission on the API user; post-booking document/transit/receipt slides use completed ABC `DO-2026-000024` (real eTIMS/sale/loading/gate).
+- Deliverables: `Trinity-ABC-Dealer-Order-Process.docx` + `.pdf`, screenshots in `abc-dealer-screenshots/`.
+- Scripts: `capture-abc-dealer-order-flow.mjs`, `capture-abc-dealer-order-flow-continue.mjs`, `build-abc-dealer-order-flow-docx.py`, `build-abc-dealer-order-flow-pdf.mjs`.
+
 ### 2026-12-03 — Lock Stock Receipt after first completion
 
 - Once receipted, order card is read-only (inputs + Receipt stock greyed); server rejects a second save.

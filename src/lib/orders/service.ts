@@ -854,24 +854,9 @@ async function reviewClaimedPayment(
     },
   });
   const journal = bankAccountByNumber(recorded?.bankAccountNumber);
-  if (accept && odoo.mode === "live") {
-    const paid = await prisma.dealerOrder.findUnique({
-      where: { id: payment.orderId },
-      include: { proforma: true, payments: true },
-    });
-    const paidTotals = paid ? paymentTotals(paid.proforma?.amount ?? paid.amountDue, paid.payments) : null;
-    if (paid?.status === "PAYMENT_CONFIRMED" && paidTotals?.balanceCents === 0) {
-      try {
-        await continuePaidOrder(paid.id, actorId, odoo);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        await prisma.dealerOrder.update({
-          where: { id: paid.id },
-          data: { fulfillmentError: message.slice(0, 500) },
-        });
-      }
-    }
-  }
+  // Booking/fulfillment is scheduled by the server-action caller (after()), not awaited here.
+  // Awaiting it on Confirm used to keep the request open past the platform limit: payment
+  // already posted, staff saw an Application error, and bookingStopped mid-path with a claim.
 
   await logActivity({
     actorId,

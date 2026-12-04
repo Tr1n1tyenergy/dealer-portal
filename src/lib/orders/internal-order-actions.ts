@@ -1,9 +1,11 @@
+import { after } from "next/server";
 import { canUser, type StaffUser } from "@/lib/permissions";
 import { logActivity } from "@/lib/activity";
 import { prisma } from "@/lib/prisma";
 import { parseReceiptEdits } from "@/lib/orders/receipt-preview";
 import { continuePaidOrder, generatePfi, retryPaymentOdoo, reviewPayment, syncQuotation } from "@/lib/orders/service";
 import { ignoreStaleTransition } from "@/lib/orders/state-machine";
+import { paymentTotals } from "@/lib/orders/payments";
 
 /** After reviewing a payment, staff go back to that order. Only that order's page is accepted. */
 export function reviewReturnPath(value: FormDataEntryValue | null, orderId: string): string | null {
@@ -16,6 +18,37 @@ export type StaffActionOutcome = "done" | "refused" | "odoo-failed" | "stale" | 
 /** Only a review that went through sends staff back to the order; on an Odoo failure they stay and see why. */
 export function returnPathAfterReview(outcome: StaffActionOutcome, value: FormDataEntryValue | null, orderId: string): string | null {
   return outcome === "done" ? reviewReturnPath(value, orderId) : null;
+}
+
+/**
+ * Book/invoice/depot docs after confirm without holding the Confirm response open.
+ * Awaiting this on the same request hit the platform limit: payment posted, staff saw
+ * Application error, and booking stopped mid-path with bookingStartedAt still set.
+ */
+function scheduleBookingAfterConfirm(orderId: string, actorId: string) {
+  const run = async () => {
+    try {
+      const paid = await prisma.dealerOrder.findUnique({
+        where: { id: orderId },
+        include: { proforma: true, payments: true },
+      });
+      if (!paid || paid.status !== "PAYMENT_CONFIRMED") return;
+      const totals = paymentTotals(paid.proforma?.amount ?? paid.amountDue, paid.payments);
+      if (totals.balanceCents !== 0) return;
+      await continuePaidOrder(orderId, actorId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await prisma.dealerOrder
+        .update({ where: { id: orderId }, data: { fulfillmentError: message.slice(0, 500) } })
+        .catch(() => undefined);
+    }
+  };
+  try {
+    after(run);
+  } catch {
+    // Outside a Next request (unit/db tests): still book without blocking the caller forever.
+    void run();
+  }
 }
 
 /**
@@ -73,6 +106,9 @@ export async function applyInternalOrderAction(
     );
     if (result === "odoo-failed") return "odoo-failed";
     if (result === "stale" || result == null) return "stale";
+    if (action === "confirm-payment" && result === "done") {
+      scheduleBookingAfterConfirm(orderId, actor.id);
+    }
   }
   if (action === "retry-payment-odoo") await retryPaymentOdoo(String(formData.get("paymentId") || ""), actor.id);
   if (action === "continue-booking") await continuePaidOrder(orderId, actor.id);
