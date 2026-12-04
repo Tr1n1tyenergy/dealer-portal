@@ -9,9 +9,6 @@ import { destinationContentReady } from "@/lib/ui/loader-content";
 import { lockPageBehindLoader } from "@/lib/ui/loader-lock";
 import "./sign-in-splash.css";
 
-/** Safety net only — real dismissal is the destination shell becoming ready. */
-const MAX_MS = 4_000;
-
 const STAGES = [
   { id: "data", label: "Loading data", Icon: Layers },
   { id: "setup", label: "Setting things up", Icon: Shield },
@@ -37,7 +34,6 @@ export function SignInSplash({ preview = false }: { preview?: boolean }) {
   const [on, setOn] = useState(preview);
   const [stage, setStage] = useState(0);
   const [nameWidth, setNameWidth] = useState(160);
-  const startedAt = useRef(0);
   const fromPath = useRef("");
   const nameRef = useRef<HTMLSpanElement>(null);
 
@@ -46,7 +42,6 @@ export function SignInSplash({ preview = false }: { preview?: boolean }) {
     if (preview) return;
     const begin = () => {
       if (!takeSplash(window.sessionStorage)) return;
-      startedAt.current = performance.now();
       fromPath.current = `${window.location.pathname}${window.location.search}`;
       setStage(0);
       setOn(true);
@@ -56,7 +51,7 @@ export function SignInSplash({ preview = false }: { preview?: boolean }) {
     return () => window.removeEventListener(SPLASH_START_EVENT, begin);
   }, [preview]);
 
-  // Leave the instant the destination view is live — never a frame longer.
+  // Leave the instant the destination view is live — duration equals real load time only.
   useEffect(() => {
     if (!on || preview) return;
 
@@ -65,7 +60,6 @@ export function SignInSplash({ preview = false }: { preview?: boolean }) {
     };
 
     const ready = () => {
-      if (performance.now() - startedAt.current > MAX_MS) return true;
       const path = pathname ?? "";
       // Still on a login screen — destination has not landed yet.
       if (path.endsWith("/login")) return false;

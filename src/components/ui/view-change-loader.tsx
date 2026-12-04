@@ -10,7 +10,7 @@ import { PageLoader, PortalLoader } from "./brand-loaders";
 /**
  * Covers the page from the click until the destination view is on screen.
  * Portal orbit = full viewport over headers; page skeleton = flush under chrome.
- * Leaves once the URL has moved and the route skeleton is gone — never longer.
+ * Duration = real navigation time only — leave the instant arrival rules pass, never earlier.
  */
 type Bridge = { start: (target?: string) => void; stop: () => void };
 let bridge: Bridge | null = null;
@@ -20,8 +20,6 @@ let fetchPatched = false;
 let lastChromeOffset = 0;
 
 const FALLBACK_CHROME_OFFSET_PX = 68; // 4.25rem at default root
-/** Safety only — original design max; do not outlast a ready destination. */
-const MAX_WAIT_MS = 4_000;
 
 function keepLoaderChrome(el: HTMLElement) {
   return (
@@ -136,7 +134,6 @@ export function ViewChangeLoader() {
     let from = "";
     let expected: string | null = null;
     let startSignature = "";
-    let startedAt = 0;
     let kind: LoaderKind = "page";
     let raf = 0;
     let unlock: (() => void) | null = null;
@@ -186,7 +183,6 @@ export function ViewChangeLoader() {
       if (!showing) return false;
       // Welcome splash owns the post-sign-in beat; never stack the orbit/skeleton under it.
       if (splashIsCovering()) return true;
-      if (performance.now() - startedAt > MAX_WAIT_MS) return true;
 
       const here = address();
       const signature = contentSignature();
@@ -243,7 +239,6 @@ export function ViewChangeLoader() {
       if (!showing) {
         from = address();
         startSignature = contentSignature();
-        startedAt = performance.now();
         showing = true;
         paintArmed = false;
       }

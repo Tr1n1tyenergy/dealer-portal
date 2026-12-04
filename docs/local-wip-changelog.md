@@ -183,6 +183,12 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-04 — Loaders stay until the destination view is actually ready
+
+- Removed the hard **4s** dismiss cap on `ViewChangeLoader` and `SignInSplash` that uncovered the old page before slow navigations finished.
+- Overlay/splash now last exactly until arrival rules pass (`viewHasArrived` / `destinationContentReady` + one paint) — no early timeout.
+- Files: `view-change-loader.tsx`, `sign-in-splash.tsx`.
+
 ### 2026-12-04 — Confirm & Receipt: stop Application error on long booking
 
 - Root cause: Confirm awaited `continuePaidOrder` (Odoo book → KRA → docs) in the same request; Vercel killed it after payment already posted → Application error; refresh showed payment “already reviewed” with only Cancel; order stuck at `WAITING_KRA_INVOICE` with `bookingStartedAt` set.
