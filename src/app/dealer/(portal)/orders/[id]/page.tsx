@@ -27,6 +27,7 @@ import {
   type DealerTrackerStep,
 } from "@/lib/orders/state-machine";
 import { bankAccountByNumber, centsToAmount, paymentTotals } from "@/lib/orders/payments";
+import { orderIsBooked } from "@/lib/orders/booked-docs";
 import { formatKes } from "@/lib/orders/money";
 import { OrderTrackingNav } from "@/components/dealer/order-tracking-nav";
 import { DealerHeroActions } from "@/components/dealer/dealer-hero-actions";
@@ -280,6 +281,8 @@ export default async function DealerOrderPage({ params }: { params: Promise<{ id
   const stageLabel = stageBadge(tracker.steps, tracker.stopped);
 
   const stored = new Map(order.documents.map((document) => [document.kind, document]));
+  const booked = orderIsBooked(order.status);
+  const confirmedPayment = order.payments.some((payment) => payment.status === "CONFIRMED");
   const fileDoc = (kind: string, title: string) => {
     const ready = stored.has(kind);
     return {
@@ -288,14 +291,16 @@ export default async function DealerOrderPage({ params }: { params: Promise<{ id
       href: ready ? `/api/orders/${order.id}/documents/${kind}` : null,
       label: ready ? "Ready" : "Pending",
       tone: ready ? ("ready" as const) : ("pending" as const),
+      action: "view" as const,
     };
   };
   const docs = [
     {
       key: "quotation" as const,
       title: "Sales quotation",
-      href: null as string | null,
+      href: booked ? `/api/orders/${order.id}/quotation` : null,
       ...docState("quotation", tracker.steps, order.status, Boolean(order.proforma)),
+      action: "download" as const,
     },
     fileDoc("sale-order", "Sale order"),
     {
@@ -303,19 +308,22 @@ export default async function DealerOrderPage({ params }: { params: Promise<{ id
       title: "Pro Forma Invoice (PFI)",
       href: order.proforma ? `/api/orders/${order.id}/pfi` : null,
       ...docState("pfi", tracker.steps, order.status, Boolean(order.proforma)),
+      action: "view" as const,
     },
     fileDoc("etims-invoice", "eTIMS invoice"),
     {
       key: "payment" as const,
       title: "Payment confirmation",
-      href: null as string | null,
+      href: booked && confirmedPayment ? `/api/orders/${order.id}/payment-confirmation` : null,
       ...docState("payment", tracker.steps, order.status, Boolean(order.proforma)),
+      action: "download" as const,
     },
     {
       key: "delivery" as const,
       title: "Delivery note",
       href: null as string | null,
       ...docState("delivery", tracker.steps, order.status, Boolean(order.proforma)),
+      action: "download" as const,
     },
   ];
 
@@ -584,9 +592,19 @@ export default async function DealerOrderPage({ params }: { params: Promise<{ id
                           href={doc.href}
                           target="_blank"
                           rel="noopener"
+                          download={doc.action === "download" ? true : undefined}
                         >
-                          View
-                          <ExternalLink size={14} strokeWidth={2.2} aria-hidden />
+                          {doc.action === "download" ? (
+                            <>
+                              Download
+                              <Download size={14} strokeWidth={2.2} aria-hidden />
+                            </>
+                          ) : (
+                            <>
+                              View
+                              <ExternalLink size={14} strokeWidth={2.2} aria-hidden />
+                            </>
+                          )}
                         </a>
                       ) : (
                         <button
@@ -596,7 +614,7 @@ export default async function DealerOrderPage({ params }: { params: Promise<{ id
                           aria-disabled="true"
                           title={
                             doc.tone === "ready"
-                              ? "Download will be available when the file is linked"
+                              ? "Download will be available once the order is booked"
                               : "Document not available yet"
                           }
                         >

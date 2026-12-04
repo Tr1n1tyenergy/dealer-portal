@@ -183,6 +183,12 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-04 — Dealer sales quotation + payment confirmation downloads after book
+
+- Once status is **Order booked** or later, dealer Documents list links Sales quotation and Payment confirmation to downloadable PDFs.
+- APIs: `/api/orders/[id]/quotation`, `/api/orders/[id]/payment-confirmation` (dealer of the org + staff with orders.view).
+- Files: `booked-docs.ts`, `booked-docs-pdf.ts`, `booked-docs.test.ts`, quotation + payment-confirmation routes, dealer `orders/[id]/page.tsx`.
+
 ### 2026-12-04 — Email dealer + all internal staff on every order status change
 
 - On each successful status transition, email every **ACTIVE INTERNAL** user and every **ACTIVE DEALER** user on the order’s organisation (deduped).
