@@ -1,6 +1,7 @@
-import type { ProductCode, Prisma, StockReceiptBalanceEffect } from "@prisma/client";
+import type { DealerOrderStatus, ProductCode, Prisma, StockReceiptBalanceEffect } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { assertTransition } from "@/lib/orders/state-machine";
+import { scheduleOrderStatusNotify } from "@/lib/orders/order-status-notify";
 import { formatStockReportDate, nairobiBusinessDate } from "./dates";
 import { centsToLitres, litresToCents } from "./pump-calc";
 import { calculateTankDip, sumTankSalesByProduct } from "./tank-calc";
@@ -397,7 +398,11 @@ export async function saveStockReceipt(params: {
       dealerOrganizationId: params.dealerOrganizationId,
       status: { in: ["DISPATCHED", "IN_TRANSIT", "DELIVERED", "CLOSED"] },
     },
-    include: { lines: true, stockReceipt: { include: { lines: true } } },
+    include: {
+      lines: true,
+      stockReceipt: { include: { lines: true } },
+      dealerOrganization: { select: { name: true } },
+    },
   });
   if (!order) throw new StockReportingError("That order was not found for this station.", "NOT_FOUND");
   if (order.stockReceipt) {
@@ -446,6 +451,7 @@ export async function saveStockReceipt(params: {
   }
   const effect: StockReceiptBalanceEffect = report?.tankReadings.length ? "ON_REPORT" : "ON_LAST_CLOSING";
   const readingByKey = new Map((report?.tankReadings ?? []).map((row) => [row.tankKey, row]));
+  const statusNotices: Array<{ from: DealerOrderStatus; to: DealerOrderStatus; note: string }> = [];
 
   const otherOnReport = new Map<string, number>();
   for (const receipt of todaysReceipts) {
@@ -535,6 +541,7 @@ export async function saveStockReceipt(params: {
             note: "Arrived for stock receipt",
           },
         });
+        statusNotices.push({ from: "DISPATCHED", to: "IN_TRANSIT", note: "Arrived for stock receipt" });
         fromStatus = "IN_TRANSIT";
       }
       assertTransition("IN_TRANSIT", "DELIVERED");
@@ -552,9 +559,22 @@ export async function saveStockReceipt(params: {
             note: "Receipted at the station",
           },
         });
+        statusNotices.push({ from: fromStatus, to: "DELIVERED", note: "Receipted at the station" });
       }
     }
   });
+
+  for (const notice of statusNotices) {
+    scheduleOrderStatusNotify({
+      orderId: order.id,
+      orderReference: order.reference,
+      dealerName: order.dealerOrganization.name,
+      dealerOrganizationId: order.dealerOrganizationId,
+      from: notice.from,
+      to: notice.to,
+      note: notice.note,
+    });
+  }
 
   if (report) await refreshReportForReceipts(report.id, params.stationId, params.reportingDate);
 }

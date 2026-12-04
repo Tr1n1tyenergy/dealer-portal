@@ -34,6 +34,7 @@ import {
   parsePaymentAmount,
 } from "@/lib/orders/order-input";
 import { selectDriverSnapshots } from "@/lib/orders/transport";
+import { scheduleOrderStatusNotify } from "@/lib/orders/order-status-notify";
 
 const orderInclude = {
   lines: true,
@@ -89,6 +90,16 @@ async function recordTransition(
       actorId: params.actorId ?? null,
       note: params.note,
     },
+  });
+  // Best-effort email to all internal staff + the order's dealer users (never blocks / fails the transition).
+  scheduleOrderStatusNotify({
+    orderId: params.orderId,
+    orderReference: order.reference,
+    dealerName: order.dealerOrganization.name,
+    dealerOrganizationId: order.dealerOrganizationId,
+    from: params.from,
+    to: params.to,
+    note: params.note ?? null,
   });
   return order;
 }

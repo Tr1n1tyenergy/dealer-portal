@@ -183,6 +183,13 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-04 — Email dealer + all internal staff on every order status change
+
+- On each successful status transition, email every **ACTIVE INTERNAL** user and every **ACTIVE DEALER** user on the order’s organisation (deduped).
+- Hooked from `recordTransition` (all normal order path stages) and Stock Receipt’s DISPATCHED→IN_TRANSIT→DELIVERED moves.
+- Best-effort via `after()` / fire-and-forget; never fails the order write. Staff link → retail order; dealer link → dealer order.
+- Files: `order-status-notify.ts`, `order-status-notify.test.ts`, `service.ts`, `stock-receipt.ts`, `package.json`.
+
 ### 2026-12-04 — Fix prod build: no maxDuration in "use server" actions
 
 - Vercel build failed: `export const maxDuration` is illegal in `actions.ts` ("Only async functions are allowed").
