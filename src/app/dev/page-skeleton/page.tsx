@@ -36,7 +36,7 @@ export default function PageSkeletonPreviewPage() {
         Preview header · page skeleton
       </header>
       <div style={{ flex: 1, minHeight: 0, position: "relative" }}>
-        <PageLoader label="Home" />
+        <PageLoader label="Home" boundary={false} />
       </div>
     </main>
   );

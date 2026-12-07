@@ -3,7 +3,7 @@
 import "./order-tracking-nav.css";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useTrackedRouter } from "@/lib/ui/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { orderNeighbours } from "@/lib/orders/dealer-views";
@@ -22,7 +22,7 @@ export function OrderTrackingNav({
   orders: OrderNavItem[];
   currentId: string;
 }) {
-  const router = useRouter();
+  const router = useTrackedRouter();
   const [query, setQuery] = useState("");
   // Worked out after hydration: the server can't know the visitor's platform.
   const [hint, setHint] = useState("Ctrl K");

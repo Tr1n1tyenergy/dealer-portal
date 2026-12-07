@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useTrackedRouter } from "@/lib/ui/navigation";
 import { format } from "date-fns";
 import { AlertTriangle, Download, Mic, Presentation, Search, Zap } from "lucide-react";
 import type { MeetingNotes } from "@/lib/notes";
@@ -45,7 +45,7 @@ export function NotesReader({
   initialTab?: Tab;
   canDecks: boolean;
 }) {
-  const router = useRouter();
+  const router = useTrackedRouter();
   const [q, setQ] = useState("");
   const [tab, setTab] = useState<Tab>(initialTab);
   const [done, setDone] = useState<number[]>(current.notes?.doneActions ?? []);

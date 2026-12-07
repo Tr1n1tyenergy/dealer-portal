@@ -7,6 +7,7 @@ import {
   type PermissionModule,
 } from "@/lib/permissions";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigationHold } from "@/lib/ui/navigation";
 import { useSession } from "next-auth/react";
 import {
   Building2,
@@ -263,8 +264,11 @@ export function RetailUsersClient() {
     }
   }, []);
 
+  const [firstLoadSettled, setFirstLoadSettled] = useState(false);
+  useNavigationHold("retail:users", firstLoadSettled);
+
   useEffect(() => {
-    void load();
+    void load().finally(() => setFirstLoadSettled(true));
   }, [load]);
 
   useEffect(() => {
@@ -341,6 +345,7 @@ export function RetailUsersClient() {
 
   async function deleteUser(u: RetailUser) {
     setMenuUserId(null);
+    if (busy) return;
     if (
       !confirm(
         `Delete ${u.firstName} ${u.lastName} (${u.email})?\n\nThis cannot be undone.`,
@@ -364,6 +369,7 @@ export function RetailUsersClient() {
 
   async function resendInvitation(u: RetailUser) {
     setMenuUserId(null);
+    if (busy) return;
     setBusy(true);
     setError("");
     setOk("");
@@ -384,6 +390,7 @@ export function RetailUsersClient() {
 
   async function revokeInvitation(u: RetailUser) {
     setMenuUserId(null);
+    if (busy) return;
     if (!confirm(`Revoke invitation for ${u.email}? The pending account will be deleted.`)) return;
     await deleteUser(u);
   }

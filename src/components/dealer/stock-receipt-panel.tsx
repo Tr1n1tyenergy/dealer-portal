@@ -62,6 +62,8 @@ export function StockReceiptPanel({
   }
 
   function save(order: StockReceiptOrderDto) {
+    // One receipt at a time: the transition covers the save and the refresh that locks the card.
+    if (pending) return;
     setError(null);
     setErrorOrderId(order.id);
     setFieldErrors({});
@@ -75,7 +77,6 @@ export function StockReceiptPanel({
           litres: litresFor(order.id, tank.tankKey),
         })),
       });
-      setPendingId(null);
       if (!result.ok) {
         setError(result.error);
         setFieldErrors(result.fieldErrors ?? {});
@@ -245,7 +246,7 @@ export function StockReceiptPanel({
               <button
                 type="button"
                 className="ssr__btn ssr__btn--primary"
-                disabled={readOnly || busy}
+                disabled={readOnly || pending}
                 onClick={() => {
                   if (readOnly) return;
                   save(order);

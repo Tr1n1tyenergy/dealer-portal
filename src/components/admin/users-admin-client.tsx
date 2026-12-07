@@ -35,6 +35,7 @@ export function UsersAdminClient({ initialUsers, canManage }: { initialUsers: Us
   const [permissionsFor, setPermissionsFor] = useState<UserRow | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [rowBusy, setRowBusy] = useState<string | null>(null);
 
   async function refresh() {
     const res = await fetch("/api/users");
@@ -78,36 +79,48 @@ export function UsersAdminClient({ initialUsers, canManage }: { initialUsers: Us
   }
 
   async function patchUser(id: string, payload: Record<string, unknown>) {
+    if (rowBusy) return;
+    setRowBusy(id);
     setError("");
     setInviteNotice("");
-    const res = await fetch(`/api/users/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setError(typeof data.error === "string" ? data.error : "Unable to update user");
-      return;
+    try {
+      const res = await fetch(`/api/users/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(typeof data.error === "string" ? data.error : "Unable to update user");
+        return;
+      }
+      if (payload.resetInvite && data.invitationSent) {
+        setInviteNotice("Invitation email re-sent.");
+      }
+      await refresh();
+      router.refresh();
+    } finally {
+      setRowBusy(null);
     }
-    if (payload.resetInvite && data.invitationSent) {
-      setInviteNotice("Invitation email re-sent.");
-    }
-    await refresh();
-    router.refresh();
   }
 
   async function deleteUser(id: string) {
+    if (rowBusy) return;
     if (!confirm("Delete this user?")) return;
+    setRowBusy(id);
     setError("");
-    const res = await fetch(`/api/users/${id}`, { method: "DELETE" });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      setError(typeof data.error === "string" ? data.error : "Unable to delete user");
-      return;
+    try {
+      const res = await fetch(`/api/users/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(typeof data.error === "string" ? data.error : "Unable to delete user");
+        return;
+      }
+      await refresh();
+      router.refresh();
+    } finally {
+      setRowBusy(null);
     }
-    await refresh();
-    router.refresh();
   }
 
   return (
@@ -219,6 +232,7 @@ export function UsersAdminClient({ initialUsers, canManage }: { initialUsers: Us
                       <Button
                         size="sm"
                         variant="outline"
+                        disabled={rowBusy !== null}
                         onClick={() =>
                           void patchUser(u.id, {
                             status: u.status === "DISABLED" ? "ACTIVE" : "DISABLED",
@@ -230,6 +244,7 @@ export function UsersAdminClient({ initialUsers, canManage }: { initialUsers: Us
                       <Button
                         size="sm"
                         variant="outline"
+                        disabled={rowBusy !== null}
                         onClick={() => void patchUser(u.id, { resetInvite: true })}
                       >
                         Reset Invite
@@ -239,7 +254,7 @@ export function UsersAdminClient({ initialUsers, canManage }: { initialUsers: Us
                           Permissions
                         </Button>
                       ) : null}
-                      <Button size="sm" variant="danger" onClick={() => void deleteUser(u.id)}>
+                      <Button size="sm" variant="danger" disabled={rowBusy !== null} onClick={() => void deleteUser(u.id)}>
                         Delete
                       </Button>
                     </div>

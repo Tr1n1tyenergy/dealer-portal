@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
+import { useNavigationHold } from "@/lib/ui/navigation";
 import {
   CalendarDays,
   Download,
@@ -264,6 +265,10 @@ export function MessagingApp({
   }, [searchParams]);
   const [messages, setMessages] = useState<MessageRow[]>([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
+  // A deep-linked thread (?c=) is the destination itself: keep the view loader until it loads.
+  const [threadSettled, setThreadSettled] = useState(() => !searchParams.get("c")?.trim());
+  useNavigationHold("messaging:thread", threadSettled);
+  const startingChat = useRef(false);
   const [draft, setDraft] = useState("");
   const [typingLabel, setTypingLabel] = useState("");
   const [directoryOpen, setDirectoryOpen] = useState(false);
@@ -342,6 +347,7 @@ export function MessagingApp({
       );
     } finally {
       setMessagesLoading(false);
+      setThreadSettled(true);
     }
   }, []);
 
@@ -481,17 +487,23 @@ export function MessagingApp({
   }
 
   async function startChat(peerUserId: string) {
-    const res = await fetch("/api/messaging/conversations", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ peerUserId }),
-    });
-    setDirectoryOpen(false);
-    if (!res.ok) return;
-    const data = await res.json();
-    await loadConversations();
-    setActiveId(data.conversationId);
-    setMobilePane("chat");
+    if (startingChat.current) return;
+    startingChat.current = true;
+    try {
+      const res = await fetch("/api/messaging/conversations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ peerUserId }),
+      });
+      setDirectoryOpen(false);
+      if (!res.ok) return;
+      const data = await res.json();
+      await loadConversations();
+      setActiveId(data.conversationId);
+      setMobilePane("chat");
+    } finally {
+      startingChat.current = false;
+    }
   }
 
   async function notifyTyping(isTyping: boolean) {

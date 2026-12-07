@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { destinationLabel, loaderFor, markSplashPending, portalKey, preparingMessage, rscTarget, takeSplash, viewHasArrived } from "./loader-routes";
+import { destinationLabel, loaderFor, markSplashPending, portalKey, preparingMessage, routeKey, takeSplash } from "./loader-routes";
 
 describe("which loader a navigation shows", () => {
   it("knows the portal or module a path belongs to", () => {
@@ -52,127 +52,12 @@ describe("which loader a navigation shows", () => {
   });
 });
 
-describe("where a page request is going", () => {
-  it("reads the destination from Next's page-data request, without its cache-busting parameter", () => {
-    assert.equal(rscTarget("http://localhost:3996/dealer/support?_rsc=1x2y", "http://localhost:3996/dealer/orders"), "/dealer/support");
-    assert.equal(rscTarget("/intelligence/retail/orders?stage=depot&_rsc=abc", "http://x.test/intelligence/retail"), "/intelligence/retail/orders?stage=depot");
-    assert.equal(rscTarget(new URL("https://portal.test/depot/dashboard?_rsc=9"), "https://portal.test/access"), "/depot/dashboard");
-  });
-
-  it("gives nothing for requests to other sites or unreadable input", () => {
-    assert.equal(rscTarget("https://elsewhere.test/x?_rsc=1", "https://portal.test/"), undefined);
-    assert.equal(rscTarget("http://[bad", "https://portal.test/"), undefined);
-  });
-});
-
-describe("when the loading screen may leave", () => {
-  const base = {
-    from: "/dealer/dashboard",
-    expected: "/dealer/stock-reporting",
-    startSignature: "Dashboard|4",
-  };
-
-  it("stays while the address or the previous page has not changed", () => {
-    assert.equal(
-      viewHasArrived({ ...base, here: "/dealer/dashboard", signature: "Dashboard|4" }),
-      false
-    );
-    assert.equal(
-      viewHasArrived({ ...base, here: "/dealer/stock-reporting", signature: "Dashboard|4" }),
-      false
-    );
-  });
-
-  it("stays while the route skeleton is still the thing on screen", () => {
-    assert.equal(
-      viewHasArrived({ ...base, here: "/dealer/stock-reporting", signature: "loading" }),
-      false
-    );
-  });
-
-  it("leaves only once the destination view is the one on screen", () => {
-    assert.equal(
-      viewHasArrived({ ...base, here: "/dealer/stock-reporting", signature: "Stock Reporting|6" }),
-      true
-    );
-    assert.equal(
-      viewHasArrived({
-        ...base,
-        here: "/dealer/stock-reporting/wet-stock",
-        signature: "Wet stock|8",
-      }),
-      true
-    );
-    assert.equal(
-      viewHasArrived({ ...base, here: "/dealer/dashboard", signature: "Dashboard|5" }),
-      false
-    );
-    assert.equal(
-      viewHasArrived({
-        from: "/dealer/orders",
-        expected: null,
-        here: "/dealer/orders?tab=open",
-        startSignature: "Orders|2",
-        signature: "Orders|3",
-      }),
-      true
-    );
-  });
-
-  it("leaves a same-URL soft refresh once the skeleton is gone (router.refresh after stock receipt)", () => {
-    assert.equal(
-      viewHasArrived({
-        from: "/dealer/stock-reporting/rtt",
-        expected: "/dealer/stock-reporting/rtt",
-        here: "/dealer/stock-reporting/rtt",
-        startSignature: "RTT|10|400",
-        signature: "loading",
-      }),
-      false
-    );
-    assert.equal(
-      viewHasArrived({
-        from: "/dealer/stock-reporting/rtt",
-        expected: "/dealer/stock-reporting/rtt",
-        here: "/dealer/stock-reporting/rtt",
-        startSignature: "RTT|10|400",
-        signature: "RTT|10|400",
-      }),
-      true
-    );
-  });
-
-  it("leaves as soon as login or access pages land, even with no portal shell", () => {
-    assert.equal(
-      viewHasArrived({
-        from: "/access",
-        expected: "/depot/login",
-        here: "/depot/login",
-        startSignature: "",
-        signature: "",
-      }),
-      true
-    );
-    assert.equal(
-      viewHasArrived({
-        from: "/access",
-        expected: "/depot/login",
-        here: "/access",
-        startSignature: "",
-        signature: "",
-      }),
-      false
-    );
-    assert.equal(
-      viewHasArrived({
-        from: "/access",
-        expected: "/intelligence/login",
-        here: "/intelligence/login",
-        startSignature: "Choose your portal|3|120",
-        signature: "Sign In to Trinity Staff|4|200",
-      }),
-      true
-    );
+describe("route keys", () => {
+  it("match the same view regardless of trailing slash, hash, query order or the _rsc cache buster", () => {
+    assert.equal(routeKey("/dealer/orders/"), "/dealer/orders");
+    assert.equal(routeKey("/dealer/orders?b=2&a=1#top"), "/dealer/orders?a=1&b=2");
+    assert.equal(routeKey("/intelligence/retail/orders?stage=depot&_rsc=abc"), "/intelligence/retail/orders?stage=depot");
+    assert.equal(routeKey("/"), "/");
   });
 });
 

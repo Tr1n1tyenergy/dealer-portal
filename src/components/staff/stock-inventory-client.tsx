@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useTrackedRouter } from "@/lib/ui/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   Clock3,
@@ -66,7 +66,7 @@ export function StockInventoryClient({
   selectedKey: string;
   stock: WarehouseStockSnapshot;
 }) {
-  const router = useRouter();
+  const router = useTrackedRouter();
   const [unit, setUnit] = useState<Unit>("L");
   const [menuOpen, setMenuOpen] = useState(false);
   const [pending, startTransition] = useTransition();

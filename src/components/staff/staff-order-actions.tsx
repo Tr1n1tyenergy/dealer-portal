@@ -64,9 +64,10 @@ export function StaffOrderActions({
           </div>
           <form action={internalOrderAction}>
             <input type="hidden" name="orderId" value={orderId} />
-            <button className="so-btn so-btn--gold" name="action" value="retry-sync">
+            <input type="hidden" name="action" value="retry-sync" />
+            <PendingSubmit className="so-btn so-btn--gold" pendingLabel="Syncing…">
               Retry sync
-            </button>
+            </PendingSubmit>
           </form>
         </div>
       ) : null}
@@ -84,9 +85,10 @@ export function StaffOrderActions({
           </div>
           <form action={internalOrderAction}>
             <input type="hidden" name="orderId" value={orderId} />
-            <button className="so-btn so-btn--gold" name="action" value="generate-pfi">
+            <input type="hidden" name="action" value="generate-pfi" />
+            <PendingSubmit className="so-btn so-btn--gold" pendingLabel="Generating PFI…">
               {pfiAction === "finish" ? "Finish PFI" : "Generate PFI"}
-            </button>
+            </PendingSubmit>
           </form>
         </div>
       ) : null}

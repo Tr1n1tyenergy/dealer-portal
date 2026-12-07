@@ -79,10 +79,6 @@ export function preparingMessage(labelOrHref: string, kind: LoaderKind = "page")
   return PREPARING_BY_LABEL[label] ?? `Preparing your ${label.toLowerCase()}...`;
 }
 
-/**
- * Where a Next page-data (RSC) request is going: its path and query without the `_rsc` cache-buster.
- * Navigations started by code (router.push) have no clicked link, so this is how we know the destination.
- */
 /** Path plus query, ignoring hash and the Next `_rsc` cache buster, so two links to the same view match. */
 export function routeKey(href: string, base = "http://localhost"): string {
   try {
@@ -96,61 +92,6 @@ export function routeKey(href: string, base = "http://localhost"): string {
     return query ? `${path}?${query}` : path;
   } catch {
     return href;
-  }
-}
-
-/**
- * The overlay stays until the destination view is on screen.
- * Login/access pages have no portal shell; an empty signature there still means arrived.
- * Same-URL soft refresh (router.refresh) must not wait forever for a URL change.
- */
-export function viewHasArrived(params: {
-  from: string;
-  expected: string | null;
-  here: string;
-  startSignature: string;
-  signature: string;
-}): boolean {
-  const hereKey = routeKey(params.here);
-  const fromKey = routeKey(params.from);
-  const expectedKey = params.expected ? routeKey(params.expected) : null;
-
-  // Same-URL UI change (tabs / in-place updates): wait for the content fingerprint to change.
-  if (!params.expected) {
-    if (params.signature === "loading" || !params.signature) return false;
-    return params.signature !== params.startSignature;
-  }
-
-  // Soft refresh of the current route (e.g. stock receipt → router.refresh): URL never changes.
-  // Leave as soon as the route skeleton is gone — do not require a fingerprint change.
-  if (hereKey === fromKey && expectedKey === hereKey) {
-    return Boolean(params.signature) && params.signature !== "loading";
-  }
-
-  // Still on the page we left from (navigating to a different URL).
-  if (hereKey === fromKey) return false;
-
-  // Destination route is resolving its loading.tsx skeleton.
-  if (params.signature === "loading") return false;
-
-  // No portal shell (login, access, etc.) — the new URL is enough.
-  if (!params.signature || !params.startSignature) return true;
-
-  // Soft nav: URL can move a frame before React swaps the view. Wait until content changes.
-  if (params.signature === params.startSignature) return false;
-
-  return true;
-}
-
-export function rscTarget(input: string | URL | { url: string }, base: string): string | undefined {
-  try {
-    const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    const url = new URL(raw, base);
-    if (url.origin !== new URL(base).origin) return undefined;
-    url.searchParams.delete("_rsc");
-    return `${url.pathname}${url.search}`;
-  } catch {
-    return undefined;
   }
 }
 

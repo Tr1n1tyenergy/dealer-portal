@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useTrackedRouter } from "@/lib/ui/navigation";
 import { format } from "date-fns";
 import { ArrowLeft, Check, Mic } from "lucide-react";
 import { DECK_SECTIONS, generatePresentationSlides, type DeckSection, type MeetingNotes } from "@/lib/notes";
@@ -19,7 +19,7 @@ const LOOKS = [
 const STEPS = ["Pick notes", "Choose slides", "Presenter and look"];
 
 export function DeckBuilder({ options, from, me }: { options: BuilderNotes[]; from: string | null; me: string }) {
-  const router = useRouter();
+  const router = useTrackedRouter();
   const [step, setStep] = useState(0);
   const [mid, setMid] = useState(options.find((o) => o.id === from)?.id ?? options[0]?.id ?? "");
   const [inc, setInc] = useState<DeckSection[]>(DECK_SECTIONS.map(([k]) => k));

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useTrackedRouter } from "@/lib/ui/navigation";
 import { useEffect, useState, useTransition } from "react";
 import {
   Banknote,
@@ -86,7 +86,7 @@ export function StockReportSubmittedView({
   monetaryState: string;
   newReportBlockedMessage: string | null;
 }) {
-  const router = useRouter();
+  const router = useTrackedRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const resolution = wetResolutionLabel(wetResolution, wetState);

@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useTrackedRouter } from "@/lib/ui/navigation";
 import {
   BarChart3,
   CalendarDays,
@@ -122,7 +123,7 @@ function ProductRow({ row }: { row: ProductReconRow }) {
 }
 
 export function StaffStockReconciliationDashboard(props: StaffReconViewModel) {
-  const router = useRouter();
+  const router = useTrackedRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [pending, startTransition] = useTransition();

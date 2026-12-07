@@ -10,7 +10,7 @@ import {
   type CSSProperties,
 } from "react";
 import { createPortal } from "react-dom";
-import { useRouter } from "next/navigation";
+import { useTrackedRouter } from "@/lib/ui/navigation";
 import { onGroupedInput, sanitizeNumericText } from "@/lib/forms/numeric-text";
 import {
   Briefcase,
@@ -236,7 +236,7 @@ export function PlatformSettingsClient({
   system: SystemEnv;
   initialTab?: SettingsTab;
 }) {
-  const router = useRouter();
+  const router = useTrackedRouter();
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   useEffect(() => {
     setTab(initialTab);

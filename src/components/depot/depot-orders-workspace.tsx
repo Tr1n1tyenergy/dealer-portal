@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useTrackedRouter } from "@/lib/ui/navigation";
 import { useEffect, useMemo, useState, useTransition, type FormEvent } from "react";
 import {
   ArrowRight,
@@ -96,7 +96,7 @@ export function DepotOrdersWorkspace({
   initialPeriod,
   initialDealer,
 }: Props) {
-  const router = useRouter();
+  const router = useTrackedRouter();
   const [, startTransition] = useTransition();
   const [selectedId, setSelectedId] = useState<string | null>(orders[0]?.id ?? null);
   const [q, setQ] = useState(initialQ);

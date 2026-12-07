@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useTrackedRouter } from "@/lib/ui/navigation";
 import { useId, useState, useTransition } from "react";
 import {
   ArrowRight,
@@ -101,7 +101,7 @@ function statusBadge(status: StockReportingDashboardProps["reportStatus"]) {
 }
 
 export function StockReportingDashboard(props: StockReportingDashboardProps) {
-  const router = useRouter();
+  const router = useTrackedRouter();
   const infoId = useId();
   const [infoOpen, setInfoOpen] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);

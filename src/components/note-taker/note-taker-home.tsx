@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, type PointerEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useTrackedRouter } from "@/lib/ui/navigation";
 import { format } from "date-fns";
 import { CalendarDays, Mic, X } from "lucide-react";
 import { actionTally } from "@/lib/note-taker/stats";
@@ -60,7 +60,7 @@ function Countdown({ at }: { at: string }) {
 }
 
 export function NoteTakerHome({ sessions, deckCount, canDecks }: { sessions: NoteSessionRow[]; deckCount: number; canDecks: boolean }) {
-  const router = useRouter();
+  const router = useTrackedRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [scheduling, setScheduling] = useState(false);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useTrackedRouter } from "@/lib/ui/navigation";
 import { onGroupedInput, sanitizeNumericText } from "@/lib/forms/numeric-text";
 import {
   AlertTriangle,
@@ -196,7 +196,7 @@ export function StaffStockIntelligencePanel({
   onSalesPeriodChange: (period: PeriodKey) => void;
   onRequestStation: (stationId: string) => void;
 }) {
-  const router = useRouter();
+  const router = useTrackedRouter();
   const [pending, startTransition] = useTransition();
   const [modalOpen, setModalOpen] = useState(false);
   const [cfg, setCfg] = useState<IntelligenceConfigValues>(view.config);

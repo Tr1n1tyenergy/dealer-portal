@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useTrackedRouter } from "@/lib/ui/navigation";
 import { onGroupedInput } from "@/lib/forms/numeric-text";
 import Link from "next/link";
 import {
@@ -83,7 +83,7 @@ export function TankDipsForm({
   };
   readOnly: boolean;
 }) {
-  const router = useRouter();
+  const router = useTrackedRouter();
   const [revision, setRevision] = useState(initialRevision);
   const [draft, setDraft] = useState(() => toDraft(initialReadings));
   const [howOpen, setHowOpen] = useState(false);

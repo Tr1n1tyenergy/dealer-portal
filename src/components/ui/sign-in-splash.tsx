@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { CircleCheck, Layers, Shield } from "lucide-react";
 import { SPLASH_START_EVENT, takeSplash } from "@/lib/ui/loader-routes";
-import { destinationContentReady } from "@/lib/ui/loader-content";
 import { lockPageBehindLoader } from "@/lib/ui/loader-lock";
+import { navigation, useNavigationSnapshot } from "@/lib/ui/navigation";
+import type { NavSnapshot } from "@/lib/ui/navigation-store";
 import "./sign-in-splash.css";
 
 const STAGES = [
@@ -23,18 +23,39 @@ function keepSplashChrome(el: HTMLElement) {
   );
 }
 
+/** Sign-in surfaces: the splash is never "done" while one of these is the committed route. */
+function isAuthRoute(key: string | null) {
+  if (!key) return true;
+  const path = key.split("?")[0];
+  return path === "/" || path === "/access" || path.endsWith("/login");
+}
+
+/**
+ * Real phase of the post-sign-in load: 0 waiting for the portal route, 1 route committed but
+ * its server content is still streaming, 2 content in and only critical client data left.
+ */
+function splashStage(snap: NavSnapshot) {
+  if (snap.phase === "pending" ? !snap.committed : isAuthRoute(snap.route)) return 0;
+  if (snap.boundaries > 0) return 1;
+  return 2;
+}
+
+function splashDone(snap: NavSnapshot) {
+  if (snap.phase === "failed") return true;
+  if (snap.phase === "pending" || isAuthRoute(snap.route)) return false;
+  return snap.boundaries === 0 && snap.holds === 0;
+}
+
 /**
  * The brand moment shown once after signing in. PortalLogin marks it and announces it; it covers
- * the login form while the first portal page loads, and leaves the instant that page is showing.
- * Pass `preview` for a sticky local demo (e.g. /dev/welcome-splash).
+ * the login form while the first portal page loads, and leaves when the navigation store reports
+ * that page ready. Pass `preview` for a sticky local demo (e.g. /dev/welcome-splash).
  */
 export function SignInSplash({ preview = false }: { preview?: boolean }) {
   const { data } = useSession();
-  const pathname = usePathname();
+  const snap = useNavigationSnapshot();
   const [on, setOn] = useState(preview);
-  const [stage, setStage] = useState(0);
   const [nameWidth, setNameWidth] = useState(160);
-  const fromPath = useRef("");
   const nameRef = useRef<HTMLSpanElement>(null);
 
   // Start: on a sign-in announced by PortalLogin, or on mount after a full reload.
@@ -42,8 +63,8 @@ export function SignInSplash({ preview = false }: { preview?: boolean }) {
     if (preview) return;
     const begin = () => {
       if (!takeSplash(window.sessionStorage)) return;
-      fromPath.current = `${window.location.pathname}${window.location.search}`;
-      setStage(0);
+      // Claim the screen before PortalLogin starts the navigation, so the view loader stays out.
+      navigation.setSplash(true);
       setOn(true);
     };
     begin();
@@ -51,73 +72,38 @@ export function SignInSplash({ preview = false }: { preview?: boolean }) {
     return () => window.removeEventListener(SPLASH_START_EVENT, begin);
   }, [preview]);
 
-  // Leave the instant the destination view is live — duration equals real load time only.
+  const done = !preview && on && splashDone(snap);
+
+  useLayoutEffect(() => {
+    if (!done) return;
+    navigation.setSplash(false);
+    setOn(false);
+  }, [done]);
+
+  // Escape or a click hands the rest of the wait to the view loader.
   useEffect(() => {
     if (!on || preview) return;
-
     const leave = () => {
+      navigation.setSplash(false);
       setOn(false);
     };
-
-    const ready = () => {
-      const path = pathname ?? "";
-      // Still on a login screen — destination has not landed yet.
-      if (path.endsWith("/login")) return false;
-      // Only dismiss when the destination portal shell is present and not a route skeleton.
-      return destinationContentReady(fromPath.current);
-    };
-
-    if (ready()) {
-      leave();
-      return;
-    }
-
-    let raf = 0;
-    const tick = () => {
-      if (ready()) {
-        leave();
-        return;
-      }
-      raf = window.requestAnimationFrame(tick);
-    };
-    raf = window.requestAnimationFrame(tick);
-
-    const observer = new MutationObserver(() => {
-      if (ready()) leave();
-    });
-    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") leave();
     };
-    const onSkip = () => leave();
     window.addEventListener("keydown", onKey);
-    window.addEventListener("splash:skip", onSkip);
-
+    window.addEventListener("splash:skip", leave);
     return () => {
-      window.cancelAnimationFrame(raf);
-      observer.disconnect();
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("splash:skip", onSkip);
+      window.removeEventListener("splash:skip", leave);
     };
-  }, [on, pathname, preview]);
+  }, [on, preview]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!on || preview) return;
     return lockPageBehindLoader(keepSplashChrome);
   }, [on, preview]);
 
-  // Soft stage highlight while waiting — not a claim that work finished.
-  useEffect(() => {
-    if (!on) return;
-    const id = window.setInterval(() => {
-      setStage((current) => {
-        if (preview) return (current + 1) % STAGES.length;
-        return Math.min(current + 1, STAGES.length - 1);
-      });
-    }, 900);
-    return () => window.clearInterval(id);
-  }, [on, preview]);
+  const stage = preview ? 1 : splashStage(snap);
 
   useLayoutEffect(() => {
     if (!on || !nameRef.current) return;

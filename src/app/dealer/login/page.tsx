@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
-import { useRouter } from "next/navigation";
+import { useTrackedRouter } from "@/lib/ui/navigation";
 import {
   ArrowRight,
   Eye,
@@ -29,7 +29,7 @@ const trust = [
 ] as const;
 
 export default function DealerLoginPage() {
-  const router = useRouter();
+  const router = useTrackedRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);

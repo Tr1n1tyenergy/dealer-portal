@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { useTrackedRouter } from "@/lib/ui/navigation";
 import { motion } from "framer-motion";
 import { ArrowRight, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { TrinityLogo } from "@/components/brand/trinity-logo";
@@ -24,7 +25,7 @@ export function ActivatePasswordForm({
   subtitle,
 }: ActivatePasswordFormProps) {
   const search = useSearchParams();
-  const router = useRouter();
+  const router = useTrackedRouter();
   const token = search.get("token") ?? "";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

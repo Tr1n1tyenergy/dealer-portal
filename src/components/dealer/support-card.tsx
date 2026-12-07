@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { beginNavigation, useTrackedRouter } from "@/lib/ui/navigation";
 import { PFI_COMPANY } from "@/lib/company/pfi-settings";
 import {
   SUPPORT_EMAIL,
@@ -24,6 +24,7 @@ export const SUPPORT_CONTACT = {
  */
 export function openSupport() {
   if (typeof window === "undefined") return;
+  beginNavigation("/dealer/support", "router");
   window.location.assign("/dealer/support");
 }
 
@@ -34,6 +35,6 @@ export function SupportCard() {
 
 /** Client-side navigation helper for in-app CTAs. */
 export function useOpenSupport() {
-  const router = useRouter();
+  const router = useTrackedRouter();
   return () => router.push("/dealer/support");
 }

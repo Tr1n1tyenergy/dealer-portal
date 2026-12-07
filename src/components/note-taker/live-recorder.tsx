@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useTrackedRouter } from "@/lib/ui/navigation";
+import { PendingSubmit } from "@/components/staff/pending-submit";
 import { format } from "date-fns";
 import { ArrowLeft, Captions, Mic, Pause, Play, Square } from "lucide-react";
 import "./note-taker-ui.css";
@@ -79,7 +80,7 @@ type Session = {
 };
 
 export function LiveRecorder({ session, startNow }: { session: Session; startNow?: () => Promise<void> }) {
-  const router = useRouter();
+  const router = useTrackedRouter();
   const [status, setStatus] = useState(session.status);
   const [startedAt, setStartedAt] = useState(session.startedAt);
   const [count, setCount] = useState(COUNTDOWN_TOTAL);
@@ -199,9 +200,9 @@ export function LiveRecorder({ session, startNow }: { session: Session; startNow
           <div className="row c">
             {status === "SCHEDULED" && startNow ? (
               <form action={startNow}>
-                <button type="submit" className="btn y">
+                <PendingSubmit className="btn y" pendingLabel="Starting…">
                   <Mic size={16} aria-hidden /> Start now
-                </button>
+                </PendingSubmit>
               </form>
             ) : null}
             {status === "COUNTDOWN" ? (

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useNavigationHold, useTrackedRouter } from "@/lib/ui/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AlertCircle,
@@ -136,7 +136,7 @@ export function SupportCentre({
   initialSection?: SupportSection;
   initialDepartment?: SupportDepartment;
 }) {
-  const router = useRouter();
+  const router = useTrackedRouter();
   const [section, setSection] = useState<SupportSection>(initialSection);
   const [raiseDepartment, setRaiseDepartment] = useState<SupportDepartment | "">(
     initialDepartment ?? "",
@@ -177,6 +177,8 @@ export function SupportCentre({
   const [flash, setFlash] = useState<{ reference: string } | null>(null);
   const [highlightId, setHighlightId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [firstLoadSettled, setFirstLoadSettled] = useState(false);
+  useNavigationHold("support:tickets", firstLoadSettled);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -206,6 +208,7 @@ export function SupportCentre({
       setListError(true);
     } finally {
       setLoading(false);
+      setFirstLoadSettled(true);
     }
   }, [statusTab, q, refreshKey]);
 

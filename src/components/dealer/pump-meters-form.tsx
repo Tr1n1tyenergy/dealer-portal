@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useMemo, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useTrackedRouter } from "@/lib/ui/navigation";
 import {
   ArrowRight,
   Building2,
@@ -86,7 +86,7 @@ export function PumpMetersForm({
   };
   readOnly: boolean;
 }) {
-  const router = useRouter();
+  const router = useTrackedRouter();
   const [revision, setRevision] = useState(initialRevision);
   const [draft, setDraft] = useState(() => toDraft(initialReadings));
   const [error, setError] = useState<string | null>(null);

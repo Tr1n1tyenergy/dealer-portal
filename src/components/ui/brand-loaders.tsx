@@ -3,6 +3,7 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { preparingMessage } from "@/lib/ui/loader-routes";
+import { useNavigationBoundary } from "@/lib/ui/navigation";
 import "./brand-loaders.css";
 
 // The three parts of the Trinity mark (viewBox 0 0 70 59), copied from the brand file public/assets2/img/trinity-mark.svg.
@@ -43,8 +44,13 @@ export function TrinityMark({ size = 104, className }: { size?: number; classNam
 const MIN_SKELETON_ROWS = 8;
 const BOTTOM_INSET_PX = 16;
 
-/** Everyday page changes: a warm-and-cool line under the header over a grey page skeleton. */
-export function PageLoader({ label: given }: { label?: string }) {
+/**
+ * Everyday page changes: a warm-and-cool line under the header over a grey page skeleton.
+ * As a Suspense fallback it tells the navigation store the destination is still streaming;
+ * the overlay copy and static previews pass `boundary={false}`.
+ */
+export function PageLoader({ label: given, boundary = true }: { label?: string; boundary?: boolean }) {
+  useNavigationBoundary(boundary);
   // Route fallbacks (loading.tsx) don't pass a label: name the page from the address being loaded.
   const pathname = usePathname();
   const message = given

@@ -34,7 +34,7 @@ export async function GET(_req: Request, ctx: Ctx) {
     dealerName: order.dealerOrganization.name,
     stationName: order.station.tradingName || order.station.name,
     orderedAt: order.createdAt,
-    amountDue: order.proforma?.amount ?? order.amountDue,
+    amountDue: order.proforma?.amount ?? order.amountDue ?? "0",
     lines: order.lines.map((line) => ({
       product: line.product,
       quantityLitres: line.quantityLitres,

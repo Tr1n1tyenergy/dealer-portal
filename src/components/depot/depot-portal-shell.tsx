@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
+import { useTrackedRouter } from "@/lib/ui/navigation";
 import { signOut } from "next-auth/react";
 import { Bell, ChevronDown, KeyRound, LogOut, Search } from "lucide-react";
 import { AccessibilityMenu } from "@/components/a11y/accessibility-menu";
@@ -48,7 +49,7 @@ export function DepotPortalShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
+  const router = useTrackedRouter();
   const active = activeKey(pathname);
   const [userOpen, setUserOpen] = useState(false);
   const [query, setQuery] = useState("");

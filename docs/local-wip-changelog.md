@@ -183,6 +183,19 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-07 — Event-driven view loader (system-wide)
+
+- **Why:** the loader decided "arrived" from DOM heuristics (`contentSignature`, URL change, a patched `fetch`, any tab click), so it could leave before the destination rendered or hang on same-URL refreshes.
+- **Store:** `src/lib/ui/navigation-store.ts` (+ tests) — transition ids, supersede/double-click/redirect/fail/cancel. Ready = route committed + that commit's effects ran + no route fallback (`PageLoader` / `NavigationBoundary`) + no critical data hold. No timers. Dev / `localStorage.tri-nav-debug=1` timing records on `window.__triNav`.
+- **Signals:** `route-commit-signal.tsx` (pathname/search commit, Next history entry for same-URL redirects, app-router push/replace incl. Next's redirect boundary); `useNavigationBoundary`, `useNavigationHold`, `useTrackedRouter`, `beginNavigation` in `src/lib/ui/navigation.ts`.
+- **Subscribers:** `view-change-loader.tsx` (capture-phase link clicks + popstate only; fetch patch and tab trigger removed) and `sign-in-splash.tsx` (dismiss + stages from real phases; 900ms stage interval removed). Deleted `loader-content.ts` and `viewHasArrived` / `rscTarget`.
+- **Errors:** `RouteError` + `error.tsx` for root, staff (`/intelligence`), dealer and depot portals + `global-error.tsx`; each fails the pending transition and offers retry.
+- **Holds:** dealer support list, support ticket detail (dealer + depot), retail users, deep-linked messaging thread (`?c=`).
+- **Router migration:** 24 `useRouter().push/replace` sites → `useTrackedRouter`.
+- **Double submit:** staff Retry sync / Generate PFI, staff support (update/resolve/close/reopen/create), depot Submit Ticket, note-taker Start now, stock receipt (one at a time across cards), admin user row actions, retail users row menu, messaging start chat.
+- **Verification:** dev-only `/dev/nav-lab` (404 in prod unless `TRI_NAV_LAB=1`) + `scripts/verify-nav-loader.mjs` (17/17: 0 ms–60 s delays, client hold, failure, redirects, rapid, double click, back/forward, slow network, offline) and `scripts/verify-nav-portals.mjs` (29/29 across Dealer, Staff, Depot).
+- Also: quotation PDF route `amountDue` null fallback (type error).
+
 ### 2026-12-04 — Stop brand loader sticking after stock receipt refresh
 
 - Receipt stock calls `router.refresh()` (same URL RSC). The fetch watcher started the page loader, and arrival rules required a URL change — so “Preparing your stock reports…” never cleared.

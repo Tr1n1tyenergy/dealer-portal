@@ -4,6 +4,7 @@ import { A11Y_HEAD_SCRIPT } from "@/lib/a11y/preferences";
 import { AccessibilityMenu } from "@/components/a11y/accessibility-menu";
 import { SignInSplash } from "@/components/ui/sign-in-splash";
 import { ViewChangeLoader } from "@/components/ui/view-change-loader";
+import { RouteCommitSignal } from "@/components/ui/route-commit-signal";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <SignInSplash />
         </AuthProvider>
         <ViewChangeLoader />
+        <RouteCommitSignal />
         <AccessibilityMenu variant="floating" />
       </body>
     </html>

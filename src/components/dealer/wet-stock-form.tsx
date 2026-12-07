@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useTrackedRouter } from "@/lib/ui/navigation";
 import {
   Activity,
   ArrowLeft,
@@ -84,7 +84,7 @@ export function WetStockForm({
   };
   readOnly: boolean;
 }) {
-  const router = useRouter();
+  const router = useTrackedRouter();
   const [revision, setRevision] = useState(initialRevision);
   const [resolution, setResolution] = useState<ResolutionUi>(
     initialResolution === "BALANCED" || initialResolution === "MATCH_DELIVERY" ? "NONE" : initialResolution

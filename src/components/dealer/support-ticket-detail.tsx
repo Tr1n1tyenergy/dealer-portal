@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigationHold } from "@/lib/ui/navigation";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -206,6 +207,8 @@ export function SupportTicketDetail({
   useEffect(() => {
     void load();
   }, [load]);
+
+  useNavigationHold("support:ticket", Boolean(ticket) || loadFailed || Boolean(error));
 
   useEffect(() => {
     if (!ticket || !threadRef.current) return;

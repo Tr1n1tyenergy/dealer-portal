@@ -29,6 +29,7 @@ import {
 } from "@/lib/support/constants";
 import { DEPOT_FAQ_ENTRIES } from "@/lib/support/depot-faq";
 import { SUPPORT_CONTACT } from "@/components/dealer/support-card";
+import { PendingSubmit } from "@/components/staff/pending-submit";
 import { cn } from "@/lib/utils";
 import "@/app/intelligence/retail/staff-portal-hero.css";
 import "@/app/depot/depot-home.css";
@@ -304,9 +305,9 @@ export default async function DepotSupportPage({
                       placeholder="Describe the issue…"
                     />
                   </label>
-                  <button type="submit" className="dp-support__submit">
+                  <PendingSubmit className="dp-support__submit" pendingLabel="Submitting…">
                     Submit Ticket
-                  </button>
+                  </PendingSubmit>
                 </form>
               </>
             ) : null}

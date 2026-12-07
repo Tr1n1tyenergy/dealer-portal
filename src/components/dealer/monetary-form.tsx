@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useTrackedRouter } from "@/lib/ui/navigation";
 import { onGroupedInput } from "@/lib/forms/numeric-text";
 import {
   ArrowLeft,
@@ -103,7 +103,7 @@ export function MonetaryForm({
   };
   readOnly: boolean;
 }) {
-  const router = useRouter();
+  const router = useTrackedRouter();
   const [revision, setRevision] = useState(initialRevision);
   const [cash, setCash] = useState(toInputDisplay(initialCash));
   const [mpesa, setMpesa] = useState(toInputDisplay(initialMpesa));

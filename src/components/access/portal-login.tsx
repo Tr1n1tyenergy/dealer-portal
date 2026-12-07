@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
-import { useRouter } from "next/navigation";
+import { useTrackedRouter } from "@/lib/ui/navigation";
 import {
   ArrowRight,
   Eye,
@@ -104,7 +104,7 @@ export function PortalLogin({
   trust?: readonly { title: string; icon: React.ComponentType<{ className?: string }> }[];
   brand: ReactNode;
 }) {
-  const router = useRouter();
+  const router = useTrackedRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);

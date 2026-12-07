@@ -28,6 +28,7 @@ import {
 } from "@/lib/support/constants";
 import { listTicketsForStaff, staffTicketCounts, staffTicketWhere } from "@/lib/support/service";
 import { staffTicketFilters, TICKET_ROW_SIZES, TICKET_TABS, type StaffTicketFilters } from "@/lib/support/staff-views";
+import { PendingSubmit } from "@/components/staff/pending-submit";
 import { StaffSupportCompose } from "@/components/staff/staff-support-compose";
 import { StaffSupportStatusSelect } from "@/components/staff/staff-support-status-select";
 import "@/app/intelligence/retail/staff-orders.css";
@@ -849,9 +850,10 @@ export default async function StaffSupportPage({ searchParams }: { searchParams:
                             ))}
                           </select>
                         </label>
-                        <button className="so-btn so-btn--gold" name="action" value="assign">
+                        <input type="hidden" name="action" value="assign" />
+                        <PendingSubmit className="so-btn so-btn--gold" pendingLabel="Updating…">
                           Update Ticket
-                        </button>
+                        </PendingSubmit>
                       </div>
                     </form>
                     <form className="sup-assign" action={supportStaffAction}>
@@ -864,17 +866,19 @@ export default async function StaffSupportPage({ searchParams }: { searchParams:
                               <input type="text" name="resolutionSummary" maxLength={2000} placeholder="What fixed it?" />
                             </label>
                             <input type="hidden" name="status" value="RESOLVED" />
-                            <button className="so-btn so-btn--blue" name="action" value="status">
+                            <input type="hidden" name="action" value="status" />
+                            <PendingSubmit className="so-btn so-btn--blue" pendingLabel="Resolving…">
                               <CheckCircle2 size={14} /> Mark Resolved
-                            </button>
+                            </PendingSubmit>
                           </>
                         ) : null}
                         {ticket.status === "RESOLVED" ? (
                           <>
                             <input type="hidden" name="status" value="CLOSED" />
-                            <button className="so-btn so-btn--blue" name="action" value="status">
+                            <input type="hidden" name="action" value="status" />
+                            <PendingSubmit className="so-btn so-btn--blue" pendingLabel="Closing…">
                               Close Ticket
-                            </button>
+                            </PendingSubmit>
                           </>
                         ) : null}
                       </div>
@@ -883,9 +887,10 @@ export default async function StaffSupportPage({ searchParams }: { searchParams:
                       <form className="sup-assign" action={supportStaffAction}>
                         <input type="hidden" name="ticketId" value={ticket.id} />
                         <input type="hidden" name="status" value="IN_PROGRESS" />
-                        <button className="so-btn so-btn--line" name="action" value="status">
+                        <input type="hidden" name="action" value="status" />
+                        <PendingSubmit className="so-btn so-btn--line" pendingLabel="Reopening…">
                           Reopen Ticket
-                        </button>
+                        </PendingSubmit>
                       </form>
                     ) : null}
                   </>
@@ -960,9 +965,10 @@ export default async function StaffSupportPage({ searchParams }: { searchParams:
                 <Link href={query(filters, { new: null })} className="so-btn so-btn--line">
                   Cancel
                 </Link>
-                <button className="so-btn so-btn--gold" name="action" value="create-internal">
+                <input type="hidden" name="action" value="create-internal" />
+                <PendingSubmit className="so-btn so-btn--gold" pendingLabel="Creating…">
                   Create Ticket
-                </button>
+                </PendingSubmit>
               </div>
             </form>
           </div>
