@@ -2,6 +2,8 @@
 
 import {
   canUser,
+  childTabKeys,
+  parentTabKey,
   type AppModuleId,
   type PermissionKey,
   type PermissionModule,
@@ -12,7 +14,6 @@ import { useSession } from "next-auth/react";
 import {
   Building2,
   AlertCircle,
-  Check,
   CheckCircle2,
   Clock3,
   Crown,
@@ -162,6 +163,9 @@ export function RetailUsersClient() {
   const canActRetailUsers = canUser(session?.user, "retailUsers", "act");
   /** Admins (or Users managers) may edit custom role permission matrices. */
   const canEditRolePerms = canActRetailUsers || canManageUsers;
+  const showActiveTab = canUser(session?.user, "usersActive", "view");
+  const showPendingTab = canUser(session?.user, "usersPending", "view");
+  const showRolesTab = canUser(session?.user, "usersRoles", "view");
 
   const [stations, setStations] = useState<StationOpt[]>([]);
   const [depots, setDepots] = useState<DepotOpt[]>([]);
@@ -211,7 +215,15 @@ export function RetailUsersClient() {
   const [staffDept, setStaffDept] = useState("Operations");
   const [staffRoleKey, setStaffRoleKey] = useState("system:STANDARD_USER");
 
-  const [tab, setTab] = useState<TabKey>("roles");
+  const [tab, setTab] = useState<TabKey>("active");
+  useEffect(() => {
+    const allowed: TabKey[] = [
+      ...(showActiveTab ? (["active"] as const) : []),
+      ...(showPendingTab ? (["pending"] as const) : []),
+      ...(showRolesTab ? (["roles"] as const) : []),
+    ];
+    if (allowed.length && !allowed.includes(tab)) setTab(allowed[0]);
+  }, [showActiveTab, showPendingTab, showRolesTab, tab]);
   const [pendingQuery, setPendingQuery] = useState("");
   const [activeQuery, setActiveQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("ALL");
@@ -750,20 +762,54 @@ export function RetailUsersClient() {
   function togglePerm(moduleKey: PermissionModule, level: "view" | "act", on: boolean) {
     if (!selectedRole || !canEditRolePerms) return;
     setDraftPerms((prev) => {
-      const viewKey = `${moduleKey}.view` as PermissionKey;
-      const actKey = `${moduleKey}.act` as PermissionKey;
       const set = new Set(prev);
-      if (level === "view") {
-        if (on) set.add(viewKey);
-        else {
-          set.delete(viewKey);
-          set.delete(actKey);
+      const children = childTabKeys(moduleKey);
+      const parent = parentTabKey(moduleKey);
+
+      const add = (key: PermissionModule, lvl: "view" | "act") => {
+        set.add(`${key}.view` as PermissionKey);
+        if (lvl === "act") set.add(`${key}.act` as PermissionKey);
+      };
+      const remove = (key: PermissionModule, lvl: "view" | "act") => {
+        if (lvl === "view") {
+          set.delete(`${key}.view` as PermissionKey);
+          set.delete(`${key}.act` as PermissionKey);
+        } else {
+          set.delete(`${key}.act` as PermissionKey);
         }
+      };
+
+      // Turning a whole tab on: store the parent key and drop redundant child ticks.
+      if (on && children.length) {
+        for (const child of children) remove(child, "view");
+        add(moduleKey, level);
+        return Array.from(set) as PermissionKey[];
+      }
+
+      // Turning a whole tab off: clear parent and every child.
+      if (!on && children.length) {
+        remove(moduleKey, "view");
+        for (const child of children) remove(child, "view");
+        return Array.from(set) as PermissionKey[];
+      }
+
+      // Sub-tab: if the parent whole-tab was on, expand it into the other children first.
+      if (parent && set.has(`${parent}.${level}` as PermissionKey)) {
+        remove(parent, "view");
+        for (const sibling of childTabKeys(parent)) {
+          if (sibling === moduleKey) continue;
+          add(sibling, level === "act" ? "act" : "view");
+          if (level === "view" && set.has(`${parent}.act` as PermissionKey)) add(sibling, "act");
+        }
+      }
+
+      if (level === "view") {
+        if (on) add(moduleKey, "view");
+        else remove(moduleKey, "view");
       } else if (on) {
-        set.add(viewKey);
-        set.add(actKey);
+        add(moduleKey, "act");
       } else {
-        set.delete(actKey);
+        remove(moduleKey, "act");
       }
       return Array.from(set) as PermissionKey[];
     });
@@ -1271,36 +1317,42 @@ export function RetailUsersClient() {
         </div>
 
         <div className="ru-tabs" role="tablist" aria-label="User management">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "active"}
-            className={`ru-tab ${tab === "active" ? "is-active" : ""}`}
-            onClick={() => setTab("active")}
-          >
-            <Users size={15} strokeWidth={1.75} />
-            Active Users ({activeAll.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "pending"}
-            className={`ru-tab ${tab === "pending" ? "is-active" : ""}`}
-            onClick={() => setTab("pending")}
-          >
-            <Clock3 size={15} strokeWidth={1.75} />
-            Pending Invitations ({pendingAll.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "roles"}
-            className={`ru-tab ${tab === "roles" ? "is-active" : ""}`}
-            onClick={() => setTab("roles")}
-          >
-            <Shield size={15} strokeWidth={1.75} />
-            Roles &amp; Permissions
-          </button>
+          {showActiveTab ? (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "active"}
+              className={`ru-tab ${tab === "active" ? "is-active" : ""}`}
+              onClick={() => setTab("active")}
+            >
+              <Users size={15} strokeWidth={1.75} />
+              Active Users ({activeAll.length})
+            </button>
+          ) : null}
+          {showPendingTab ? (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "pending"}
+              className={`ru-tab ${tab === "pending" ? "is-active" : ""}`}
+              onClick={() => setTab("pending")}
+            >
+              <Clock3 size={15} strokeWidth={1.75} />
+              Pending Invitations ({pendingAll.length})
+            </button>
+          ) : null}
+          {showRolesTab ? (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "roles"}
+              className={`ru-tab ${tab === "roles" ? "is-active" : ""}`}
+              onClick={() => setTab("roles")}
+            >
+              <Shield size={15} strokeWidth={1.75} />
+              Roles &amp; Permissions
+            </button>
+          ) : null}
         </div>
 
         {tab === "active" ? (

@@ -1,19 +1,25 @@
 "use client";
 
+import { useState } from "react";
 import {
   APP_MODULES,
+  parentTabKey,
   type AppModuleId,
   type PermissionKey,
   type PermissionModule,
 } from "@/lib/permissions";
+import type { AppModuleTab } from "@/lib/permissions/app-modules";
 import {
   Activity,
   BarChart3,
   Check,
+  ChevronDown,
+  ChevronRight,
   ClipboardList,
   Copy,
   Eye,
   Fuel,
+  Home,
   Info,
   LayoutDashboard,
   Mail,
@@ -79,29 +85,57 @@ function tabIcon(key: PermissionModule) {
   switch (key) {
     case "orders":
     case "dealerOrders":
+    case "depotOrders":
       return <ClipboardList {...props} />;
     case "analytics":
       return <BarChart3 {...props} />;
     case "messaging":
     case "dealerMessaging":
+    case "depotMessaging":
       return <MessageSquare {...props} />;
     case "support":
     case "dealerSupport":
+    case "depotSupport":
       return <Mail {...props} />;
     case "retailUsers":
+    case "usersActive":
+    case "usersPending":
+    case "usersRoles":
       return <Users {...props} />;
     case "settings":
+    case "settingsStations":
+    case "settingsTanks":
+    case "settingsTrucks":
+    case "settingsSystem":
       return <Settings {...props} />;
     case "stockReporting":
     case "dealerStock":
+    case "dealerStockReports":
+    case "dealerStockRecords":
+    case "dealerStockRtt":
+    case "stockReconciliation":
+    case "stockIntelligence":
+    case "stockMonetary":
+    case "stockInventory":
       return <Fuel {...props} />;
     case "adminUsers":
       return <Shield {...props} />;
     case "activity":
       return <Activity {...props} />;
+    case "retailHome":
+      return <Home {...props} />;
     case "dealerDashboard":
     case "depotDashboard":
       return <LayoutDashboard {...props} />;
+    case "dealerSupportNew":
+    case "dealerSupportTickets":
+    case "dealerSupportFaq":
+    case "dealerSupportContact":
+    case "depotSupportNew":
+    case "depotSupportTickets":
+    case "depotSupportFaq":
+    case "depotSupportContact":
+      return <Mail {...props} />;
     case "noteSessions":
     case "noteNotes":
       return <Mic {...props} />;
@@ -111,6 +145,105 @@ function tabIcon(key: PermissionModule) {
     default:
       return <Truck {...props} />;
   }
+}
+
+/** Effective tick: own key, or inheritance from the parent navigation tab. */
+function effectivelyOn(draft: PermissionKey[], key: PermissionModule, level: "view" | "act") {
+  if (draft.includes(`${key}.${level}` as PermissionKey)) return true;
+  const parent = parentTabKey(key);
+  return parent ? draft.includes(`${parent}.${level}` as PermissionKey) : false;
+}
+
+function PermRow({
+  tab,
+  depth,
+  draftPerms,
+  matrixLocked,
+  expanded,
+  onToggleExpand,
+  onToggleTab,
+}: {
+  tab: AppModuleTab;
+  depth: 0 | 1;
+  draftPerms: PermissionKey[];
+  matrixLocked: boolean;
+  expanded: boolean;
+  onToggleExpand?: () => void;
+  onToggleTab: (tabKey: PermissionModule, level: "view" | "act", on: boolean) => void;
+}) {
+  const hasChildren = Boolean(tab.children?.length);
+  const hasView = effectivelyOn(draftPerms, tab.key, "view");
+  const hasAct = tab.levels.includes("act") && effectivelyOn(draftPerms, tab.key, "act");
+  const canWrite = tab.levels.includes("act");
+  const inheritedView = hasView && !draftPerms.includes(`${tab.key}.view` as PermissionKey);
+  const inheritedAct = hasAct && !draftPerms.includes(`${tab.key}.act` as PermissionKey);
+
+  return (
+    <tr className={depth === 1 ? "ru-perm-row--child" : undefined}>
+      <td>
+        <div
+          className={`ru-perm-module ru-perm-module--row ${depth === 1 ? "ru-perm-module--nested" : ""}`}
+          style={depth === 1 ? { paddingLeft: "1.35rem" } : undefined}
+        >
+          {hasChildren ? (
+            <button
+              type="button"
+              className="ru-perm-expand"
+              aria-expanded={expanded}
+              aria-label={expanded ? `Hide ${tab.label} sub-tabs` : `Show ${tab.label} sub-tabs`}
+              onClick={onToggleExpand}
+            >
+              {expanded ? <ChevronDown size={14} strokeWidth={2} /> : <ChevronRight size={14} strokeWidth={2} />}
+            </button>
+          ) : (
+            <span className="ru-perm-expand ru-perm-expand--spacer" aria-hidden />
+          )}
+          <span className="ru-perm-module__icon" aria-hidden>
+            {tabIcon(tab.key)}
+          </span>
+          <div>
+            <strong>{tab.label}</strong>
+            {hasChildren ? (
+              <span className="ru-perm-module__hint">
+                Includes all {tab.children!.length} sections
+              </span>
+            ) : null}
+            {inheritedView || inheritedAct ? (
+              <span className="ru-perm-module__hint">via parent tab</span>
+            ) : null}
+          </div>
+        </div>
+      </td>
+      <td>
+        <button
+          type="button"
+          className={`ru-perm-check ru-perm-check--center ${hasView ? "is-on" : ""} ${inheritedView ? "is-inherited" : ""}`}
+          aria-label={`${tab.label} read`}
+          aria-pressed={hasView}
+          disabled={matrixLocked}
+          onClick={() => onToggleTab(tab.key, "view", !hasView)}
+        >
+          {hasView ? <Check size={11} strokeWidth={3} /> : null}
+        </button>
+      </td>
+      <td>
+        {canWrite ? (
+          <button
+            type="button"
+            className={`ru-perm-check ru-perm-check--center ${hasAct ? "is-on" : ""} ${inheritedAct ? "is-inherited" : ""}`}
+            aria-label={`${tab.label} write`}
+            aria-pressed={hasAct}
+            disabled={matrixLocked}
+            onClick={() => onToggleTab(tab.key, "act", !hasAct)}
+          >
+            {hasAct ? <Check size={11} strokeWidth={3} /> : null}
+          </button>
+        ) : (
+          <span className="ru-perm-na">—</span>
+        )}
+      </td>
+    </tr>
+  );
 }
 
 export function RolePermissionsPanel({
@@ -134,6 +267,7 @@ export function RolePermissionsPanel({
   const accessView = `${appMod.accessKey}.view` as PermissionKey;
   const moduleAllowed = draftPerms.includes(accessView);
   const matrixLocked = !canEdit || !moduleAllowed;
+  const [openTabs, setOpenTabs] = useState<Record<string, boolean>>({});
 
   return (
     <>
@@ -283,54 +417,40 @@ export function RolePermissionsPanel({
                 </td>
               </tr>
             ) : (
-              appMod.tabs.map((tab) => {
-                const viewKey = `${tab.key}.view` as PermissionKey;
-                const actKey = `${tab.key}.act` as PermissionKey;
-                const hasView = draftPerms.includes(viewKey);
-                const hasAct = tab.levels.includes("act") && draftPerms.includes(actKey);
-                const canWrite = tab.levels.includes("act");
-                return (
-                  <tr key={tab.key}>
-                    <td>
-                      <div className="ru-perm-module ru-perm-module--row">
-                        <span className="ru-perm-module__icon" aria-hidden>
-                          {tabIcon(tab.key)}
-                        </span>
-                        <div>
-                          <strong>{tab.label}</strong>
-                        </div>
-                      </div>
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className={`ru-perm-check ru-perm-check--center ${hasView ? "is-on" : ""}`}
-                        aria-label={`${tab.label} read`}
-                        aria-pressed={hasView}
-                        disabled={matrixLocked}
-                        onClick={() => onToggleTab(tab.key, "view", !hasView)}
-                      >
-                        {hasView ? <Check size={11} strokeWidth={3} /> : null}
-                      </button>
-                    </td>
-                    <td>
-                      {canWrite ? (
-                        <button
-                          type="button"
-                          className={`ru-perm-check ru-perm-check--center ${hasAct ? "is-on" : ""}`}
-                          aria-label={`${tab.label} write`}
-                          aria-pressed={hasAct}
-                          disabled={matrixLocked}
-                          onClick={() => onToggleTab(tab.key, "act", !hasAct)}
-                        >
-                          {hasAct ? <Check size={11} strokeWidth={3} /> : null}
-                        </button>
-                      ) : (
-                        <span className="ru-perm-na">—</span>
-                      )}
-                    </td>
-                  </tr>
-                );
+              appMod.tabs.flatMap((tab) => {
+                const expanded = openTabs[tab.key] ?? Boolean(tab.children?.length);
+                const rows = [
+                  <PermRow
+                    key={tab.key}
+                    tab={tab}
+                    depth={0}
+                    draftPerms={draftPerms}
+                    matrixLocked={matrixLocked}
+                    expanded={expanded}
+                    onToggleExpand={
+                      tab.children?.length
+                        ? () => setOpenTabs((prev) => ({ ...prev, [tab.key]: !expanded }))
+                        : undefined
+                    }
+                    onToggleTab={onToggleTab}
+                  />,
+                ];
+                if (expanded && tab.children?.length) {
+                  for (const child of tab.children) {
+                    rows.push(
+                      <PermRow
+                        key={child.key}
+                        tab={child}
+                        depth={1}
+                        draftPerms={draftPerms}
+                        matrixLocked={matrixLocked}
+                        expanded={false}
+                        onToggleTab={onToggleTab}
+                      />,
+                    );
+                  }
+                }
+                return rows;
               })
             )}
           </tbody>

@@ -183,6 +183,20 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-08 — Migrate live DB: User.staffRoleTemplateId
+
+- Schema already had nullable `User.staffRoleTemplateId` → `StaffRoleTemplate` (Roles invite WIP); live Neon lacked the column, so `prisma generate` + credentials `findFirst` broke localhost staff login against prod.
+- Added `@@index([staffRoleTemplateId])` and migration `prisma/migrations/20261208120000_user_staff_role_template/` (nullable column + FK ON DELETE SET NULL + index).
+- Applied via `production:migrate:preflight` then `TRI_ALLOW_PRODUCTION_MIGRATE=1 production:migrate:deploy` against `ep-quiet-wildflower-zaag2pmh`. Verified column present and full `user.findFirst` succeeds for ACTIVE SUPER_ADMIN.
+
+### 2026-12-08 — Roles matrix: modules, tabs, and sections
+
+- Catalog (`app-modules.ts`): Settings → System; Dealer/Depot Support → Raise / My Tickets / FAQ / Contact; nested Stock/Users/Settings already present.
+- Roles UI: clearer “Includes all N sections” parent hint + child row inset; expand defaults unchanged.
+- Enforcement: Users sub-tabs, Settings System + station/tank `.act` child keys, Stock Sale sections, middleware `canViewNavTab(settings)`, Depot Support sections for INTERNAL staff.
+- Tests: `catalog-coverage.test.ts` asserts live nav keys exist in the catalog; inheritance tests for parent/child grants.
+- Branch: `feature/user-role-fixes` (no push).
+
 ### 2026-12-07 — Event-driven view loader (system-wide)
 
 - **Why:** the loader decided "arrived" from DOM heuristics (`contentSignature`, URL change, a patched `fetch`, any tab click), so it could leave before the destination rendered or hang on same-URL refreshes.

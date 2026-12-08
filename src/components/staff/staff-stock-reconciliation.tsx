@@ -53,6 +53,8 @@ export type StaffStationOption = {
 
 export type StaffReconViewModel = {
   section: "reconciliation" | "intelligence" | "monetary";
+  /** Sections this role may open; defaults to all three when omitted. */
+  allowedSections?: Array<"reconciliation" | "intelligence" | "monetary">;
   stationId: string;
   stationName: string;
   dealerName: string;
@@ -262,48 +264,42 @@ export function StaffStockReconciliationDashboard(props: StaffReconViewModel) {
 
       <div className="ssr-wrap">
         <nav className="ssr-sections" aria-label="Stock Sale Reporting sections">
-          <Link
-            href={buildHref(pathname, searchParams, { ...sectionQs, section: "reconciliation" })}
-            className={`ssr-section${props.section === "reconciliation" ? " is-active" : ""}`}
-          >
-            <span className="ssr-section__ico" aria-hidden>
-              <ClipboardList size={18} />
-            </span>
-            <span>
-              <p className="ssr-section__title">Stock Reconciliation</p>
-              <p className="ssr-section__sub">
-                Daily, weekly, monthly or custom stock reports and variances.
-              </p>
-            </span>
-          </Link>
-          <Link
-            href={buildHref(pathname, searchParams, { ...sectionQs, section: "intelligence" })}
-            className={`ssr-section${props.section === "intelligence" ? " is-active" : ""}`}
-          >
-            <span className="ssr-section__ico" aria-hidden>
-              <Fuel size={18} />
-            </span>
-            <span>
-              <p className="ssr-section__title">Stock Intelligence</p>
-              <p className="ssr-section__sub">
-                Tank levels, sales targets, projections and replenishment alerts.
-              </p>
-            </span>
-          </Link>
-          <Link
-            href={buildHref(pathname, searchParams, { ...sectionQs, section: "monetary" })}
-            className={`ssr-section${props.section === "monetary" ? " is-active" : ""}`}
-          >
-            <span className="ssr-section__ico" aria-hidden>
-              <BarChart3 size={18} />
-            </span>
-            <span>
-              <p className="ssr-section__title">Monetary Sales</p>
-              <p className="ssr-section__sub">
-                Revenue, collections, targets and performance analysis.
-              </p>
-            </span>
-          </Link>
+          {(props.allowedSections ?? ["reconciliation", "intelligence", "monetary"]).map((key) => {
+            const meta =
+              key === "reconciliation"
+                ? {
+                    Icon: ClipboardList,
+                    title: "Stock Reconciliation",
+                    sub: "Daily, weekly, monthly or custom stock reports and variances.",
+                  }
+                : key === "intelligence"
+                  ? {
+                      Icon: Fuel,
+                      title: "Stock Intelligence",
+                      sub: "Tank levels, sales targets, projections and replenishment alerts.",
+                    }
+                  : {
+                      Icon: BarChart3,
+                      title: "Monetary Sales",
+                      sub: "Revenue, collections, targets and performance analysis.",
+                    };
+            const Icon = meta.Icon;
+            return (
+              <Link
+                key={key}
+                href={buildHref(pathname, searchParams, { ...sectionQs, section: key })}
+                className={`ssr-section${props.section === key ? " is-active" : ""}`}
+              >
+                <span className="ssr-section__ico" aria-hidden>
+                  <Icon size={18} />
+                </span>
+                <span>
+                  <p className="ssr-section__title">{meta.title}</p>
+                  <p className="ssr-section__sub">{meta.sub}</p>
+                </span>
+              </Link>
+            );
+          })}
         </nav>
 
         <div className="ssr-body">

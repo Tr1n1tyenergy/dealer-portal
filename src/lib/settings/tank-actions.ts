@@ -52,7 +52,7 @@ async function pumpsHaveHistory(
 
 async function requireSettingsAct() {
   const session = await requireInternal();
-  if (!canUser(session.user, "settings", "act")) {
+  if (!canUser(session.user, "settingsTanks", "act")) {
     throw new Error("You do not have permission to manage tanks.");
   }
   return session;

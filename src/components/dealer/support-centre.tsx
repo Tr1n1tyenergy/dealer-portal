@@ -130,14 +130,26 @@ export function SupportCentre({
   orders,
   initialSection = "tickets",
   initialDepartment,
+  /** When set (INTERNAL staff templates), only these Support Centre sections are shown. */
+  allowedSections,
 }: {
   identity: DealerIdentity;
   orders: OrderOption[];
   initialSection?: SupportSection;
   initialDepartment?: SupportDepartment;
+  allowedSections?: SupportSection[];
 }) {
   const router = useTrackedRouter();
-  const [section, setSection] = useState<SupportSection>(initialSection);
+  const sectionAllowed = (s: SupportSection) => !allowedSections || allowedSections.includes(s);
+  const firstAllowed = (): SupportSection => {
+    for (const s of ["tickets", "new", "faq", "contact"] as const) {
+      if (sectionAllowed(s)) return s;
+    }
+    return "tickets";
+  };
+  const [section, setSection] = useState<SupportSection>(
+    sectionAllowed(initialSection) ? initialSection : firstAllowed(),
+  );
   const [raiseDepartment, setRaiseDepartment] = useState<SupportDepartment | "">(
     initialDepartment ?? "",
   );
@@ -227,6 +239,7 @@ export function SupportCentre({
   }
 
   function goSection(next: SupportSection) {
+    if (!sectionAllowed(next)) return;
     if (next !== "new") setRaiseDepartment("");
     setSection(next);
     syncUrl(next, next === "new" ? raiseDepartment : "");
@@ -268,39 +281,47 @@ export function SupportCentre({
 
       <div className="ds__workspace">
       <nav className="ds__nav" aria-label="Support sections">
-        <button type="button" className="ds__nav-cta" onClick={() => goNew()}>
-          <PlusSquare size={16} strokeWidth={2} />
-          Raise a New Ticket
-        </button>
-        <button
-          type="button"
-          className={`ds__nav-item ${section === "tickets" ? "is-active" : ""}`}
-          onClick={() => goSection("tickets")}
-        >
-          <Ticket size={16} strokeWidth={2} />
-          My Tickets
-          <span className="ds__nav-badge">{counts.total}</span>
-        </button>
-        <button
-          type="button"
-          className={`ds__nav-item ds__nav-item--wrap ${section === "faq" ? "is-active" : ""}`}
-          onClick={() => goSection("faq")}
-        >
-          <CircleHelp size={16} strokeWidth={2} />
-          <span>
-            Frequently Asked
-            <br />
-            Questions
-          </span>
-        </button>
-        <button
-          type="button"
-          className={`ds__nav-item ${section === "contact" ? "is-active" : ""}`}
-          onClick={() => goSection("contact")}
-        >
-          <Phone size={16} strokeWidth={2} />
-          Contact Trinity
-        </button>
+        {sectionAllowed("new") ? (
+          <button type="button" className="ds__nav-cta" onClick={() => goNew()}>
+            <PlusSquare size={16} strokeWidth={2} />
+            Raise a New Ticket
+          </button>
+        ) : null}
+        {sectionAllowed("tickets") ? (
+          <button
+            type="button"
+            className={`ds__nav-item ${section === "tickets" ? "is-active" : ""}`}
+            onClick={() => goSection("tickets")}
+          >
+            <Ticket size={16} strokeWidth={2} />
+            My Tickets
+            <span className="ds__nav-badge">{counts.total}</span>
+          </button>
+        ) : null}
+        {sectionAllowed("faq") ? (
+          <button
+            type="button"
+            className={`ds__nav-item ds__nav-item--wrap ${section === "faq" ? "is-active" : ""}`}
+            onClick={() => goSection("faq")}
+          >
+            <CircleHelp size={16} strokeWidth={2} />
+            <span>
+              Frequently Asked
+              <br />
+              Questions
+            </span>
+          </button>
+        ) : null}
+        {sectionAllowed("contact") ? (
+          <button
+            type="button"
+            className={`ds__nav-item ${section === "contact" ? "is-active" : ""}`}
+            onClick={() => goSection("contact")}
+          >
+            <Phone size={16} strokeWidth={2} />
+            Contact Trinity
+          </button>
+        ) : null}
       </nav>
 
       <section className="ds__main">

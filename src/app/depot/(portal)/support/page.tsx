@@ -16,6 +16,8 @@ import {
   Ticket,
 } from "lucide-react";
 import { resolveActorDepot } from "@/lib/depots/catalog";
+import { canUser } from "@/lib/permissions";
+import { DEPOT_SUPPORT_SECTION_PERMS } from "@/lib/permissions/support-sections";
 import { requireDepot } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { createTicket } from "@/lib/support/service";
@@ -119,10 +121,19 @@ export default async function DepotSupportPage({
   const session = await requireDepot();
   const depot = await resolveActorDepot(session.user.depotId);
   const params = await searchParams;
-  const section: Section =
+  const isInternalStaff = session.user.accountType === "INTERNAL";
+  const allowedSections: Section[] = (() => {
+    if (!isInternalStaff) return ["new", "tickets", "faq", "contact"];
+    const allowed = (["new", "tickets", "faq", "contact"] as const).filter((key) =>
+      canUser(session.user, DEPOT_SUPPORT_SECTION_PERMS[key], "view"),
+    );
+    return allowed.length ? [...allowed] : ["tickets"];
+  })();
+  const requested: Section =
     params.section === "new" || params.section === "faq" || params.section === "contact"
       ? params.section
       : "tickets";
+  const section: Section = allowedSections.includes(requested) ? requested : allowedSections[0];
   const statusFilter = (params.status || "ALL").toUpperCase();
   const q = (params.q || "").trim();
   const category = (params.category || "").trim().toUpperCase();
@@ -219,31 +230,39 @@ export default async function DepotSupportPage({
 
         <div className="dp-support__grid">
           <aside className="dp-support__nav" aria-label="Support navigation">
-            <Link href={hrefFor({ section: "new" })} className="dp-support__nav-raise">
-              <Plus size={16} strokeWidth={2.4} aria-hidden />
-              Raise a New Ticket
-            </Link>
-            <Link
-              href={hrefFor({})}
-              className={cn("dp-support__nav-item", section === "tickets" && "is-active")}
-            >
-              <Ticket size={16} strokeWidth={2} aria-hidden />
-              <span>My Tickets ({counts.total})</span>
-            </Link>
-            <Link
-              href={hrefFor({ section: "faq" })}
-              className={cn("dp-support__nav-item", section === "faq" && "is-active")}
-            >
-              <HelpCircle size={16} strokeWidth={2} aria-hidden />
-              <span>Frequently Asked Questions</span>
-            </Link>
-            <Link
-              href={hrefFor({ section: "contact" })}
-              className={cn("dp-support__nav-item", section === "contact" && "is-active")}
-            >
-              <Phone size={16} strokeWidth={2} aria-hidden />
-              <span>Contact Trinity</span>
-            </Link>
+            {allowedSections.includes("new") ? (
+              <Link href={hrefFor({ section: "new" })} className="dp-support__nav-raise">
+                <Plus size={16} strokeWidth={2.4} aria-hidden />
+                Raise a New Ticket
+              </Link>
+            ) : null}
+            {allowedSections.includes("tickets") ? (
+              <Link
+                href={hrefFor({})}
+                className={cn("dp-support__nav-item", section === "tickets" && "is-active")}
+              >
+                <Ticket size={16} strokeWidth={2} aria-hidden />
+                <span>My Tickets ({counts.total})</span>
+              </Link>
+            ) : null}
+            {allowedSections.includes("faq") ? (
+              <Link
+                href={hrefFor({ section: "faq" })}
+                className={cn("dp-support__nav-item", section === "faq" && "is-active")}
+              >
+                <HelpCircle size={16} strokeWidth={2} aria-hidden />
+                <span>Frequently Asked Questions</span>
+              </Link>
+            ) : null}
+            {allowedSections.includes("contact") ? (
+              <Link
+                href={hrefFor({ section: "contact" })}
+                className={cn("dp-support__nav-item", section === "contact" && "is-active")}
+              >
+                <Phone size={16} strokeWidth={2} aria-hidden />
+                <span>Contact Trinity</span>
+              </Link>
+            ) : null}
           </aside>
 
           <section className="dp-support__main">

@@ -8,7 +8,7 @@ import { signOut } from "next-auth/react";
 import { Bell, ChevronDown, KeyRound, LogOut, Search } from "lucide-react";
 import { ModuleSwitcher } from "@/components/staff/module-switcher";
 import { fitCount } from "@/lib/nav/fit";
-import { canUser, type StaffUser } from "@/lib/permissions";
+import { canAccessRetail, canUser, canViewNavTab, type StaffUser } from "@/lib/permissions";
 import { AccessibilityMenu } from "@/components/a11y/accessibility-menu";
 import { cn } from "@/lib/utils";
 import "./staff-portal.css";
@@ -178,18 +178,18 @@ export function StaffPortalShell({
     return (bits[0]?.[0] ?? "S").toUpperCase();
   })();
 
+  const showHome = canViewNavTab(user, "retailHome") || canAccessRetail(user);
   const showOrders = canUser(user, "orders", "view");
   const showAnalytics = canUser(user, "analytics", "view");
   const showMessages = canUser(user, "messaging", "view");
   const showSupport = canUser(user, "support", "view");
-  const showUsers = canUser(user, "retailUsers", "view");
-  const showSettings = canUser(user, "settings", "view");
-  const showStockReporting =
-    canUser(user, "stockReporting", "view") || showAnalytics || showOrders;
-  const showStockInventory = showOrders || showSettings;
+  const showUsers = canViewNavTab(user, "retailUsers");
+  const showSettings = canViewNavTab(user, "settings");
+  const showStockReporting = canViewNavTab(user, "stockReporting");
+  const showStockInventory = canUser(user, "stockInventory", "view");
 
   const navItems: NavItem[] = [
-    { key: "home", href: "/intelligence/retail", label: "Home" },
+    showHome && { key: "home", href: "/intelligence/retail", label: "Home" },
     showOrders && { key: "orders", href: "/intelligence/retail/orders", label: "Orders" },
     showAnalytics && { key: "analytics", href: "/intelligence/retail/analytics", label: "Analytics" },
     showMessages && { key: "messages", href: "/intelligence/retail/messaging", label: "Messages" },

@@ -16,7 +16,7 @@ const patchSchema = z.object({
   description: z.string().max(500).optional().nullable(),
   permissions: z
     .array(z.string())
-    .max(40)
+    .max(PERMISSION_KEYS.length)
     .optional()
     .transform((keys) =>
       keys === undefined

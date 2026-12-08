@@ -10,13 +10,27 @@ import {
   APP_MODULES,
   accessKeyForAppModule,
   appModuleIdForTab,
+  childTabKeys,
+  parentTabKey,
+  walkAppModuleTabs,
   type AppModuleId,
 } from "@/lib/permissions/app-modules";
 
 export type { AppModuleId } from "@/lib/permissions/app-modules";
-export { APP_MODULES, appModuleById, accessKeyForAppModule } from "@/lib/permissions/app-modules";
+export {
+  APP_MODULES,
+  appModuleById,
+  accessKeyForAppModule,
+  catalogPermissionModules,
+  childTabKeys,
+  parentTabKey,
+  walkAppModuleTabs,
+} from "@/lib/permissions/app-modules";
 
-/** Retail / admin tabs (legacy) + app-module access gates + portal-specific tabs. */
+/**
+ * Every grantable surface: app-module gates, navigation tabs, and nested sub-tabs.
+ * Keep in sync with APP_MODULES (catalog is the UI source of truth).
+ */
 export type PermissionModule =
   | "analytics"
   | "orders"
@@ -27,6 +41,18 @@ export type PermissionModule =
   | "activity"
   | "settings"
   | "stockReporting"
+  | "retailHome"
+  | "stockInventory"
+  | "settingsStations"
+  | "settingsTanks"
+  | "settingsTrucks"
+  | "settingsSystem"
+  | "stockReconciliation"
+  | "stockIntelligence"
+  | "stockMonetary"
+  | "usersActive"
+  | "usersPending"
+  | "usersRoles"
   | "accessDealer"
   | "accessRetail"
   | "accessDepot"
@@ -36,8 +62,22 @@ export type PermissionModule =
   | "dealerOrders"
   | "dealerMessaging"
   | "dealerSupport"
+  | "dealerSupportNew"
+  | "dealerSupportTickets"
+  | "dealerSupportFaq"
+  | "dealerSupportContact"
   | "dealerStock"
+  | "dealerStockReports"
+  | "dealerStockRecords"
+  | "dealerStockRtt"
   | "depotDashboard"
+  | "depotOrders"
+  | "depotMessaging"
+  | "depotSupport"
+  | "depotSupportNew"
+  | "depotSupportTickets"
+  | "depotSupportFaq"
+  | "depotSupportContact"
   | "noteSessions"
   | "noteNotes"
   | "presDecks"
@@ -76,17 +116,17 @@ export const PERMISSION_MODULES: {
   { key: "activity", label: "Activity Logs", levels: ["view", "act"], portal: "admin" },
 ];
 
-/** Every grantable key (access gates + all module tabs). */
+/** Every grantable key (access gates + all tabs + sub-tabs). */
 export const PERMISSION_KEYS: PermissionKey[] = (() => {
   const keys: PermissionKey[] = [];
   for (const mod of APP_MODULES) {
     keys.push(`${mod.accessKey}.view` as PermissionKey, `${mod.accessKey}.act` as PermissionKey);
-    for (const tab of mod.tabs) {
-      for (const level of tab.levels) {
-        keys.push(`${tab.key}.${level}` as PermissionKey);
-      }
-    }
   }
+  walkAppModuleTabs((tab) => {
+    for (const level of tab.levels) {
+      keys.push(`${tab.key}.${level}` as PermissionKey);
+    }
+  });
   return keys;
 })();
 
@@ -105,6 +145,8 @@ export function normalizePermissionKeys(keys: readonly string[]): PermissionKey[
 }
 
 const RETAIL_TAB_DEFAULTS: PermissionKey[] = [
+  "retailHome.view",
+  "retailHome.act",
   "analytics.view",
   "analytics.act",
   "orders.view",
@@ -115,6 +157,8 @@ const RETAIL_TAB_DEFAULTS: PermissionKey[] = [
   "support.act",
   "stockReporting.view",
   "stockReporting.act",
+  "stockInventory.view",
+  "stockInventory.act",
 ];
 
 const NOTE_PRES_DEFAULTS: PermissionKey[] = [
@@ -203,6 +247,16 @@ function rawGrants(user: StaffUser, module: PermissionModule, level: PermissionL
   return level === "view" || grants(user, `${module}.act`);
 }
 
+/**
+ * Direct grant or inheritance from the parent navigation tab.
+ * A whole-tab tick (e.g. settings.view) covers every sub-tab under it.
+ */
+function effectiveGrants(user: StaffUser, module: PermissionModule, level: PermissionLevel): boolean {
+  if (rawGrants(user, module, level)) return true;
+  const parent = parentTabKey(module);
+  return parent ? rawGrants(user, parent, level) : false;
+}
+
 /** Whether the role may open an application module (independent of tab ticks). */
 export function canAccessAppModule(user: StaffUser | null | undefined, moduleId: AppModuleId): boolean {
   if (!user || user.accountType !== "INTERNAL") return false;
@@ -211,7 +265,7 @@ export function canAccessAppModule(user: StaffUser | null | undefined, moduleId:
 
 /**
  * Whether a staff member may view or act on a permission module/tab: parent app-module access
- * (when applicable), then role default, then Allow, then Deny (wins).
+ * (when applicable), then role default / Allow / Deny, then inheritance from a parent tab.
  */
 export function canUser(user: StaffUser | null | undefined, module: PermissionModule, level: PermissionLevel): boolean {
   if (!user || user.accountType !== "INTERNAL") return false;
@@ -222,15 +276,23 @@ export function canUser(user: StaffUser | null | undefined, module: PermissionMo
     if (parent && !canAccessAppModule(user, parent)) return false;
   }
 
-  return rawGrants(user, module, level);
+  return effectiveGrants(user, module, level);
+}
+
+/**
+ * A parent navigation tab is visible when it is granted, or when any of its sub-tabs is.
+ * Use this for header nav items that contain nested sections (Settings, Users, Stock Sale Reporting).
+ */
+export function canViewNavTab(user: StaffUser | null | undefined, module: PermissionModule): boolean {
+  if (canUser(user, module, "view")) return true;
+  return childTabKeys(module).some((child) => canUser(user, child, "view"));
 }
 
 /** The Retail Interface opens when Retail module access is on and at least one retail tab is viewable. */
 export function canAccessRetail(user: StaffUser | null | undefined): boolean {
   if (!canAccessAppModule(user, "retail")) return false;
-  return (
-    ["analytics", "orders", "messaging", "support", "retailUsers", "stockReporting", "settings"] as const
-  ).some((m) => canUser(user, m, "view"));
+  const retail = APP_MODULES.find((m) => m.id === "retail");
+  return Boolean(retail?.tabs.some((t) => canViewNavTab(user, t.key)));
 }
 
 /** Count of app modules with access enabled for a permission key list (Roles sidebar). */

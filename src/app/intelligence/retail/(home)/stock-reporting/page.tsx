@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { canUser } from "@/lib/permissions";
+import { canUser, canViewNavTab } from "@/lib/permissions";
 import { requireInternal } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import {
@@ -926,18 +926,33 @@ async function loadView(
   };
 }
 
+const STOCK_SECTION_PERM = {
+  reconciliation: "stockReconciliation",
+  intelligence: "stockIntelligence",
+  monetary: "stockMonetary",
+} as const;
+
 export default async function StaffStockReportingPage({
   searchParams,
 }: {
   searchParams: Promise<Search>;
 }) {
   const session = await requireInternal();
-  if (!canUser(session.user, "analytics", "view") && !canUser(session.user, "orders", "view")) {
+  if (!canViewNavTab(session.user, "stockReporting")) {
     redirect("/intelligence/retail");
   }
 
-  const params = await searchParams;
-  const view = await loadView(params, session.user);
+  const allowedSections = (
+    ["reconciliation", "intelligence", "monetary"] as const
+  ).filter((section) => canUser(session.user, STOCK_SECTION_PERM[section], "view"));
+  if (allowedSections.length === 0) redirect("/intelligence/retail");
 
-  return <StaffStockReconciliationDashboard {...view} />;
+  const params = await searchParams;
+  const requested = parseSection(params.section);
+  const section = allowedSections.includes(requested) ? requested : allowedSections[0];
+  const view = await loadView({ ...params, section }, session.user);
+
+  return (
+    <StaffStockReconciliationDashboard {...view} section={section} allowedSections={[...allowedSections]} />
+  );
 }

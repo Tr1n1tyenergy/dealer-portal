@@ -27,6 +27,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Settings,
   Trash2,
   Truck,
   X,
@@ -205,6 +206,12 @@ const NAV: Array<{
     desc: "View system activity by all users.",
     icon: FileText,
   },
+  {
+    id: "system",
+    title: "System",
+    desc: "Environment and stored platform settings.",
+    icon: Settings,
+  },
 ];
 
 export function PlatformSettingsClient({
@@ -214,6 +221,7 @@ export function PlatformSettingsClient({
   driversError = null,
   canAct,
   canViewActivity,
+  allowedTabs,
   activityFilterOptions = null,
   activityInitial = null,
   system,
@@ -225,6 +233,8 @@ export function PlatformSettingsClient({
   driversError?: string | null;
   canAct: boolean;
   canViewActivity: boolean;
+  /** Sub-tabs this role may open. Defaults to all published NAV items. */
+  allowedTabs?: SettingsTab[];
   activityFilterOptions?: ActivityFilterOptions | null;
   activityInitial?: {
     rows: ActivityLogRow[];
@@ -237,6 +247,7 @@ export function PlatformSettingsClient({
   initialTab?: SettingsTab;
 }) {
   const router = useTrackedRouter();
+  const navItems = NAV.filter((item) => !allowedTabs || allowedTabs.includes(item.id));
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   useEffect(() => {
     setTab(initialTab);
@@ -522,7 +533,7 @@ export function PlatformSettingsClient({
   return (
     <div className="ps-workspace">
       <nav className="ps-nav" aria-label="Settings modules">
-        {NAV.map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
           return (
             <button
