@@ -46,7 +46,6 @@ export type PermissionModule =
   | "settingsStations"
   | "settingsTanks"
   | "settingsTrucks"
-  | "settingsSystem"
   | "stockReconciliation"
   | "stockIntelligence"
   | "stockMonetary"

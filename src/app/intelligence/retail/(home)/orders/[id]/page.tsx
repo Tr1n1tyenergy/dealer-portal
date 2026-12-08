@@ -28,6 +28,7 @@ import { StaffOrderActions, type StaffWaitingPayment } from "@/components/staff/
 import { OrderTransportPanel } from "@/components/orders/order-transport";
 import { transportFromOrder } from "@/lib/orders/transport";
 import { OrderLiveRefresh } from "@/components/orders/order-live-refresh";
+import { stationDisplayName } from "@/lib/stations/display";
 import "@/app/intelligence/retail/staff-orders.css";
 
 /** Book order / auto-resume may call Odoo fulfill; keep above the platform default 60s. */
@@ -90,6 +91,7 @@ export default async function StaffOrderDetailsPage({
       dealerOrganization: { select: { name: true, users: { where: { status: "ACTIVE" }, select: { email: true }, take: 1 } } },
       station: { select: { name: true, tradingName: true } },
       depot: { select: { name: true } },
+      createdBy: { select: { email: true } },
       lines: true,
       transports: { orderBy: { position: "asc" } },
       proforma: true,
@@ -113,7 +115,8 @@ export default async function StaffOrderDetailsPage({
     .filter((p) => p.status === "SUBMITTED" || p.status === "VERIFICATION")
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   const odooPayments = odooPaymentsEnabled();
-  const contact = order.dealerOrganization.users[0] ?? null;
+  const contactEmail = order.createdBy.email || order.dealerOrganization.users[0]?.email || null;
+  const stationName = stationDisplayName(order.station);
   // Include KRA_INVOICE_RECEIVED even when docs already exist — status may still need DEPOT_DOCS_RECEIVED.
   const bookingReady = ["PAYMENT_CONFIRMED", "ORDER_BOOKED", "WAITING_KRA_INVOICE", "KRA_INVOICE_RECEIVED"].includes(
     order.status
@@ -141,7 +144,7 @@ export default async function StaffOrderDetailsPage({
           </div>
           <div className="so-hero__meta">
             <span><Building2 size={14} /> {order.dealerOrganization.name}</span>
-            <span><MapPin size={14} /> {order.station.tradingName || order.station.name}</span>
+            <span><MapPin size={14} /> {stationName}</span>
             <span><Calendar size={14} /> Order date: {when(order.createdAt)}</span>
           </div>
         </div>
@@ -286,8 +289,8 @@ export default async function StaffOrderDetailsPage({
                     <div className="so-card__head"><span className="so-ico"><Building2 size={15} /></span> Dealer &amp; Station Details</div>
                     <dl className="sod-kv sod-kv--roomy">
                       <div><dt>Dealer</dt><dd>{order.dealerOrganization.name}</dd></div>
-                      <div><dt>Station</dt><dd>{order.station.tradingName || order.station.name}</dd></div>
-                      <div><dt>Email</dt><dd>{contact?.email || "Not provided"}</dd></div>
+                      <div><dt>Station</dt><dd>{stationName}</dd></div>
+                      <div><dt>Email</dt><dd>{contactEmail || "Not provided"}</dd></div>
                       <div><dt>Depot</dt><dd>{order.depot?.name ?? "Not assigned"}</dd></div>
                       {order.truckRegistration ? <div><dt>Truck</dt><dd>{order.truckRegistration}</dd></div> : null}
                       {order.driverName ? <div><dt>Driver</dt><dd>{order.driverName}</dd></div> : null}

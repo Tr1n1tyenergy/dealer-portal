@@ -12,6 +12,7 @@ import { bankAccountByNumber, paymentTotals, toCents } from "@/lib/orders/paymen
 import { canUser } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireInternal } from "@/lib/session";
+import { stationDisplayName } from "@/lib/stations/display";
 import "@/app/intelligence/retail/staff-orders.css";
 
 /** Confirm & Receipt awaits book → KRA → depot docs in one request (Odoo fulfill can exceed 60s). */
@@ -99,7 +100,7 @@ export default async function PaymentReviewPage({
   const totals = paymentTotals(order.proforma?.amount ?? order.amountDue, order.payments);
   const thisCents = toCents(selected.amount) ?? 0;
   const back = `/intelligence/retail/orders/${order.id}`;
-  const station = order.station.tradingName || order.station.name;
+  const station = stationDisplayName(order.station);
   const mappingNote = automatic
     ? "These values will be posted in Odoo. You can change the amount, currency, bank reference and journal before confirming."
     : "These values are a preview. Automatic posting is currently unavailable.";

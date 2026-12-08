@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { PageLoader } from "@/components/ui/brand-loaders";
 import { canUser, canViewNavTab, type PermissionModule } from "@/lib/permissions";
-import { prisma } from "@/lib/prisma";
 import { requireInternal } from "@/lib/session";
 import { listDealerOptions, listStationsForPricing } from "@/lib/settings/stations-pricing";
 import { getOdooClient } from "@/lib/integrations/odoo/client";
@@ -16,8 +15,9 @@ const TAB_PERM: Record<SettingsTab, PermissionModule> = {
   tanks: "settingsTanks",
   trucks: "settingsTrucks",
   activity: "activity",
-  system: "settingsSystem",
 };
+
+const ALL_TABS = ["stations", "tanks", "trucks", "activity"] as const satisfies readonly SettingsTab[];
 
 export default function PlatformSettingsPage({
   searchParams,
@@ -41,14 +41,12 @@ async function PlatformSettingsContent({
 
   const sp = (await searchParams) ?? {};
   const tabRaw = typeof sp.tab === "string" ? sp.tab : "stations";
-  const requested = (
-    ["stations", "tanks", "trucks", "activity", "system"].includes(tabRaw) ? tabRaw : "stations"
-  ) as SettingsTab;
+  const requested = (ALL_TABS.includes(tabRaw as SettingsTab) ? tabRaw : "stations") as SettingsTab;
 
   const canSee = (tab: SettingsTab) => canUser(session.user, TAB_PERM[tab], "view");
   const canActTab = (tab: SettingsTab) => canUser(session.user, TAB_PERM[tab], "act");
 
-  const allowedTabs = (["stations", "tanks", "trucks", "activity", "system"] as const).filter((t) => canSee(t));
+  const allowedTabs = ALL_TABS.filter((t) => canSee(t));
   if (allowedTabs.length === 0) redirect("/intelligence/retail");
 
   const initialTab = (canSee(requested) ? requested : allowedTabs[0]) as SettingsTab;
@@ -56,9 +54,8 @@ async function PlatformSettingsContent({
   const needStations = initialTab === "stations" || initialTab === "tanks";
   const needTrucks = initialTab === "trucks";
   const needActivity = initialTab === "activity" && canViewActivity;
-  const needSystem = initialTab === "system" && canSee("system");
 
-  const [stations, dealers, driverLoad, storedSettings, activityBundle] = await Promise.all([
+  const [stations, dealers, driverLoad, activityBundle] = await Promise.all([
     needStations ? listStationsForPricing() : Promise.resolve([]),
     needStations ? listDealerOptions() : Promise.resolve([]),
     needTrucks
@@ -70,9 +67,6 @@ async function PlatformSettingsContent({
             driversError: "Driver records could not be loaded from Odoo. Refresh and try again.",
           }))
       : Promise.resolve({ drivers: [], driversError: null as string | null }),
-    needSystem
-      ? prisma.systemSetting.findMany({ orderBy: { key: "asc" }, select: { key: true, value: true } })
-      : Promise.resolve([]),
     needActivity
       ? Promise.all([
           listActivityFilterOptions(),
@@ -103,10 +97,6 @@ async function PlatformSettingsContent({
           activityFilterOptions={activityBundle?.filterOptions ?? null}
           activityInitial={activityBundle?.initial ?? null}
           initialTab={initialTab}
-          system={{
-            resendConfigured: Boolean(process.env.RESEND_API_KEY),
-            storedSettings,
-          }}
         />
       </div>
     </div>

@@ -5,6 +5,7 @@ import { renderPaymentConfirmationPdf } from "@/lib/orders/booked-docs-pdf";
 import { canOpenPfi } from "@/lib/orders/pfi-access";
 import { centsToAmount, paymentTotals } from "@/lib/orders/payments";
 import { prisma } from "@/lib/prisma";
+import { stationDisplayName } from "@/lib/stations/display";
 
 export const runtime = "nodejs";
 
@@ -36,7 +37,7 @@ export async function GET(_req: Request, ctx: Ctx) {
   const pdf = await renderPaymentConfirmationPdf({
     reference: order.reference,
     dealerName: order.dealerOrganization.name,
-    stationName: order.station.tradingName || order.station.name,
+    stationName: stationDisplayName(order.station),
     confirmedAt: confirmed.at(-1)?.reviewedAt ?? confirmed.at(-1)?.createdAt ?? null,
     totalConfirmed: centsToAmount(totals.confirmedCents),
     payments: confirmed.map((payment) => ({

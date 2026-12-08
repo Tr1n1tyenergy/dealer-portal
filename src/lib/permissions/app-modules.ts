@@ -89,7 +89,6 @@ export const APP_MODULES: AppModuleDef[] = [
           { key: "settingsTanks", label: "Tank Management", levels: ["view", "act"] },
           { key: "settingsTrucks", label: "Fleet & Trucks", levels: ["view", "act"] },
           { key: "activity", label: "Activity Logs", levels: ["view", "act"] },
-          { key: "settingsSystem", label: "System", levels: ["view", "act"] },
         ],
       },
       {

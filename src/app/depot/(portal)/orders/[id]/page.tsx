@@ -21,6 +21,7 @@ import { formatLitres } from "@/lib/retail/staff-home";
 import { requireDepot } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { OrderLiveRefresh } from "@/components/orders/order-live-refresh";
+import { stationDisplayName } from "@/lib/stations/display";
 import "@/app/intelligence/retail/staff-orders.css";
 import "@/app/intelligence/retail/staff-portal-hero.css";
 import "@/app/depot/depot-home.css";
@@ -89,8 +90,7 @@ export default async function DepotOrderDetailPage({
   const historyTo = (status: string) =>
     order.history.find((h) => h.toStatus === status)?.createdAt ?? null;
 
-  // Prefer the station site name (e.g. Kabati Kitui), not tradingName which often repeats the dealer.
-  const stationName = order.station.name?.trim() || order.station.tradingName?.trim() || "—";
+  const stationName = stationDisplayName(order.station);
   const productLine = order.lines.map((l) => l.product).filter(Boolean).join(" & ") || "—";
 
   const steps = depotDetailTrackerSteps(order.status, {

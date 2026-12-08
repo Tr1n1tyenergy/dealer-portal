@@ -38,6 +38,7 @@ import {
   mayDeleteProtectedAdmin,
 } from "@/lib/security/protected-admins";
 import { checkStationSelection } from "@/lib/dealers/station-selection";
+import { stationDisplayName } from "@/lib/stations/display";
 import { roleLabel, STAFF_ROLES, type StaffRole } from "@/lib/access";
 import { matchesUserQuery } from "@/lib/users/user-search";
 import { StationMultiSelect } from "@/components/retail/station-multi-select";
@@ -128,8 +129,8 @@ function orgLabel(u: RetailUser) {
   }
   const stations = u.dealerOrganization?.stations ?? [];
   const stationNames = stations
-    .map((s) => s.tradingName || s.name)
-    .filter(Boolean)
+    .map((s) => stationDisplayName(s))
+    .filter((name) => name && name !== "—")
     .slice(0, 3);
   if (u.dealerOrganization?.name && stationNames.length) {
     return `${u.dealerOrganization.name} — ${stationNames.join(", ")}`;

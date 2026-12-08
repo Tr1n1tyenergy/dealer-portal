@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { stationDisplayNameOrNull } from "@/lib/stations/display";
 import { canMessageUser, canUseMessaging, messagingPairAllowed } from "./authz";
 import { directConversationKey } from "./direct-key";
 import { triggerConversationEvent } from "@/lib/pusher/server";
@@ -98,13 +99,11 @@ export async function listConversationsForUser(userId: string, opts?: { take?: n
     const others = row.conversation.participants.filter((p) => p.userId !== userId);
     const peer = others[0]?.user;
     const station = peer?.dealerOrganization?.stations?.[0];
-    const trading =
-      station?.tradingName || station?.name || peer?.dealerOrganization?.name;
+    const stationLabel = stationDisplayNameOrNull(station);
     const displayName = peer
-      ? trading || `${peer.firstName} ${peer.lastName}`
+      ? peer.dealerOrganization?.name || stationLabel || `${peer.firstName} ${peer.lastName}`
       : "Conversation";
     const last = row.conversation.messages[0] ?? null;
-    const stationLabel = station?.tradingName || station?.name || null;
     return {
       id: row.conversation.id,
       displayName,
@@ -180,11 +179,9 @@ export async function getConversationContext(conversationId: string, viewerId: s
   const peerRow = conversation.participants.find((p) => p.userId !== viewerId);
   const peer = peerRow?.user ?? null;
   const station = peer?.dealerOrganization?.stations?.[0] ?? null;
+  const stationLabel = stationDisplayNameOrNull(station);
   const displayName = peer
-    ? station?.tradingName ||
-      station?.name ||
-      peer.dealerOrganization?.name ||
-      `${peer.firstName} ${peer.lastName}`
+    ? peer.dealerOrganization?.name || stationLabel || `${peer.firstName} ${peer.lastName}`
     : "Conversation";
 
   const orgId = peer?.dealerOrganizationId ?? null;
@@ -234,9 +231,9 @@ export async function getConversationContext(conversationId: string, viewerId: s
           accountType: peer.accountType,
           lastLoginAt: peer.lastLoginAt,
           organizationName: peer.dealerOrganization?.name ?? null,
-          stationLabel: station?.tradingName || station?.name || null,
+          stationLabel,
           stationCode: station?.code ?? null,
-          locationHint: station?.name || peer.dealerOrganization?.name || peer.department || null,
+          locationHint: stationLabel || peer.dealerOrganization?.name || peer.department || null,
         }
       : null,
     recentOrders,

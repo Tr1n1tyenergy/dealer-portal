@@ -30,7 +30,6 @@ const SETTINGS_TAB_KEYS: PermissionModule[] = [
   "settingsTanks",
   "settingsTrucks",
   "activity",
-  "settingsSystem",
 ];
 
 const USERS_TAB_KEYS: PermissionModule[] = ["usersActive", "usersPending", "usersRoles"];
@@ -66,8 +65,11 @@ describe("catalog covers live navigation", () => {
     }
   });
 
-  it("lists Settings System under the Settings parent", () => {
+  it("lists the four Settings subtabs under the Settings parent", () => {
     const settings = APP_MODULES.find((m) => m.id === "retail")?.tabs.find((t) => t.key === "settings");
-    assert.ok(settings?.children?.some((c) => c.key === "settingsSystem"));
+    assert.deepEqual(
+      settings?.children?.map((c) => c.key),
+      ["settingsStations", "settingsTanks", "settingsTrucks", "activity"]
+    );
   });
 });

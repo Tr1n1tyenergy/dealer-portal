@@ -27,6 +27,7 @@ import {
   thisMonthBounds,
 } from "@/lib/retail/staff-home";
 import { nairobiParts } from "@/lib/time/nairobi";
+import { stationDisplayName } from "@/lib/stations/display";
 import "@/app/intelligence/retail/staff-home.css";
 
 export default async function StaffHomePage() {
@@ -334,7 +335,7 @@ export default async function StaffHomePage() {
         : `${ref} is currently in transit`;
       icon = "truck";
     } else if (to === "DELIVERED" || to === "RELEASED_TO_DEPOT") {
-      const station = h.order.station.tradingName || h.order.station.name;
+      const station = stationDisplayName(h.order.station);
       text = `${ref} released to ${station}`;
       icon = "truck";
       tone = "ok";
@@ -357,7 +358,7 @@ export default async function StaffHomePage() {
 
   for (const r of recentReports) {
     if (!r.closedAt) continue;
-    const station = r.station.tradingName || r.station.name;
+    const station = stationDisplayName(r.station);
     feed.push({
       id: `ssr-${r.id}`,
       at: r.closedAt,
@@ -375,7 +376,7 @@ export default async function StaffHomePage() {
   const salesByStation = new Map<string, number>();
   const lossByStation = new Map<string, { litres: number; sales: number }>();
   for (const r of monthSalesReports) {
-    const name = r.station.tradingName || r.station.name;
+    const name = stationDisplayName(r.station);
     const collections = Number(r.collectionsKes ?? 0);
     if (Number.isFinite(collections) && collections > 0) {
       salesByStation.set(name, (salesByStation.get(name) ?? 0) + collections);

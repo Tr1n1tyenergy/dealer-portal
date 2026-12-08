@@ -198,8 +198,7 @@ export default async function DealerDashboardPage() {
     listConversationsForUser(session.user.id, { take: 1 }).catch(() => []),
   ]);
 
-  const orgName =
-    stations[0]?.tradingName || stations[0]?.name || org?.name || session.user.firstName || "Dealer";
+  const orgName = org?.name || session.user.firstName || "Dealer";
 
   // Payable = a PFI with a balance left (part-paid orders included, fully covered ones not).
   const payable = orders.filter(
