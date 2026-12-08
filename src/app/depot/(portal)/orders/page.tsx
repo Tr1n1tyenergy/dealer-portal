@@ -17,6 +17,7 @@ import { formatKes } from "@/lib/orders/money";
 import { prisma } from "@/lib/prisma";
 import { formatLitres } from "@/lib/retail/staff-home";
 import { requireDepot } from "@/lib/session";
+import { stationDisplayName } from "@/lib/stations/display";
 import "@/app/intelligence/retail/staff-orders.css";
 import "@/app/intelligence/retail/staff-portal-hero.css";
 import "@/app/depot/depot-orders.css";
@@ -156,7 +157,7 @@ export default async function DepotOrdersPage({
       stageTone: depotStageTone(order.status),
       dealerName: order.dealerOrganization.name,
       dealerId: order.dealerOrganization.id,
-      stationName: order.station.name?.trim() || order.station.tradingName?.trim() || "—",
+      stationName: stationDisplayName(order.station),
       products,
       productsSummary: productsSummary || "—",
       valueLabel: formatKes(order.amountDue),

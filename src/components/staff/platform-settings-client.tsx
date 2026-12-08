@@ -27,7 +27,6 @@ import {
   Pencil,
   Plus,
   Search,
-  Settings,
   Trash2,
   Truck,
   X,
@@ -48,14 +47,9 @@ import { FleetTrucksPanel } from "@/components/staff/fleet-trucks-panel";
 import { ActivityLogsPanel } from "@/components/staff/activity-logs-panel";
 import type { ActivityFilterOptions, ActivityLogRow, ActivityStats } from "@/lib/settings/activity-log-types";
 
-export type SettingsTab = "stations" | "tanks" | "trucks" | "activity" | "system";
+export type SettingsTab = "stations" | "tanks" | "trucks" | "activity";
 
 type DealerOpt = { id: string; name: string };
-
-type SystemEnv = {
-  resendConfigured: boolean;
-  storedSettings: Array<{ key: string; value: string }>;
-};
 
 type FuelDraft = {
   basePriceKes: string;
@@ -206,12 +200,6 @@ const NAV: Array<{
     desc: "View system activity by all users.",
     icon: FileText,
   },
-  {
-    id: "system",
-    title: "System",
-    desc: "Environment and stored platform settings.",
-    icon: Settings,
-  },
 ];
 
 export function PlatformSettingsClient({
@@ -224,7 +212,6 @@ export function PlatformSettingsClient({
   allowedTabs,
   activityFilterOptions = null,
   activityInitial = null,
-  system,
   initialTab = "stations",
 }: {
   stations: StationPricingRow[];
@@ -243,7 +230,6 @@ export function PlatformSettingsClient({
     pageSize: number;
     stats: ActivityStats;
   } | null;
-  system: SystemEnv;
   initialTab?: SettingsTab;
 }) {
   const router = useTrackedRouter();
@@ -815,47 +801,6 @@ export function PlatformSettingsClient({
             filterOptions={activityFilterOptions}
             initial={activityInitial}
           />
-        ) : null}
-
-        {tab === "system" ? (
-          <div className="ps-system">
-            <div className="ps-system__card">
-              <h3>Environment</h3>
-              <div className="ps-system__row">
-                <strong>Auth</strong>
-                <span>NextAuth credentials</span>
-              </div>
-              <div className="ps-system__row">
-                <strong>Email</strong>
-                <span>
-                  Resend ({system.resendConfigured ? "configured" : "not configured — invites and resets can't be sent"})
-                </span>
-              </div>
-              <div className="ps-system__row">
-                <strong>Storage</strong>
-                <span>AWS S3 hooks prepared</span>
-              </div>
-              <div className="ps-system__row">
-                <strong>AI</strong>
-                <span>Whisper / OpenAI pipeline placeholders ready</span>
-              </div>
-            </div>
-            <div className="ps-system__card">
-              <h3>Stored Settings</h3>
-              {system.storedSettings.length === 0 ? (
-                <p style={{ margin: 0, fontSize: "0.8rem", color: "var(--ps-muted)" }}>
-                  No custom settings yet. Seed defaults via admin tools as needed.
-                </p>
-              ) : (
-                system.storedSettings.map((s) => (
-                  <div className="ps-system__row" key={s.key}>
-                    <strong>{s.key}</strong>
-                    <span>{s.value}</span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
         ) : null}
       </section>
 

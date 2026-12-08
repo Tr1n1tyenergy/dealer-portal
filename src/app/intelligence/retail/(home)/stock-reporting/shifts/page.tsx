@@ -12,6 +12,7 @@ import {
   toIsoDateParam,
   type StaffReportingPeriod,
 } from "@/lib/stock-reporting/staff-reconciliation";
+import { stationDisplayName } from "@/lib/stations/display";
 import "@/app/intelligence/retail/staff-stock-reporting.css";
 
 export const dynamic = "force-dynamic";
@@ -59,7 +60,7 @@ export default async function StaffShiftReportsPage({
 
   const stations = await prisma.station.findMany({
     select: { id: true, name: true, tradingName: true },
-    orderBy: [{ tradingName: "asc" }, { name: "asc" }],
+    orderBy: [{ name: "asc" }],
   });
   const stationId = stations.find((s) => s.id === params.station)?.id ?? stations[0]?.id;
   if (!stationId) {
@@ -71,7 +72,7 @@ export default async function StaffShiftReportsPage({
   }
 
   const station = stations.find((s) => s.id === stationId)!;
-  const stationName = station.tradingName || station.name;
+  const stationName = stationDisplayName(station);
 
   const reports = await prisma.stockSaleReport.findMany({
     where: {

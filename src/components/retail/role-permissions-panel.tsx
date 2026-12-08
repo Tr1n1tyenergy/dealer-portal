@@ -106,7 +106,6 @@ function tabIcon(key: PermissionModule) {
     case "settingsStations":
     case "settingsTanks":
     case "settingsTrucks":
-    case "settingsSystem":
       return <Settings {...props} />;
     case "stockReporting":
     case "dealerStock":

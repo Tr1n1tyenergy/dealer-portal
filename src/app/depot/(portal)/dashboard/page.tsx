@@ -28,6 +28,7 @@ import { resolveActorDepot, warehouseKeyForDepotCode } from "@/lib/depots/catalo
 import { EPRA_TEMP_PRICES_BY_WAREHOUSE } from "@/lib/integrations/odoo/epra-temp-prices";
 import { prisma } from "@/lib/prisma";
 import { formatLitres, greetingForHour } from "@/lib/retail/staff-home";
+import { stationDisplayName } from "@/lib/stations/display";
 import { requireDepot } from "@/lib/session";
 import { nairobiParts } from "@/lib/time/nairobi";
 import "@/app/intelligence/retail/staff-portal-hero.css";
@@ -250,7 +251,7 @@ export default async function DepotDashboardPage() {
                       {attention.map((order) => {
                         const litres = order.lines.reduce((s, l) => s + l.quantityLitres, 0);
                         const products = [...new Set(order.lines.map((l) => l.product))];
-                        const station = order.station.name?.trim() || order.station.tradingName?.trim() || "—";
+                        const station = stationDisplayName(order.station);
         return (
                           <tr key={order.id}>
                             <td>

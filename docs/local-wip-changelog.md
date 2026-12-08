@@ -183,6 +183,18 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-08 — Station labels + remove Settings System tab
+
+- Station UI was preferring `tradingName` (often the dealer/Odoo trading alias), so Dealer & Station panels showed the dealership twice (e.g. Rimpa order showed RABAN for Station).
+- Added `stationDisplayName` / `stationDisplayNameOrNull` and switched staff/dealer/depot order surfaces, home, insights, messaging, stock exports, and users labels to prefer portal `station.name`.
+- Removed Settings → **System** subtab (nav, page data load, Roles catalog `settingsSystem`, admin redirect now → Stations).
+
+### 2026-12-08 — Ops: align RTG order/PFI + finish stuck Migori delivery
+
+- **DO-2026-000035** (Ready To Go / S01518): portal lines were 2 L PMS + 3 L AGO after a dealer typo; Odoo qty already 2,000 / 3,000. Updated portal lines, regenerated PFI totals (`amountDue` / proforma → **KES 1,067,400.00**), and fixed Odoo line names to “PMS — 2,000 L” / “AGO — 3,000 L”.
+- **DO-2026-000016** (Migori / S01408): stuck at `DEPOT_DOCS_RECEIVED` with empty transports. Odoo truck line had **Charles Thiongo** / **KCD 648S**. Created portal transport from that, released via depot release path → `IN_TRANSIT`, stock-receipted 5,000 PMS + 5,000 AGO into Migori `PMS-1` / `AGO-1` → order **DELIVERED** (tank closings now 5,000 each).
+- Data-only ops on live Neon + Odoo; no app code change.
+
 ### 2026-12-08 — Migrate live DB: User.staffRoleTemplateId
 
 - Schema already had nullable `User.staffRoleTemplateId` → `StaffRoleTemplate` (Roles invite WIP); live Neon lacked the column, so `prisma generate` + credentials `findFirst` broke localhost staff login against prod.

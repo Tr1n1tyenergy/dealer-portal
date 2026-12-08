@@ -48,7 +48,7 @@ describe("APP_MODULES", () => {
     const settings = retail.tabs.find((t) => t.key === "settings")!;
     assert.deepEqual(
       settings.children?.map((c) => c.label),
-      ["Stations & Pricing", "Tank Management", "Fleet & Trucks", "Activity Logs", "System"],
+      ["Stations & Pricing", "Tank Management", "Fleet & Trucks", "Activity Logs"],
     );
   });
 

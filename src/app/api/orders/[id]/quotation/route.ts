@@ -4,6 +4,7 @@ import { orderIsBooked } from "@/lib/orders/booked-docs";
 import { renderQuotationPdf } from "@/lib/orders/booked-docs-pdf";
 import { canOpenPfi } from "@/lib/orders/pfi-access";
 import { prisma } from "@/lib/prisma";
+import { stationDisplayName } from "@/lib/stations/display";
 
 export const runtime = "nodejs";
 
@@ -32,7 +33,7 @@ export async function GET(_req: Request, ctx: Ctx) {
     reference: order.reference,
     quotationNumber: order.odooQuotationNumber,
     dealerName: order.dealerOrganization.name,
-    stationName: order.station.tradingName || order.station.name,
+    stationName: stationDisplayName(order.station),
     orderedAt: order.createdAt,
     amountDue: order.proforma?.amount ?? order.amountDue ?? "0",
     lines: order.lines.map((line) => ({

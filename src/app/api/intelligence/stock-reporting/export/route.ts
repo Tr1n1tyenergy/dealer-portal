@@ -3,6 +3,7 @@ import { canUser } from "@/lib/permissions";
 import { requireInternalApi } from "@/lib/api-auth";
 import { logActivity } from "@/lib/activity";
 import { prisma } from "@/lib/prisma";
+import { stationDisplayName } from "@/lib/stations/display";
 import { sanitizeSpreadsheetText } from "@/lib/stock-reporting/records-export";
 import {
   aggregateStaffReconciliation,
@@ -75,7 +76,7 @@ export async function GET(req: Request) {
   }
 
   const section = url.searchParams.get("section") || "reconciliation";
-  const stationName = station.tradingName || station.name;
+  const stationName = stationDisplayName(station);
   const stamp = toIsoDateParam(defaultStaffReportDate());
 
   const reports = await prisma.stockSaleReport.findMany({

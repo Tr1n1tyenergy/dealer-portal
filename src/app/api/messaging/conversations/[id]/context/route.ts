@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireMessagingApi, jsonError } from "@/lib/api-auth";
 import { getConversationContext } from "@/lib/messaging/service";
 import { analyticsStatusBucket } from "@/lib/retail/analytics";
+import { stationDisplayName } from "@/lib/stations/display";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -20,7 +21,7 @@ export async function GET(_req: Request, ctx: Ctx) {
         status: o.status,
         statusLabel: analyticsStatusBucket(o.status) ?? o.status.replace(/_/g, " "),
         createdAt: o.createdAt,
-        station: o.station.tradingName || o.station.name,
+        station: stationDisplayName(o.station),
       })),
     });
   } catch (err) {

@@ -293,18 +293,3 @@ export async function resolveInviteRole(input: {
       role: baseRole,
       permissions: templateOverridesJson(baseRole, keys),
       templateId: template.id,
-      templateName: template.name,
-    };
-  }
-
-  const role = (input.role ?? "STANDARD_USER") as StaffRole;
-  if (!(STAFF_ROLES as readonly string[]).includes(role)) {
-    return { ok: false, status: 400, message: "Invalid staff role." };
-  }
-  const keys = await getSystemRolePermissionKeys(role);
-  return {
-    ok: true,
-    role,
-    permissions: JSON.stringify(overridesForDesiredMatrix(role, keys)),
-  };
-}

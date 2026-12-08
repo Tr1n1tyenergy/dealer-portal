@@ -6,6 +6,7 @@ import { nairobiMonthStart } from "@/lib/time/nairobi";
 import { goneQuiet, litresByWarehouse, topDealers } from "./dealers";
 import { cycleTimes, monthFigures, monthlyLitres } from "./figures";
 import { eventText, stageCounts, stuckOrders, type InsightOrder } from "./live";
+import { stationDisplayName } from "@/lib/stations/display";
 
 const OPEN_STATUSES = ORDER_STAGES.filter((s) => !["complete", "exceptions"].includes(s.key)).flatMap((s) => s.statuses);
 const NOT_COUNTED: DealerOrderStatus[] = ["DRAFT", "CANCELLED", "REJECTED"];
@@ -33,7 +34,7 @@ function toInsightOrder(o: SelectedOrder): InsightOrder {
     updatedAt: o.updatedAt,
     amountDue: o.amountDue,
     dealerName: o.dealerOrganization.name,
-    stationName: o.station.tradingName || o.station.name,
+    stationName: stationDisplayName(o.station),
     stationCode: o.station.code,
     lines: o.lines,
   };
@@ -115,7 +116,7 @@ export async function loadAnalytics(now: Date = new Date()) {
         toStatus: e.toStatus,
         reference: e.order.reference,
         dealerName: e.order.dealerOrganization.name,
-        stationName: e.order.station.tradingName || e.order.station.name,
+        stationName: stationDisplayName(e.order.station),
         depotName: e.order.depot?.name,
       }),
     })),

@@ -3,6 +3,7 @@ import { canUser } from "@/lib/permissions";
 import { requireInternalApi } from "@/lib/api-auth";
 import { prisma } from "@/lib/prisma";
 import { getOrCreateDirectConversation } from "@/lib/messaging/service";
+import { stationDisplayName } from "@/lib/stations/display";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -49,7 +50,7 @@ export async function POST(req: Request) {
   }
 
   const conversation = await getOrCreateDirectConversation(auth.session.user.id, peer.id);
-  const stationName = station.tradingName || station.name;
+  const stationName = stationDisplayName(station);
 
   return NextResponse.json({
     conversationId: conversation.id,
