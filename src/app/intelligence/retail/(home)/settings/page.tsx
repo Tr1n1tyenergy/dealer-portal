@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { PageLoader } from "@/components/ui/brand-loaders";
-import { canUser } from "@/lib/permissions";
+import { canUser, canViewNavTab, type PermissionModule } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireInternal } from "@/lib/session";
 import { listDealerOptions, listStationsForPricing } from "@/lib/settings/stations-pricing";
@@ -10,6 +10,14 @@ import { listActivityFilterOptions, queryActivityLogs } from "@/lib/settings/act
 import { PlatformSettingsClient, type SettingsTab } from "@/components/staff/platform-settings-client";
 import "@/app/intelligence/retail/staff-orders.css";
 import "@/app/intelligence/retail/platform-settings.css";
+
+const TAB_PERM: Record<SettingsTab, PermissionModule> = {
+  stations: "settingsStations",
+  tanks: "settingsTanks",
+  trucks: "settingsTrucks",
+  activity: "activity",
+  system: "settingsSystem",
+};
 
 export default function PlatformSettingsPage({
   searchParams,
@@ -29,19 +37,26 @@ async function PlatformSettingsContent({
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await requireInternal();
-  if (!canUser(session.user, "settings", "view")) redirect("/intelligence/retail");
+  if (!canViewNavTab(session.user, "settings")) redirect("/intelligence/retail");
 
   const sp = (await searchParams) ?? {};
   const tabRaw = typeof sp.tab === "string" ? sp.tab : "stations";
-  const initialTab = (
+  const requested = (
     ["stations", "tanks", "trucks", "activity", "system"].includes(tabRaw) ? tabRaw : "stations"
   ) as SettingsTab;
 
-  const canViewActivity = canUser(session.user, "activity", "view");
+  const canSee = (tab: SettingsTab) => canUser(session.user, TAB_PERM[tab], "view");
+  const canActTab = (tab: SettingsTab) => canUser(session.user, TAB_PERM[tab], "act");
+
+  const allowedTabs = (["stations", "tanks", "trucks", "activity", "system"] as const).filter((t) => canSee(t));
+  if (allowedTabs.length === 0) redirect("/intelligence/retail");
+
+  const initialTab = (canSee(requested) ? requested : allowedTabs[0]) as SettingsTab;
+  const canViewActivity = canSee("activity");
   const needStations = initialTab === "stations" || initialTab === "tanks";
   const needTrucks = initialTab === "trucks";
   const needActivity = initialTab === "activity" && canViewActivity;
-  const needSystem = initialTab === "system";
+  const needSystem = initialTab === "system" && canSee("system");
 
   const [stations, dealers, driverLoad, storedSettings, activityBundle] = await Promise.all([
     needStations ? listStationsForPricing() : Promise.resolve([]),
@@ -82,8 +97,9 @@ async function PlatformSettingsContent({
           dealers={dealers}
           drivers={driverLoad.drivers}
           driversError={driverLoad.driversError}
-          canAct={canUser(session.user, "settings", "act")}
+          canAct={canActTab(initialTab)}
           canViewActivity={canViewActivity}
+          allowedTabs={[...allowedTabs]}
           activityFilterOptions={activityBundle?.filterOptions ?? null}
           activityInitial={activityBundle?.initial ?? null}
           initialTab={initialTab}

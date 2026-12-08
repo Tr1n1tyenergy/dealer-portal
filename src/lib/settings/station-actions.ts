@@ -36,7 +36,7 @@ function revalidateSettings() {
 
 export async function createStationAction(formData: FormData): Promise<{ ok: true } | { ok: false; error: string }> {
   const session = await requireInternal();
-  if (!canUser(session.user, "settings", "act")) {
+  if (!canUser(session.user, "settingsStations", "act")) {
     return { ok: false, error: "You do not have permission to create stations." };
   }
 
@@ -83,7 +83,7 @@ export async function createStationAction(formData: FormData): Promise<{ ok: tru
 /** Legacy modal update (dealer reassignment). Prefer updateStationPricingAction for inline edit. */
 export async function updateStationAction(formData: FormData): Promise<{ ok: true } | { ok: false; error: string }> {
   const session = await requireInternal();
-  if (!canUser(session.user, "settings", "act")) {
+  if (!canUser(session.user, "settingsStations", "act")) {
     return { ok: false, error: "You do not have permission to edit stations." };
   }
 
@@ -139,7 +139,7 @@ export async function updateStationPricingAction(
   formData: FormData
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const session = await requireInternal();
-  if (!canUser(session.user, "settings", "act")) {
+  if (!canUser(session.user, "settingsStations", "act")) {
     return { ok: false, error: "You do not have permission to edit stations." };
   }
 
@@ -245,7 +245,7 @@ export async function deleteStationAction(
   formData: FormData
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const session = await requireInternal();
-  if (!canUser(session.user, "settings", "act")) {
+  if (!canUser(session.user, "settingsStations", "act")) {
     return { ok: false, error: "You do not have permission to delete stations." };
   }
 

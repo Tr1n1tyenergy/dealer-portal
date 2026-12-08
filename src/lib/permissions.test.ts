@@ -5,6 +5,7 @@ import {
   canAccessAppModule,
   canAccessRetail,
   canUser,
+  canViewNavTab,
   migratePermissionKeys,
   normalizePermissionKeys,
   overridesForDesiredMatrix,
@@ -27,11 +28,27 @@ describe("APP_MODULES", () => {
     );
   });
 
-  it("maps retail tabs to staff portal navigation", () => {
+  it("maps retail tabs to staff portal navigation, with Settings sub-tabs nested", () => {
     const retail = APP_MODULES.find((m) => m.id === "retail")!;
     assert.deepEqual(
       retail.tabs.map((t) => t.label),
-      ["Orders", "Analytics", "Messages", "Support", "Users", "Settings", "Stock Sale Reporting", "Admin", "Activity Logs"],
+      [
+        "Home",
+        "Orders",
+        "Analytics",
+        "Messages",
+        "Support",
+        "Users",
+        "Settings",
+        "Stock Sale Reporting",
+        "Stock & Inventory",
+        "Admin",
+      ],
+    );
+    const settings = retail.tabs.find((t) => t.key === "settings")!;
+    assert.deepEqual(
+      settings.children?.map((c) => c.label),
+      ["Stations & Pricing", "Tank Management", "Fleet & Trucks", "Activity Logs", "System"],
     );
   });
 
@@ -40,6 +57,23 @@ describe("APP_MODULES", () => {
     assert.deepEqual(
       dealer.tabs.map((t) => t.label),
       ["Dashboard", "Orders", "Messages", "Support", "Stock Sale Reporting"],
+    );
+  });
+
+  it("nests Support and Stock sections under Dealer and Depot portals", () => {
+    const dealer = APP_MODULES.find((m) => m.id === "dealer")!;
+    const depot = APP_MODULES.find((m) => m.id === "depot")!;
+    assert.deepEqual(
+      dealer.tabs.find((t) => t.key === "dealerSupport")?.children?.map((c) => c.key),
+      ["dealerSupportNew", "dealerSupportTickets", "dealerSupportFaq", "dealerSupportContact"],
+    );
+    assert.deepEqual(
+      depot.tabs.find((t) => t.key === "depotSupport")?.children?.map((c) => c.key),
+      ["depotSupportNew", "depotSupportTickets", "depotSupportFaq", "depotSupportContact"],
+    );
+    assert.deepEqual(
+      dealer.tabs.find((t) => t.key === "dealerStock")?.children?.map((c) => c.label),
+      ["Stock Reporting", "Report Records", "RTT & Stock Receipt"],
     );
   });
 });
@@ -117,6 +151,30 @@ describe("canUser", () => {
       canUser(staff("STANDARD_USER", { "orders.view": "deny", "orders.act": "allow", "accessRetail.view": "allow" }), "orders", "act"),
       false,
     );
+  });
+
+  it("a whole-tab grant covers every nested sub-tab", () => {
+    const user = staff("STANDARD_USER", {
+      "accessRetail.view": "allow",
+      "accessRetail.act": "allow",
+      "settings.view": "allow",
+      "settings.act": "allow",
+    });
+    assert.equal(canUser(user, "settingsStations", "view"), true);
+    assert.equal(canUser(user, "settingsTanks", "act"), true);
+    assert.equal(canUser(user, "activity", "view"), true);
+  });
+
+  it("a sub-tab grant alone opens that section without the whole parent tab", () => {
+    const user = staff("STANDARD_USER", {
+      "accessRetail.view": "allow",
+      "settingsTanks.view": "allow",
+      "settingsTanks.act": "allow",
+    });
+    assert.equal(canUser(user, "settingsTanks", "view"), true);
+    assert.equal(canUser(user, "settings", "view"), false);
+    assert.equal(canUser(user, "settingsStations", "view"), false);
+    assert.equal(canViewNavTab(user, "settings"), true);
   });
 
   it("Act needs View", () => {

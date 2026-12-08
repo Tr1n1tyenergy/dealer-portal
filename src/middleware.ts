@@ -1,7 +1,7 @@
 import { withAuth } from "next-auth/middleware";
 import { NextResponse } from "next/server";
 import { homeForAccount, isPublicPath, loginPathFor } from "@/lib/access";
-import { canAccessAppModule, canUser } from "@/lib/permissions";
+import { canAccessAppModule, canUser, canViewNavTab } from "@/lib/permissions";
 
 export default withAuth(
   function middleware(req) {
@@ -23,7 +23,7 @@ export default withAuth(
       if (accountType !== "INTERNAL") {
         return NextResponse.redirect(new URL(home, req.url));
       }
-      if (path.startsWith("/intelligence/retail/settings") && !canUser(token, "settings", "view")) {
+      if (path.startsWith("/intelligence/retail/settings") && !canViewNavTab(token, "settings")) {
         return NextResponse.redirect(new URL("/intelligence/dashboard", req.url));
       }
       const adminArea = path.startsWith("/intelligence/admin/activity")

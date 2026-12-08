@@ -15,7 +15,7 @@ export default async function StockInventoryPage({
   searchParams: Promise<{ warehouse?: string; refresh?: string }>;
 }) {
   const session = await requireInternal();
-  if (!canUser(session.user, "orders", "view") && !canUser(session.user, "settings", "view")) {
+  if (!canUser(session.user, "stockInventory", "view")) {
     redirect("/intelligence/retail");
   }
 

@@ -1,11 +1,10 @@
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity";
 import {
+  countEnabledAppModules,
   migratePermissionKeys,
   normalizePermissionKeys,
   overridesForDesiredMatrix,
-  PERMISSION_KEYS,
-  PERMISSION_MODULES,
   type PermissionKey,
 } from "@/lib/permissions";
 import { ROLE_LABELS, STAFF_ROLES, type StaffRole } from "@/lib/access";
@@ -45,9 +44,12 @@ export function keysToAllowOverrides(keys: PermissionKey[]): string {
 }
 
 function moduleCountFor(keys: PermissionKey[]): number {
-  return PERMISSION_MODULES.filter((m) =>
-    m.levels.some((level) => keys.includes(`${m.key}.${level}` as PermissionKey)),
-  ).length;
+  return countEnabledAppModules(keys);
+}
+
+/** Allow/Deny ticks that match the template matrix against its base role defaults. */
+function templateOverridesJson(baseRole: StaffRole, keys: PermissionKey[]): string {
+  return JSON.stringify(overridesForDesiredMatrix(baseRole, normalizePermissionKeys(keys)));
 }
 
 function systemRoleDescription(role: StaffRole): string {
@@ -206,12 +208,22 @@ export async function updateRoleTemplate(
     });
   if (!updated) return { ok: false, status: 409, message: "A role with this name already exists." };
 
+  // Keep every assignee on the same access as the template (rename alone does not rewrite permissions).
+  if (input.permissions !== undefined) {
+    const keys = normalizePermissionKeys(input.permissions);
+    const permissions = templateOverridesJson(updated.baseRole as StaffRole, keys);
+    await prisma.user.updateMany({
+      where: { staffRoleTemplateId: id, accountType: "INTERNAL" },
+      data: { permissions },
+    });
+  }
+
   await logActivity({
     actorId: actor.id,
     action: "STAFF_ROLE_TEMPLATE_UPDATED",
     entity: "StaffRoleTemplate",
     entityId: id,
-    meta: { name: updated.name },
+    meta: { name: updated.name, permissionsUpdated: input.permissions !== undefined },
   });
 
   const catalog = await listRoleCatalog();
@@ -268,17 +280,19 @@ export async function resolveInviteRole(input: {
   role?: string;
   roleTemplateId?: string | null;
 }): Promise<
-  | { ok: true; role: StaffRole; permissions: string; templateName?: string }
+  | { ok: true; role: StaffRole; permissions: string; templateId?: string; templateName?: string }
   | { ok: false; status: 400; message: string }
 > {
   if (input.roleTemplateId) {
     const template = await prisma.staffRoleTemplate.findUnique({ where: { id: input.roleTemplateId } });
     if (!template) return { ok: false, status: 400, message: "Unknown role template." };
     const keys = parsePermissionKeys(template.permissions);
+    const baseRole = template.baseRole as StaffRole;
     return {
       ok: true,
-      role: template.baseRole as StaffRole,
-      permissions: keysToAllowOverrides(keys),
+      role: baseRole,
+      permissions: templateOverridesJson(baseRole, keys),
+      templateId: template.id,
       templateName: template.name,
     };
   }

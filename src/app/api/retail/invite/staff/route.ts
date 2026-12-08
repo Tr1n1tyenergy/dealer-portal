@@ -75,6 +75,7 @@ export async function POST(req: Request) {
         accountType: "INTERNAL",
         status: "PENDING",
         permissions: resolved.permissions,
+        staffRoleTemplateId: resolved.templateId ?? null,
       },
     })
     .catch((error: unknown) => {
