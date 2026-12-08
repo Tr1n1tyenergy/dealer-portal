@@ -183,6 +183,11 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-08 — Fix truncated staff-role-templates (Vercel build)
+
+- `resolveInviteRole` in `src/lib/users/staff-role-templates.ts` was cut off after `templateId` (syntax EOF) — broke Vercel production/preview builds for the order-details commit.
+- Restored the remainder (`templateName`, non-template role path).
+
 ### 2026-12-08 — Station labels + remove Settings System tab
 
 - Station UI was preferring `tradingName` (often the dealer/Odoo trading alias), so Dealer & Station panels showed the dealership twice (e.g. Rimpa order showed RABAN for Station).
