@@ -642,6 +642,7 @@ model DealerOrder {
   documents OrderDocument[]
   proforma  ProFormaInvoice?
   stockReceipt StockReceipt?
+  lifecycleEvents OrderLifecycleEvent[]
 
   @@index([dealerOrganizationId])
   @@index([stationId])
@@ -649,6 +650,52 @@ model DealerOrder {
   @@index([status])
   @@index([createdAt])
   @@index([odooQuotationId])
+}
+
+/**
+ * Immutable order lifecycle milestone for durable email notifications.
+ * Written in the same transaction as the business change when possible.
+ */
+model OrderLifecycleEvent {
+  id              String   @id @default(cuid())
+  orderId         String
+  order           DealerOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  type            String
+  idempotencyKey  String   @unique
+  fromStatus      String?
+  toStatus        String?
+  paymentId       String?
+  transportId     String?
+  documentKind    String?
+  source          String
+  payloadJson     String
+  createdAt       DateTime @default(now())
+  deliveries      OrderNotificationDelivery[]
+
+  @@index([orderId, createdAt])
+  @@index([type])
+}
+
+model OrderNotificationDelivery {
+  id                String   @id @default(cuid())
+  eventId           String
+  event             OrderLifecycleEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  recipientEmail    String
+  recipientKind     String
+  templateKey       String
+  subject           String
+  status            String   @default("QUEUED")
+  attempts          Int      @default(0)
+  providerMessageId String?
+  lastError         String?
+  acceptedAt        DateTime?
+  nextAttemptAt     DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([eventId, recipientEmail])
+  @@index([status, nextAttemptAt])
+  @@index([recipientEmail])
 }
 
 /**

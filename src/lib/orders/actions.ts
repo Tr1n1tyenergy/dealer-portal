@@ -8,7 +8,6 @@ import { formatKes } from "@/lib/orders/money";
 import { requireDealer, requireDepot, requireInternal } from "@/lib/session";
 import { canOperateDepot } from "@/lib/access";
 import { applyInternalOrderAction } from "@/lib/orders/internal-order-actions";
-import { notifySalesOfPayment } from "@/lib/orders/payment-notify";
 import {
   applyDepotAction,
   lookUpMpesaCode,
@@ -107,8 +106,8 @@ export async function paymentAction(_prev: ActionResult, formData: FormData): Pr
   revalidatePath(`/dealer/orders/${orderId}`);
   revalidatePath("/dealer/dashboard");
   liveRefresh(orderId);
-  // After the dealer has their answer: emailing Sales never slows or fails the payment.
-  after(() => notifySalesOfPayment(paymentId));
+  // Lifecycle emails (all internal + dealer) are queued from submitPayment's outbox emit.
+  void paymentId;
   return null;
 }
 

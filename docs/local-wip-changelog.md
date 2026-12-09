@@ -40,6 +40,11 @@ Move portal → Odoo quotation create from numeric/hardcoded IDs to **Odoo Exter
 | `.env.example` | Document External ID env overrides (placeholders only) |
 | `.gitignore` | Keep secret env files ignored (without ignoring `.env.example`) |
 | `docs/local-wip-changelog.md` | This file |
+| `src/lib/orders/lifecycle-notify/*` | Durable order lifecycle email outbox |
+| `prisma/migrations/20261209150000_order_lifecycle_notifications/` | `OrderLifecycleEvent` + `OrderNotificationDelivery` |
+| `src/app/api/internal/order-notifications/drain/route.ts` | Secured outbox drain (cron / Bearer) |
+| `vercel.json` | Cron every 2 minutes for notification drain |
+| `docs/order-lifecycle-emails-completion-report.md` | Completion report A–G |
 | `scripts/bootstrap-production-dealer.ts` | Gated production DEALER_ADMIN bootstrap |
 | `scripts/run-with-production-env.ts` | Allows admin + dealer bootstrap scripts |
 | `package.json` | `production:bootstrap:dealer` script |
@@ -182,6 +187,16 @@ Other product.template candidates kept for reference only.
 ---
 
 ## Entry log
+
+### 2026-12-09 — Order lifecycle email outbox (all milestones)
+
+- Replaced best-effort status-only / SPE-only payment notify with durable `OrderLifecycleEvent` + `OrderNotificationDelivery` outbox.
+- Central API: `src/lib/orders/lifecycle-notify/` (emit, recipients, branded templates, drain/retry, snapshots).
+- Emitters: `recordTransition`, `submitDealerOrder`, `submitPayment`, payment review (incl. partial/full funded), truck release, stock receipt.
+- Cron: `vercel.json` → `/api/internal/order-notifications/drain` guarded by `CRON_SECRET` (documented in `.env.example`).
+- Migration: `prisma/migrations/20261209150000_order_lifecycle_notifications/` — applied to **staging** and **production** Neon (2026-12-09).
+- Host: `CRON_SECRET` added on Vercel Production + Preview; `EMAIL_FROM` / `RESEND_API_KEY` already present (shared); domain verified.
+- Tests: `lifecycle-notify.test.ts` + `lifecycle-notify.db.test.ts`; legacy payment notify → no-op; completion report `docs/order-lifecycle-emails-completion-report.md`.
 
 ### 2026-12-08 — Fix truncated staff-role-templates (Vercel build)
 
