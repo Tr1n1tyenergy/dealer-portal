@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/internal/order-notifications/drain",
-      "schedule": "*/2 * * * *"
+      "schedule": "0 3 * * *"
     }
   ]
 }
