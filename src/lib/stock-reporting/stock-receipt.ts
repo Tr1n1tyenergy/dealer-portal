@@ -1,7 +1,12 @@
 import type { DealerOrderStatus, ProductCode, Prisma, StockReceiptBalanceEffect } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { assertTransition } from "@/lib/orders/state-machine";
-import { scheduleOrderStatusNotify } from "@/lib/orders/order-status-notify";
+import {
+  buildLifecyclePayload,
+  emitOrderLifecycleEvent,
+  eventTypeForStatus,
+  lifecycleOrderInclude,
+} from "@/lib/orders/lifecycle-notify";
 import { formatStockReportDate, nairobiBusinessDate } from "./dates";
 import { centsToLitres, litresToCents } from "./pump-calc";
 import { calculateTankDip, sumTankSalesByProduct } from "./tank-calc";
@@ -451,7 +456,12 @@ export async function saveStockReceipt(params: {
   }
   const effect: StockReceiptBalanceEffect = report?.tankReadings.length ? "ON_REPORT" : "ON_LAST_CLOSING";
   const readingByKey = new Map((report?.tankReadings ?? []).map((row) => [row.tankKey, row]));
-  const statusNotices: Array<{ from: DealerOrderStatus; to: DealerOrderStatus; note: string }> = [];
+  const statusNotices: Array<{
+    from: DealerOrderStatus;
+    to: DealerOrderStatus;
+    note: string;
+    historyId: string;
+  }> = [];
 
   const otherOnReport = new Map<string, number>();
   for (const receipt of todaysReceipts) {
@@ -532,7 +542,7 @@ export async function saveStockReceipt(params: {
           where: { id: order.id, status: "DISPATCHED" },
           data: { status: "IN_TRANSIT", dispatchedAt: order.dispatchedAt ?? new Date() },
         });
-        await tx.orderStatusHistory.create({
+        const history = await tx.orderStatusHistory.create({
           data: {
             orderId: order.id,
             fromStatus: "DISPATCHED",
@@ -541,7 +551,12 @@ export async function saveStockReceipt(params: {
             note: "Arrived for stock receipt",
           },
         });
-        statusNotices.push({ from: "DISPATCHED", to: "IN_TRANSIT", note: "Arrived for stock receipt" });
+        statusNotices.push({
+          from: "DISPATCHED",
+          to: "IN_TRANSIT",
+          note: "Arrived for stock receipt",
+          historyId: history.id,
+        });
         fromStatus = "IN_TRANSIT";
       }
       assertTransition("IN_TRANSIT", "DELIVERED");
@@ -550,7 +565,7 @@ export async function saveStockReceipt(params: {
         data: { status: "DELIVERED", deliveredAt: new Date() },
       });
       if (moved.count === 1) {
-        await tx.orderStatusHistory.create({
+        const history = await tx.orderStatusHistory.create({
           data: {
             orderId: order.id,
             fromStatus,
@@ -559,21 +574,43 @@ export async function saveStockReceipt(params: {
             note: "Receipted at the station",
           },
         });
-        statusNotices.push({ from: fromStatus, to: "DELIVERED", note: "Receipted at the station" });
+        statusNotices.push({
+          from: fromStatus,
+          to: "DELIVERED",
+          note: "Receipted at the station",
+          historyId: history.id,
+        });
       }
     }
   });
 
-  for (const notice of statusNotices) {
-    scheduleOrderStatusNotify({
-      orderId: order.id,
-      orderReference: order.reference,
-      dealerName: order.dealerOrganization.name,
-      dealerOrganizationId: order.dealerOrganizationId,
-      from: notice.from,
-      to: notice.to,
-      note: notice.note,
+  if (statusNotices.length) {
+    const full = await prisma.dealerOrder.findUnique({
+      where: { id: order.id },
+      include: lifecycleOrderInclude,
     });
+    if (full) {
+      for (const notice of statusNotices) {
+        try {
+          await emitOrderLifecycleEvent(prisma, {
+            orderId: order.id,
+            type: eventTypeForStatus(notice.to),
+            idempotencyKey: `status:${order.id}:${notice.from}:${notice.to}:${notice.historyId}`,
+            source: "stockReceipt",
+            fromStatus: notice.from,
+            toStatus: notice.to,
+            payload: buildLifecyclePayload({
+              order: full,
+              from: notice.from,
+              to: notice.to,
+              note: notice.note,
+            }),
+          });
+        } catch (error) {
+          console.error("[orders] lifecycle emit failed for stock receipt", error);
+        }
+      }
+    }
   }
 
   if (report) await refreshReportForReceipts(report.id, params.stationId, params.reportingDate);

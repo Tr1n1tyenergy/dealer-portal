@@ -1,6 +1,17 @@
+/**
+ * @deprecated Prefer `@/lib/orders/lifecycle-notify` for production order emails.
+ * Kept for template unit tests and emergency compat scheduling.
+ */
 import type { DealerOrderStatus } from "@prisma/client";
-import { emailDeliveryConfigured, escapeHtml, sendEmail } from "@/lib/email";
-import { statusLabel } from "@/lib/orders/stages";
+import { escapeHtml } from "@/lib/email";
+import {
+  buildLifecyclePayload,
+  emitOrderLifecycleEvent,
+  eventTypeForStatus,
+  lifecycleOrderInclude,
+  scheduleOrderNotificationDrain,
+} from "@/lib/orders/lifecycle-notify";
+import { prisma } from "@/lib/prisma";
 
 export type OrderStatusNotifyFacts = {
   orderId: string;
@@ -12,14 +23,7 @@ export type OrderStatusNotifyFacts = {
   note?: string | null;
 };
 
-type Deps = {
-  send?: (message: { to: string; subject: string; html: string }) => Promise<unknown>;
-  configured?: () => boolean;
-  staffEmails?: () => Promise<string[]>;
-  dealerEmails?: (dealerOrganizationId: string) => Promise<string[]>;
-};
-
-/** Subject + HTML for a staff or dealer recipient after an order status change. */
+/** Legacy HTML shape retained for unit tests. */
 export function orderStatusEmail(p: {
   orderReference: string;
   dealerName: string;
@@ -55,113 +59,32 @@ export function orderStatusEmail(p: {
   };
 }
 
-async function defaultStaffEmails(): Promise<string[]> {
-  const { prisma } = await import("@/lib/prisma");
-  const users = await prisma.user.findMany({
-    where: { accountType: "INTERNAL", status: "ACTIVE" },
-    select: { email: true },
+/** Compat: enqueue via the durable outbox (ignores legacy deps injection). */
+export async function notifyOrderStatusChange(facts: OrderStatusNotifyFacts): Promise<void> {
+  const order = await prisma.dealerOrder.findUnique({
+    where: { id: facts.orderId },
+    include: lifecycleOrderInclude,
   });
-  return users.map((u) => u.email).filter(Boolean);
-}
-
-async function defaultDealerEmails(dealerOrganizationId: string): Promise<string[]> {
-  const { prisma } = await import("@/lib/prisma");
-  const users = await prisma.user.findMany({
-    where: {
-      dealerOrganizationId,
-      accountType: "DEALER",
-      status: "ACTIVE",
-    },
-    select: { email: true },
+  if (!order) return;
+  await emitOrderLifecycleEvent(prisma, {
+    orderId: facts.orderId,
+    type: eventTypeForStatus(facts.to),
+    idempotencyKey: `status:${facts.orderId}:${facts.from}:${facts.to}:compat-${facts.note ?? "n"}`,
+    source: "order-status-notify.compat",
+    fromStatus: facts.from,
+    toStatus: facts.to,
+    payload: buildLifecyclePayload({
+      order,
+      from: facts.from,
+      to: facts.to,
+      note: facts.note ?? null,
+    }),
   });
-  return users.map((u) => u.email).filter(Boolean);
+  scheduleOrderNotificationDrain();
 }
 
-function schedule(run: () => Promise<void>) {
-  try {
-    // Prefer Next after() so the response is not held open by Resend.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { after } = require("next/server") as typeof import("next/server");
-    after(() => {
-      void run();
-    });
-  } catch {
-    void run();
-  }
-}
-
-/**
- * Email every active internal staff user and every active dealer user on the order's org.
- * Best effort: never throws to the order path.
- */
-export async function notifyOrderStatusChange(facts: OrderStatusNotifyFacts, deps: Deps = {}): Promise<void> {
-  const send = deps.send ?? sendEmail;
-  const configured = deps.configured ?? emailDeliveryConfigured;
-  try {
-    if (!configured()) return;
-    const [staff, dealers] = await Promise.all([
-      (deps.staffEmails ?? defaultStaffEmails)(),
-      (deps.dealerEmails ?? defaultDealerEmails)(facts.dealerOrganizationId),
-    ]);
-    const base = (process.env.NEXTAUTH_URL ?? "http://localhost:3000").replace(/\/$/, "");
-    const fromLabel = statusLabel(facts.from);
-    const toLabel = statusLabel(facts.to);
-    const note = facts.note?.trim() || null;
-    const staffMessage = orderStatusEmail({
-      orderReference: facts.orderReference,
-      dealerName: facts.dealerName,
-      fromLabel,
-      toLabel,
-      note,
-      orderUrl: `${base}/intelligence/retail/orders/${facts.orderId}`,
-      forDealer: false,
-    });
-    const dealerMessage = orderStatusEmail({
-      orderReference: facts.orderReference,
-      dealerName: facts.dealerName,
-      fromLabel,
-      toLabel,
-      note,
-      orderUrl: `${base}/dealer/orders/${facts.orderId}`,
-      forDealer: true,
-    });
-
-    const seen = new Set<string>();
-    let failed = 0;
-    let sent = 0;
-    for (const email of staff) {
-      const key = email.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      try {
-        await send({ to: email, ...staffMessage });
-        sent++;
-      } catch {
-        failed++;
-      }
-    }
-    for (const email of dealers) {
-      const key = email.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      try {
-        await send({ to: email, ...dealerMessage });
-        sent++;
-      } catch {
-        failed++;
-      }
-    }
-    if (failed) {
-      console.error(
-        `[orders] ${failed} status emails failed for ${facts.orderReference} (${facts.from} → ${facts.to}); sent ${sent}`
-      );
-    }
-  } catch (error) {
-    console.error(`[orders] could not email status change for ${facts.orderReference}`, error);
-  }
-}
-
-/** Queue a status email after the order transition commits (does not block the order write). */
-export function scheduleOrderStatusNotify(facts: OrderStatusNotifyFacts, deps: Deps = {}) {
-  schedule(() => notifyOrderStatusChange(facts, deps));
+export function scheduleOrderStatusNotify(facts: OrderStatusNotifyFacts): void {
+  void notifyOrderStatusChange(facts).catch((error) => {
+    console.error("[orders] compat status notify failed", error);
+  });
 }

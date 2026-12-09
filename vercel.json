@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/internal/order-notifications/drain",
+      "schedule": "0 3 * * *"
+    }
+  ]
+}

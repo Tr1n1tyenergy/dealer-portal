@@ -34,7 +34,12 @@ import {
   parsePaymentAmount,
 } from "@/lib/orders/order-input";
 import { selectDriverSnapshots } from "@/lib/orders/transport";
-import { scheduleOrderStatusNotify } from "@/lib/orders/order-status-notify";
+import {
+  buildLifecyclePayload,
+  emitOrderLifecycleEvent,
+  eventTypeForStatus,
+  lifecycleOrderInclude,
+} from "@/lib/orders/lifecycle-notify";
 
 const orderInclude = {
   lines: true,
@@ -82,7 +87,7 @@ async function recordTransition(
     where: { id: params.orderId },
     include: orderInclude,
   });
-  await tx.orderStatusHistory.create({
+  const history = await tx.orderStatusHistory.create({
     data: {
       orderId: params.orderId,
       fromStatus: params.from,
@@ -91,16 +96,26 @@ async function recordTransition(
       note: params.note,
     },
   });
-  // Best-effort email to all internal staff + the order's dealer users (never blocks / fails the transition).
-  scheduleOrderStatusNotify({
-    orderId: params.orderId,
-    orderReference: order.reference,
-    dealerName: order.dealerOrganization.name,
-    dealerOrganizationId: order.dealerOrganizationId,
-    from: params.from,
-    to: params.to,
-    note: params.note ?? null,
-  });
+  // Durable outbox: same transaction as the status change; drain is async and never fails the order.
+  try {
+    await emitOrderLifecycleEvent(tx, {
+      orderId: params.orderId,
+      type: eventTypeForStatus(params.to),
+      idempotencyKey: `status:${params.orderId}:${params.from}:${params.to}:${history.id}`,
+      source: "recordTransition",
+      fromStatus: params.from,
+      toStatus: params.to,
+      payload: buildLifecyclePayload({
+        order,
+        from: params.from,
+        to: params.to,
+        note: params.note ?? null,
+        occurredAt: history.createdAt,
+      }),
+    });
+  } catch (error) {
+    console.error("[orders] lifecycle emit failed for status transition", error);
+  }
   return order;
 }
 
@@ -195,7 +210,7 @@ export async function submitDealerOrder(params: {
           },
         },
       });
-      await tx.orderStatusHistory.create({
+      const history = await tx.orderStatusHistory.create({
         data: {
           orderId: order.id,
           fromStatus: "DRAFT",
@@ -204,6 +219,29 @@ export async function submitDealerOrder(params: {
           note: "Dealer submitted fuel order",
         },
       });
+      const full = await tx.dealerOrder.findUniqueOrThrow({
+        where: { id: order.id },
+        include: lifecycleOrderInclude,
+      });
+      try {
+        await emitOrderLifecycleEvent(tx, {
+          orderId: order.id,
+          type: "ORDER_SUBMITTED",
+          idempotencyKey: `status:${order.id}:DRAFT:SUBMITTED:${history.id}`,
+          source: "submitDealerOrder",
+          fromStatus: "DRAFT",
+          toStatus: "SUBMITTED",
+          payload: buildLifecyclePayload({
+            order: full,
+            from: "DRAFT",
+            to: "SUBMITTED",
+            note: "Dealer submitted fuel order",
+            occurredAt: history.createdAt,
+          }),
+        });
+      } catch (notifyError) {
+        console.error("[orders] lifecycle emit failed for submit", notifyError);
+      }
       return order.id;
     });
   } catch (error) {
@@ -609,6 +647,33 @@ export async function submitPayment(
           note: "Queued for finance verification",
         });
       }
+
+      const full = await tx.dealerOrder.findUniqueOrThrow({
+        where: { id: order.id },
+        include: lifecycleOrderInclude,
+      });
+      try {
+        await emitOrderLifecycleEvent(tx, {
+          orderId: order.id,
+          type: "PAYMENT_CONFIRMATION_SUBMITTED",
+          idempotencyKey: `payment.submitted:${payment.id}`,
+          source: "submitPayment",
+          paymentId: payment.id,
+          toStatus: full.status,
+          payload: buildLifecyclePayload({
+            order: full,
+            to: full.status,
+            note: params.note ?? "Dealer submitted payment details",
+            payment: {
+              amount,
+              bankReference: bankReference ?? mpesa?.code ?? null,
+              method: params.method,
+            },
+          }),
+        });
+      } catch (notifyError) {
+        console.error("[orders] lifecycle emit failed for payment submit", notifyError);
+      }
       return payment.id;
     });
   } catch (error) {
@@ -811,22 +876,66 @@ async function reviewClaimedPayment(
     });
     const order = await tx.dealerOrder.findUniqueOrThrow({
       where: { id: payment.orderId },
-      include: { proforma: true, payments: true },
+      include: { ...lifecycleOrderInclude, proforma: true, payments: true },
     });
     const totals = paymentTotals(order.proforma?.amount ?? order.amountDue, order.payments);
     // An order with no PFI total (older data): one confirmation pays it, as before.
     const next =
       totals.totalCents == null && accept ? "PAYMENT_CONFIRMED" : orderStatusAfterReview(totals);
+    const noteText = [accept ? `Payment confirmed — ${amountText}` : `Payment needs review — ${amountText}`, reason]
+      .filter(Boolean)
+      .join(" — ");
     if (next !== order.status) {
       await recordTransition(tx, {
         orderId: order.id,
         from: order.status,
         to: next,
         actorId,
-        note: [accept ? `Payment confirmed — ${amountText}` : `Payment needs review — ${amountText}`, reason]
-          .filter(Boolean)
-          .join(" — "),
+        note: noteText,
       });
+    }
+
+    const full = await tx.dealerOrder.findUniqueOrThrow({
+      where: { id: payment.orderId },
+      include: lifecycleOrderInclude,
+    });
+    try {
+      await emitOrderLifecycleEvent(tx, {
+        orderId: payment.orderId,
+        type: accept ? "PAYMENT_CONFIRMED" : "PAYMENT_REJECTED",
+        idempotencyKey: `payment.reviewed:${paymentId}:${accept ? "CONFIRMED" : "REJECTED"}`,
+        source: "reviewPayment",
+        paymentId,
+        toStatus: full.status,
+        payload: buildLifecyclePayload({
+          order: full,
+          to: full.status,
+          note: noteText,
+          payment: {
+            amount: payment.amount,
+            bankReference: payment.bankReference,
+            method: payment.method,
+          },
+        }),
+      });
+      if (accept && next === "AWAITING_PAYMENT") {
+        await emitOrderLifecycleEvent(tx, {
+          orderId: payment.orderId,
+          type: "ORDER_PARTIALLY_FUNDED",
+          idempotencyKey: `order.partially_funded:${payment.orderId}:${paymentId}`,
+          source: "reviewPayment",
+          paymentId,
+          toStatus: "AWAITING_PAYMENT",
+          payload: buildLifecyclePayload({
+            order: full,
+            to: "AWAITING_PAYMENT",
+            note: noteText,
+            payment: { amount: payment.amount, bankReference: payment.bankReference, method: payment.method },
+          }),
+        });
+      }
+    } catch (notifyError) {
+      console.error("[orders] lifecycle emit failed for payment review", notifyError);
     }
   });
 
@@ -1255,6 +1364,29 @@ export async function releaseTruckToStation(
       driverName: transport.driverName,
     },
   });
+
+  try {
+    const full = await prisma.dealerOrder.findUniqueOrThrow({
+      where: { id: orderId },
+      include: lifecycleOrderInclude,
+    });
+    await emitOrderLifecycleEvent(prisma, {
+      orderId,
+      type: "TRUCK_RELEASED",
+      idempotencyKey: `transport.released:${transport.id}`,
+      source: "releaseTruckToStation",
+      transportId: transport.id,
+      toStatus: full.status,
+      payload: buildLifecyclePayload({
+        order: full,
+        to: full.status,
+        note: "Truck released from depot",
+        transport: { driverName: transport.driverName, truckPlate: transport.truckPlate },
+      }),
+    });
+  } catch (notifyError) {
+    console.error("[orders] lifecycle emit failed for truck release", notifyError);
+  }
 
   const remaining = await prisma.dealerOrderTransport.count({
     where: { orderId, releasedAt: null },
