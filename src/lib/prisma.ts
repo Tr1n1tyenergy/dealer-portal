@@ -6,7 +6,7 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 /** Bump when schema relations or client options change so HMR drops a stale singleton. */
-const PRISMA_SCHEMA_STAMP = "order-transport-2026-11-27";
+const PRISMA_SCHEMA_STAMP = "pool-depot-ensure-2026-12-09";
 
 /**
  * Neon round-trips are often slower than Prisma's 2s wait and 5s body limits.
@@ -25,8 +25,8 @@ function databaseUrlWithPoolDefaults(): string | undefined {
   try {
     const u = new URL(raw);
     if (!u.searchParams.has("connection_limit")) {
-      // Dev/serverless: keep low against Neon pooler; production still shares one process singleton
-      u.searchParams.set("connection_limit", process.env.NODE_ENV === "production" ? "10" : "5");
+      // Dev: Turbopack + layout/page parallel queries need headroom; prod stays modest for Neon.
+      u.searchParams.set("connection_limit", process.env.NODE_ENV === "production" ? "10" : "12");
     }
     if (!u.searchParams.has("pool_timeout")) {
       u.searchParams.set("pool_timeout", "30");

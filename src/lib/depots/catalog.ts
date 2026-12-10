@@ -2,6 +2,7 @@
  * Operational depots for Depot & Operations invites and scoping.
  * Codes match LOADING_WAREHOUSES keys; display names match staff analytics labels.
  */
+import { cache } from "react";
 import { prisma } from "@/lib/prisma";
 import { LOADING_WAREHOUSES, type LoadingWarehouseKey } from "@/lib/integrations/odoo/quotation-contract";
 
@@ -36,8 +37,25 @@ export function warehouseKeyForDepotCode(code: string): LoadingWarehouseKey | nu
 /**
  * Ensure the four loading terminals exist as Depot rows under warehouse keys,
  * and remapped any legacy short-code depots so orders/users point at the key rows.
+ *
+ * Cached per process: layout + every depot page used to call this on each request,
+ * which saturated Neon's Prisma pool (limit 5) and made login/dashboard look broken.
  */
+const ENSURE_TTL_MS = 5 * 60_000;
+let ensureInflight: Promise<void> | null = null;
+let lastEnsureAt = 0;
+
 export async function ensureOperationalDepots() {
+  if (Date.now() - lastEnsureAt < ENSURE_TTL_MS) return;
+  if (!ensureInflight) {
+    ensureInflight = runEnsureOperationalDepots().finally(() => {
+      ensureInflight = null;
+    });
+  }
+  await ensureInflight;
+}
+
+async function runEnsureOperationalDepots() {
   for (const depot of OPERATIONAL_DEPOTS) {
     void LOADING_WAREHOUSES[depot.code];
     await prisma.depot.upsert({
@@ -74,6 +92,8 @@ export async function ensureOperationalDepots() {
       /* column may not exist yet */
     }
   }
+
+  lastEnsureAt = Date.now();
 }
 
 /** Depots available on the invite form — operational terminals only. */
@@ -86,12 +106,28 @@ export async function listInviteDepots() {
   });
 }
 
-/** Resolve the authenticated depot manager's Depot row (after ensure/remap). */
-export async function resolveActorDepot(depotId: string | null | undefined) {
+/**
+ * Resolve the authenticated depot manager's Depot row.
+ * One lookup per request (React cache). Does not block login on ensure/remap when the
+ * depot row already exists — that remap runs in the background so splash/shell can paint.
+ */
+export const resolveActorDepot = cache(async (depotId: string | null | undefined) => {
+  if (!depotId) {
+    void ensureOperationalDepots();
+    return null;
+  }
+  const existing = await prisma.depot.findUnique({
+    where: { id: depotId },
+    select: { id: true, code: true, name: true },
+  });
+  if (existing) {
+    // Remap/upsert stays warm without holding the portal layout.
+    void ensureOperationalDepots();
+    return existing;
+  }
   await ensureOperationalDepots();
-  if (!depotId) return null;
   return prisma.depot.findUnique({
     where: { id: depotId },
     select: { id: true, code: true, name: true },
   });
-}
+});

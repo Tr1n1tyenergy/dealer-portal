@@ -18,7 +18,7 @@ import {
 import { depotOrderScope } from "@/lib/access";
 import {
   DEPOT_ACTIVE_SCOPE,
-  DEPOT_AWAITING_LOADING,
+  DEPOT_BOOKED_OR_LOADING,
   DEPOT_IN_TRANSIT,
   DEPOT_NEEDS_ATTENTION,
   depotStageLabel,
@@ -56,7 +56,7 @@ export default async function DepotDashboardPage() {
     orderBy: { updatedAt: "asc" },
   });
 
-  const awaiting = orders.filter((o) => DEPOT_AWAITING_LOADING.includes(o.status));
+  const awaiting = orders.filter((o) => DEPOT_BOOKED_OR_LOADING.includes(o.status));
   const inTransit = orders.filter((o) => DEPOT_IN_TRANSIT.includes(o.status));
   const notInTransit = awaiting;
   const attention = orders

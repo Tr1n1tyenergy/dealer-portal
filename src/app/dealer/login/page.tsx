@@ -37,13 +37,19 @@ export default function DealerLoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  async function onSubmit(e: React.FormEvent) {
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setLoading(true);
     setError("");
+    // Read from the DOM so browser autofill works even when React state was not updated.
+    const form = e.currentTarget;
+    const submittedEmail = String(new FormData(form).get("email") ?? email).trim();
+    const submittedPassword = String(new FormData(form).get("password") ?? password);
+    setEmail(submittedEmail);
+    setPassword(submittedPassword);
     const result = await signIn("credentials", {
-      email,
-      password,
+      email: submittedEmail,
+      password: submittedPassword,
       portal: "dealer",
       redirect: false,
     });
@@ -124,6 +130,7 @@ export default function DealerLoginPage() {
                 <Mail className="dl__input-icon" aria-hidden />
                 <input
                   id="email"
+                  name="email"
                   type="email"
                   required
                   autoComplete="email"
@@ -141,6 +148,7 @@ export default function DealerLoginPage() {
                 <Lock className="dl__input-icon" aria-hidden />
                 <input
                   id="password"
+                  name="password"
                   type={showPassword ? "text" : "password"}
                   required
                   autoComplete="current-password"

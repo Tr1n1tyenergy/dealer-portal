@@ -1,7 +1,18 @@
 import type { DealerOrderStatus } from "@prisma/client";
 
-/** Orders waiting on depot loading / docs / release. */
+/**
+ * Orders where physical loading / truck release is in play.
+ * DEPOT_DOCS_RECEIVED alone means awaiting KPC — release is not eligible until LOADING
+ * (legacy exception: already has eTIMS from the old all-in-one booking path).
+ */
 export const DEPOT_AWAITING_LOADING: DealerOrderStatus[] = [
+  "RELEASED_TO_DEPOT",
+  "LOADING",
+  "LOADED",
+];
+
+/** Docs at depot, including pre-KPC booked orders (list/filter scope). */
+export const DEPOT_BOOKED_OR_LOADING: DealerOrderStatus[] = [
   "DEPOT_DOCS_RECEIVED",
   "RELEASED_TO_DEPOT",
   "LOADING",
@@ -12,7 +23,7 @@ export const DEPOT_IN_TRANSIT: DealerOrderStatus[] = ["DISPATCHED", "IN_TRANSIT"
 
 export const DEPOT_DELIVERED: DealerOrderStatus[] = ["DELIVERED", "CLOSED"];
 
-/** Booked / docs at depot — Needs Attention. */
+/** Booked / docs at depot — Needs Attention (includes awaiting KPC). */
 export const DEPOT_NEEDS_ATTENTION: DealerOrderStatus[] = [
   "DEPOT_DOCS_RECEIVED",
   "RELEASED_TO_DEPOT",
@@ -21,7 +32,7 @@ export const DEPOT_NEEDS_ATTENTION: DealerOrderStatus[] = [
 ];
 
 export const DEPOT_ACTIVE_SCOPE: DealerOrderStatus[] = [
-  ...DEPOT_AWAITING_LOADING,
+  ...DEPOT_BOOKED_OR_LOADING,
   ...DEPOT_IN_TRANSIT,
   ...DEPOT_DELIVERED,
 ];

@@ -26,7 +26,7 @@ import {
 } from "lucide-react";
 import { useFormStatus } from "react-dom";
 import { placeOrderAction } from "@/lib/orders/actions";
-import { deliveryWindow, MAX_LITRES, typedLitres } from "@/lib/orders/order-input";
+import { deliveryWindow, MAX_LITRES, MIN_LITRES_PER_PRODUCT, typedLitres } from "@/lib/orders/order-input";
 import { formatMoney, pfiTotals } from "@/lib/orders/pfi-totals";
 import { DEALER_FORECOURT_SRC } from "@/lib/dealer/hero";
 import { DealerHeroMedia } from "@/components/dealer/dealer-hero-media";
@@ -81,7 +81,15 @@ const HERO = {
 } as const;
 
 function bumpQty(value: number, delta: number) {
-  return Math.min(MAX_LITRES, Math.max(0, value + delta));
+  const next = value + delta;
+  if (next <= 0) return 0;
+  // Jump 0 → minimum order size; dropping below the minimum clears the product.
+  if (next < MIN_LITRES_PER_PRODUCT) return delta > 0 ? MIN_LITRES_PER_PRODUCT : 0;
+  return Math.min(MAX_LITRES, next);
+}
+
+function quantityOk(litres: number) {
+  return litres === 0 || litres >= MIN_LITRES_PER_PRODUCT;
 }
 
 function formatLitres(n: number) {
@@ -169,7 +177,14 @@ export function PlaceOrderForm({
   });
   const summaryDate = useMemo(() => formatDisplayDate(deliveryDate), [deliveryDate]);
   const hero = HERO[step];
-  const canReview = total > 0 && Boolean(stationId) && Boolean(deliveryDate) && selectedDrivers.length > 0 && !driversError;
+  const quantitiesValid = quantityOk(pms) && quantityOk(ago);
+  const canReview =
+    total > 0 &&
+    quantitiesValid &&
+    Boolean(stationId) &&
+    Boolean(deliveryDate) &&
+    selectedDrivers.length > 0 &&
+    !driversError;
   const estimate = useMemo(
     () => estimateTotals(station, pms, ago),
     [station, pms, ago],
@@ -353,7 +368,10 @@ export function PlaceOrderForm({
                     </span>
                     <div>
                       <h2>Fuel Requirements</h2>
-                      <p>Specify the required product quantities in litres.</p>
+                      <p>
+                        Specify the required product quantities in litres. Minimum{" "}
+                        {MIN_LITRES_PER_PRODUCT.toLocaleString("en-US")} L per product.
+                      </p>
                     </div>
                   </header>
 
@@ -686,7 +704,10 @@ export function PlaceOrderForm({
                       {state.error}
                     </p>
                   ) : null}
-                  <SubmitOrderButton disabled={total <= 0 || selectedDrivers.length === 0} unavailable={Boolean(orderingNotice)} />
+                  <SubmitOrderButton
+                    disabled={total <= 0 || !quantitiesValid || selectedDrivers.length === 0}
+                    unavailable={Boolean(orderingNotice)}
+                  />
                 </>
               )}
             </div>

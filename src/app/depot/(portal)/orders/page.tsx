@@ -1,7 +1,7 @@
 import type { DealerOrderStatus, Prisma } from "@prisma/client";
 import { depotOrderScope } from "@/lib/access";
 import {
-  DEPOT_AWAITING_LOADING,
+  DEPOT_BOOKED_OR_LOADING,
   DEPOT_DELIVERED,
   DEPOT_IN_TRANSIT,
   depotStageLabel,
@@ -121,7 +121,7 @@ export default async function DepotOrdersPage({
   >;
   const total = counts.reduce((s, c) => s + c._count._all, 0);
   const booked = byStatus.DEPOT_DOCS_RECEIVED ?? 0;
-  const loading = DEPOT_AWAITING_LOADING.reduce((s, st) => s + (byStatus[st] ?? 0), 0);
+  const loading = DEPOT_BOOKED_OR_LOADING.reduce((s, st) => s + (byStatus[st] ?? 0), 0);
   const transit = DEPOT_IN_TRANSIT.reduce((s, st) => s + (byStatus[st] ?? 0), 0);
   const delivered = DEPOT_DELIVERED.reduce((s, st) => s + (byStatus[st] ?? 0), 0);
 

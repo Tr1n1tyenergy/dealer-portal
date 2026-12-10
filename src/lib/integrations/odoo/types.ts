@@ -103,7 +103,12 @@ export type OdooCurrency = { id: number; code: string };
 export type OdooPaymentState = { id: number; state: string };
 export type OdooMpesaPayment = { id: number; amount: string; date: string; state: string; ref: string };
 
-export type OdooOrderDocumentKind = "etims-invoice" | "sale-order" | "loading-order" | "gate-pass";
+export type OdooOrderDocumentKind =
+  | "etims-invoice"
+  | "sale-order"
+  | "loading-order"
+  | "gate-pass"
+  | "bill-of-lading";
 
 export type OdooOrderDocument = {
   kind: OdooOrderDocumentKind;
@@ -124,13 +129,45 @@ export type PaidOrderFulfillment = {
   documentError: string | null;
 };
 
+/** Booking only: SO confirmed + OUT picking identified + operational PDFs (no validate / invoice / eTIMS). */
+export type BookedFuelOrder = {
+  approvalStatus: string;
+  saleState: string;
+  pickingId: number | null;
+  documents: OdooOrderDocument[];
+  documentError: string | null;
+};
+
+export type KpcDeliveryLineInput = {
+  /** Odoo stock.move id when known; otherwise matched by product default_code / name. */
+  moveId?: number | null;
+  product: "PMS" | "AGO";
+  volAt20: number;
+};
+
+export type KpcDeliveryProgressStage =
+  | "UPDATE_ODOO"
+  | "HOD_APPROVAL"
+  | "VALIDATE"
+  | "INVOICE_ETIMS"
+  | "PUBLISH";
+
+export type ProcessKpcDeliveryInput = {
+  saleOrderId: number;
+  pickingId?: number | null;
+  lines: KpcDeliveryLineInput[];
+  billOfLading: { fileName: string; bytes: Buffer };
+  /** Optional hooks between Odoo steps so the depot UI can show live progress. */
+  onProgress?: (stage: KpcDeliveryProgressStage) => void | Promise<void>;
+};
+
 export interface OdooClient {
   readonly mode: "mock" | "live";
   createQuotation(input: CreateQuotationInput): Promise<OdooQuotation>;
   getQuotation(quotationId: string): Promise<OdooQuotation | null>;
   createPaymentDraft(input: PaymentDraftInput): Promise<OdooPaymentState>;
-  /** Every truck.driver row, with capacity taken from the assigned delivery.truck. */
-  listDriverRecords(): Promise<OdooDriverRecord[]>;
+  /** truck.driver rows (optionally filtered by id), with capacity from the assigned delivery.truck. */
+  listDriverRecords(ids?: number[]): Promise<OdooDriverRecord[]>;
   /** Rewrites a draft with the payment the staff member just reviewed. A posted payment is left as it is. */
   writePaymentDraft(id: number, input: PaymentDraftInput): Promise<OdooPaymentState>;
   listCurrencies(): Promise<OdooCurrency[]>;
@@ -139,9 +176,17 @@ export interface OdooClient {
   /** A posted payment in Odoo's M-PESA journal whose reference ends with this code; null if none. */
   findMpesaPayment(code: string): Promise<OdooMpesaPayment | null>;
   /**
-   * Book a paid fuel quotation, validate the OUT delivery, post invoices, send them to eTIMS,
-   * and pull the branded PDFs (eTIMS + sale/loading/gate) for the dealer and depot portals.
-   * Safe to call again: a step Odoo has already passed is not repeated.
+   * Confirm/book the fuel SO and pull loading order + sale order PDFs for the depot.
+   * Does not print gate pass, validate the delivery, or generate invoices.
+   */
+  bookFuelOrder(saleOrderId: number): Promise<BookedFuelOrder>;
+  /**
+   * After depot KPC submission: Is Depot + Vol @20 + BOL, HOD approve, validate,
+   * gate pass, invoice, eTIMS.
+   */
+  processKpcDelivery(input: ProcessKpcDeliveryInput): Promise<PaidOrderFulfillment>;
+  /**
+   * @deprecated Prefer bookFuelOrder + processKpcDelivery. Kept for legacy resume of already-invoiced orders.
    */
   fulfillPaidOrder(saleOrderId: number): Promise<PaidOrderFulfillment>;
 }

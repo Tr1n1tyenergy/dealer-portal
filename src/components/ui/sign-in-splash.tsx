@@ -81,6 +81,8 @@ export function SignInSplash({ preview = false }: { preview?: boolean }) {
   }, [done]);
 
   // Escape or a click hands the rest of the wait to the view loader.
+  // Do not time out the splash early: that flashes "Preparing your …" under the chrome
+  // (ViewChangeLoader) while RSC is still pending — the bug we see on localhost vs prod.
   useEffect(() => {
     if (!on || preview) return;
     const leave = () => {

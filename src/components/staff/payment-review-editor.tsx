@@ -269,7 +269,7 @@ export function PaymentReviewEditor({
               {open && mayAct ? (
                 <PendingSubmit
                   className="spr-confirm"
-                  pendingLabel={postReady ? "Receipting & booking…" : "Confirming…"}
+                  pendingLabel={postReady ? "Receipting…" : "Confirming…"}
                   disabled={!edited.ok || (automatic && !customerLinked)}
                 >
                   {postReady ? "Confirm Payment & Receipt" : "Confirm in Trinity"}

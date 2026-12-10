@@ -195,6 +195,85 @@ export async function depotOrderAction(formData: FormData) {
   refresh();
 }
 
+/** Depot: save KPC Vol @20 draft and optional Bill of Lading (no Odoo writes). */
+export async function saveKpcDeliveryDraftAction(formData: FormData) {
+  const session = await requireDepot();
+  if (!canOperateDepot(session.user.role)) throw new Error("Depot action is not permitted.");
+  const orderId = String(formData.get("orderId") || "");
+  const refresh = () => {
+    revalidatePath(`/depot/orders/${orderId}`);
+    if (orderId) liveRefresh(orderId);
+  };
+  if (!orderId) return refresh();
+  const { saveKpcDeliveryDraft } = await import("@/lib/orders/kpc-delivery");
+  const linesRaw = String(formData.get("linesJson") || "[]");
+  let lines: Array<{ product: "PMS" | "AGO"; orderedLitres: number; volAt20: string }> = [];
+  try {
+    lines = JSON.parse(linesRaw) as typeof lines;
+  } catch {
+    return refresh();
+  }
+  const file = formData.get("bol");
+  let bol: { bytes: Buffer; fileName: string; contentType: string } | null = null;
+  if (file && typeof file !== "string" && "arrayBuffer" in file && file.size > 0) {
+    const bytes = Buffer.from(await file.arrayBuffer());
+    bol = { bytes, fileName: file.name || "bill-of-lading.pdf", contentType: file.type || "application/octet-stream" };
+  }
+  try {
+    await saveKpcDeliveryDraft({
+      orderId,
+      actor: session.user,
+      lines,
+      bol,
+      clearBol: String(formData.get("clearBol") || "") === "1",
+    });
+  } catch (error) {
+    if (error instanceof OrderInputError) throw new Error(error.message);
+    throw error;
+  }
+  refresh();
+}
+
+/** Depot: confirm KPC submission and start durable Odoo delivery processing. */
+export async function submitKpcDeliveryAction(formData: FormData) {
+  const session = await requireDepot();
+  if (!canOperateDepot(session.user.role)) throw new Error("Depot action is not permitted.");
+  const orderId = String(formData.get("orderId") || "");
+  const refresh = () => {
+    revalidatePath(`/depot/orders/${orderId}`);
+    revalidatePath(`/intelligence/retail/orders/${orderId}`);
+    revalidatePath(`/dealer/orders/${orderId}`);
+    if (orderId) liveRefresh(orderId);
+  };
+  if (!orderId) return refresh();
+  const { submitKpcDelivery } = await import("@/lib/orders/kpc-delivery");
+  const linesRaw = String(formData.get("linesJson") || "[]");
+  let lines: Array<{ product: "PMS" | "AGO"; orderedLitres: number; volAt20: string }> = [];
+  try {
+    lines = JSON.parse(linesRaw) as typeof lines;
+  } catch {
+    return refresh();
+  }
+  try {
+    await submitKpcDelivery({ orderId, actor: session.user, lines });
+  } catch (error) {
+    if (error instanceof OrderInputError) throw new Error(error.message);
+    throw error;
+  }
+  refresh();
+}
+
+/** Depot: acknowledge the success popup so it does not reappear. */
+export async function ackKpcDeliverySuccessAction(formData: FormData) {
+  const session = await requireDepot();
+  const orderId = String(formData.get("orderId") || "");
+  const { ackDeliveryProcessSuccess } = await import("@/lib/orders/kpc-delivery");
+  if (orderId) {
+    await ackDeliveryProcessSuccess({ orderId, actor: session.user }).catch(() => null);
+    revalidatePath(`/depot/orders/${orderId}`);
+  }
+}
+
 /** Confirm release of one truck (or whole order when no transports). Does not call Odoo stock ops. */
 export async function releaseTruckAction(formData: FormData) {
   const session = await requireDepot();

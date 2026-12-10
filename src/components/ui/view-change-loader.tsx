@@ -10,6 +10,7 @@ import { PageLoader, PortalLoader } from "./brand-loaders";
  * Covers the page from the click until the navigation store says the destination is ready
  * (route committed, no route fallback, no critical data hold) — then leaves on the next frame.
  * Portal orbit = full viewport over headers; page skeleton = flush under chrome.
+ * Event-driven only — no early timer (timers caused a post-login skeleton flash on slow RSC).
  */
 
 /** Last good header bottom — used when chrome briefly unmounts mid-nav. */

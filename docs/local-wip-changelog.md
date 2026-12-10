@@ -188,6 +188,169 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-10 — Ops: delete ABC DO-046 / S01532 + restore Lake Oil stock
+- Portal: deleted completed `DO-2026-000046` (only ABC order; 1000 L PMS + 1000 L AGO).
+- Stock: `LakeO/IN/00081` (+1000 AGO, +1000 PMS → `LakeO/Stock`, no eTIMS). Available rose accordingly.
+- Odoo: cancelled invoice `INV/2026/2997` locally; SO `S01532` / `LakeO/OUT/00452` remain (Done delivery blocks cancel/unlink, same as prior ABC cleanups).
+- Prepayment `PEQT/2026/01062` left as posted if draft/cancel refused by Odoo.
+
+### 2026-12-10 — Restore event-driven splash (no post-login skeleton flash)
+- **Cause of flash:** Local 4s splash hard-cap + 8s overlay cancel (added during depot hang work) dismissed Andrew while RSC was still pending → `ViewChangeLoader` briefly showed “Preparing your dashboard…”. Prod never timed out early, so no flash.
+- **Fix:** Removed those timers. Splash again leaves only on navigation-store readiness (or click/Escape). Kept depot layout speedups (cached non-blocking `resolveActorDepot`, parallel unread cap).
+- **Files:** `sign-in-splash.tsx`, `view-change-loader.tsx`, `catalog.ts`, `depot/(portal)/layout.tsx`, this changelog.
+
+### 2026-12-10 — Fix depot login stuck on splash / “Preparing your depot board”
+- **Symptom:** Long Andrew welcome splash, then skeleton stuck on “Preparing your depot board…”.
+- **Cause:** Depot layout blocked the whole portal (splash waits on layout+page) on `ensureOperationalDepots` + heavy `unreadMessageCount` before the shell could paint.
+- **Fix:** `resolveActorDepot` is React-cached and does not await ensure when the depot row already exists (remap in background); layout loads depot/memberships/unread in parallel with a 750ms unread cap.
+- **Files:** `catalog.ts`, `depot/(portal)/layout.tsx`, this changelog.
+
+### 2026-12-10 — Speed: dealer submit / payment / finance receipt+book
+- **Why slow:** Order submit waited on stock + full driver catalog + sequential Odoo partner/product lookups + HOD approve + PFI. Payment submit held `FOR UPDATE` while fanning out lifecycle emails to every internal user. Confirm & Receipt still felt like the old all-in-one fulfill because booking/PDF work sat on the same request; depot PDFs rebuilt a `mail.template` every time.
+- **Fixes (behavior preserved):** Parallel stock + filtered drivers on submit; parallel partner/product/warehouse resolves; reusable report mail.templates + non-blocking attachment cleanup; fewer `sale.order` re-reads while advancing booking; lifecycle outbox emit after DB commit (not under lock); Confirm & Receipt returns after payment post and schedules `resumeBookingIfNeeded` via `after()` (explicit Book order still awaits); UI pending label → “Receipting…”.
+- **Files:** `live-client.ts`, `service.ts`, `internal-order-actions.ts`, `payment-review-editor.tsx`, payment/order staff pages, this changelog.
+
+### 2026-12-10 — Ops: clear S01525 picking exception activities
+- Marked Done the two “Exception(s) occurred on LakeO/OUT/00427” activities on SO `S01525` (historical under-delivery from early Vol@20→qty_done write).
+- Current KPC path already matches Evan (done/`vol_at_20`=ordered; `shipped_at_20`=depot Vol@20) — confirmed via OUT/00432.
+
+### 2026-12-10 — Ops: delete last ABC order DO-044 / S01527
+- Portal: deleted `DO-2026-000044` (no ABC orders remain).
+- Odoo: cancelled `INV/2026/2975` + `INV/2026/2979` locally (no eTIMS credit note); cancelled + unlinked SO `S01527`.
+- Stock already restored earlier via `LakeO/IN/00076` — no second IN. Historical `LakeO/OUT/00432` left as done delivery record.
+
+### 2026-12-10 — Fix Stock Inventory hydration (stamp + Force refresh)
+- `formatStamp` split Nairobi date/time with fixed `", "` (Node used `at`, browser `,`).
+- Force refresh `href` no longer embeds `Date.now()` at render (click still busts cache via `navigate`).
+- File: `stock-inventory-client.tsx`.
+
+### 2026-12-10 — Stock Summary colors: vibrant available/reserved
+- Table header → Trinity blue; available pills solid green; reserved pills solid `#FFCC00`; stronger product icons and breakdown bar/legend.
+- File: `stock-inventory.css`.
+
+### 2026-12-10 — Staff order detail: Documents + Activity share height
+- Right column locked to main column height; Documents no longer grows and pushes Activity off-screen.
+- Both cards use `minmax(0,1fr)` and internal `overflow-y: auto` lists.
+- Files: `staff-orders.css`, `staff-order-bottom-row.tsx`.
+
+### 2026-12-10 — Stock & Inventory: available vs reserved + dealer gate
+- Extended Odoo `stock.quant` read (`quantity`, `reserved_quantity`, `available_quantity`) in `getFuelOnHandAtWarehouse`; snapshot now carries per-product total/available/reserved.
+- Redesigned Stock Summary (4-col table + pills) and Inventory Breakdown (available vs reserved bar) only; tanks still show physical total.
+- Dealer submit + booking recheck use unreserved available stock (`assertFuelAvailableForDealerOrder`); booking credits the SO’s own open reservation.
+- Files: `live-client.ts`, `warehouse-stock.ts` (+ test), `stock-inventory-client.tsx`, `stock-inventory.css`, `orders/service.ts`.
+- Verified live Lake Oil NBI quants; unit tests for share math.
+
+### 2026-12-10 — Beekey Magumu DO-041 booking error + ABC DO-044 stock restore
+- Beekey `DO-2026-000041` / `S01524`: already `DEPOT_DOCS_RECEIVED` with OUT done, `INV/2026/2976`, eTIMS `101195`, sale/loading/gate-pass docs. `fulfillmentError` is **null**. Screenshot “No items available to invoice” was a staff-only Book retry race (invoice path with nothing left to invoice) — not the live order state.
+- Dealers never see that message: `bookingError` / `fulfillmentError` only render in staff `StaffOrderActions` on `/intelligence/retail/orders/[id]` (no dealer portal usage).
+- Restored completed ABC `DO-2026-000044` litres into bookable Lake Oil stock via `LakeO/IN/00076` (+1,000 L AGO, +1,000 L PMS → `LakeO/Stock`, no eTIMS / no credit note). Portal/Odoo sale for DO-044 left as-is (`DELIVERED`).
+
+### 2026-12-10 — Audit: ABC historical LakeO stock already fully restored
+- Reconciled every done ABC (`partner` 6370) LakeO OUT vs restore INs. All portal ABC deliveries came from `LakeO/Stock` only.
+- Historical excl ongoing `DO-2026-000044` / `S01527` / `OUT/00432`: ordered **29,500 L AGO + 29,000 L PMS**; shipped 29,498 / 28,999.
+- Already restored by `LakeO/IN/00074` (27,500/27,000 for DO-024…033) + `LakeO/IN/00075` (2,000/2,000 for DO-042+043) = **29,500 / 29,000**. Gap **0** — no further IN created (would double stock).
+- Ongoing DO-044 (1,000+1,000) correctly left out of restore. Booking balance on that SO is healthy (~207k AGO / ~94k PMS `location_qty_balance`).
+
+### 2026-12-10 — KPC submit: live stage button + faster Odoo path
+- Root cause of “Submitting…” forever: UI only full-refreshed every 2s and stayed on QUEUED until late; eTIMS poll slept up to 20s (8×2.5s).
+- Depot confirm button polls `/api/orders/[id]/delivery-process` every 750ms and shows accurate stages (update → approve → validate → eTIMS → docs).
+- Stamp `UPDATE_ODOO` as soon as the worker starts; parallel Vol @20 move writes; eTIMS poll 1s×12 with early exit; fix DONE `stageJson` merge; dual-kick process runner.
+- Files: `kpc-delivery.ts`, `live-client.ts`, `kpc-delivery-panel.tsx`, `api/orders/[id]/delivery-process/route.ts`.
+
+### 2026-12-10 — Ops: Oilden DO-039 AGO 16k → 32k + PFI refresh
+- Portal `DO-2026-000039` / Odoo `S01522`: AGO litres 16,000 → 32,000; PFI + `amountDue` recalculated to KES 6,885,439.98 (same unit price 199.231481 + 8% VAT).
+- Odoo draft SO line qty/name updated; View PFI regenerates from live portal totals.
+
+### 2026-12-10 — Fix KPC timeline hydration (date “at” vs “,”)
+- Depot activity timestamps used `toLocaleString` date+time together; Node rendered `10 Dec 2026 at 12:10`, browser `10 Dec 2026, 12:10` → hydration error overlay.
+- Format Nairobi date and time separately with a fixed `", "` join in `kpc-delivery-panel.tsx`.
+
+### 2026-12-10 — Booking race: don’t store stale/aborted txn as fulfillmentError
+- DO-044 booked successfully (`DEPOT_DOCS_RECEIVED` + `LakeO/OUT/00432`) but a concurrent Book order left `fulfillmentError` = Neon “transaction is aborted” / stale transition.
+- Cleared that error on the order; `resumeBookingIfNeeded` now ignores race/pool noise when booking already finished; `advanceBookingStatus` continues past `StaleOrderTransition`.
+- Files: `internal-order-actions.ts`, `service.ts` (+ ops clear on DO-044).
+
+### 2026-12-10 — Ops: restore ABC Lake Oil stock + delete DO-042/043
+- Booking blocked on DO-044: AGO `location_qty_balance` was 669 L.
+- Restored stock via `LakeO/IN/00075` (+2000 L AGO, +2000 L PMS) — no eTIMS / no credit notes (same pattern as `LakeO/IN/00074`).
+- Cancelled Odoo invoices `INV/2026/2965` + `INV/2026/2974` locally (`button_draft` → `button_cancel`; no OSCU/KRA call). SOs `S01525`/`S01526` stay `sale` (cancel blocked while deliveries done).
+- Deleted portal orders `DO-2026-000042` + `DO-2026-000043`. Left `DO-2026-000044` (`PAYMENT_CONFIRMED`) for rebook. AGO balance on that SO → 2669 L.
+
+### 2026-12-10 — Instant KPC success modal close
+- Close/View Order only needed to stamp `successAckedAt`; was blocking the UI on server action + `revalidatePath`. Now dismisses locally first, acks in background.
+- Files: `kpc-delivery-panel.tsx`.
+
+### 2026-12-10 — Fix stuck review modal after successful KPC retry
+- DO-043 had already completed (LOADING + eTIMS) while review modal stayed open on stale FAILED UI; retry then hit “not awaiting KPC”.
+- Close review whenever process is COMPLETED / success; ignore “not awaiting” by refreshing; clear FAILED crumbs from `stageJson` on run start; don’t auto-resume FAILED after eTIMS exists.
+- Files: `kpc-delivery-panel.tsx`, `kpc-delivery.ts`, `orders/[id]/page.tsx`.
+
+### 2026-12-10 — Fix pickingId crash + submit button progress
+- Root cause of FAILED `pickingId is not defined`: `invoiceAndEtims` still returned bare `pickingId` after the arg was removed; now returns `null` and `processKpcDelivery` sets the real picking id.
+- Stage progress callbacks during Odoo KPC steps (`UPDATE_ODOO` → `PUBLISH`) so activity + UI update live.
+- Review modal Confirm button cycles step labels (submitting → approving → validating → invoice/eTIMS → success green); polls refresh while busy.
+- Files: `live-client.ts`, `types.ts`, `kpc-delivery.ts`, `kpc-delivery-panel.tsx`, `depot-order-detail.css`.
+
+### 2026-12-10 — KPC Bill of Lading remove / replace
+- Depot KPC panel: after upload, **Remove** clears the file card and restores the dropzone so a different BOL can be chosen.
+- Persisted draft BOL cleared via existing `clearBol` draft action; clear allowed even if Vol @20 is incomplete.
+- Uploaded state restyled: success-tint card, icon well, Ready + size, full-width View/Remove action pills (no stacked X).
+- Bill of Lading title moved inside the card (table-header style) so the card aligns with the Vol @20 table; filename is secondary weight.
+- Files: `kpc-delivery-panel.tsx`, `depot-order-detail.css`, `kpc-delivery.ts`.
+
+### 2026-12-10 — KPC Vol @20 = Evan pattern (shipped vs ordered)
+- Audited Evan Otiato depot OUTs: when Vol @20 ≠ ordered, `shipped_at_20` holds the corrected litres and `vol_at_20` / `qty_done` / invoice stay **ordered** (e.g. `LakeO/OUT/00417` 10000→9907).
+- Policy locked: depot Vol @20 → `shipped_at_20`; hidden `vol_at_20` = ordered; invoice + eTIMS always ordered (ops may report Vol @20).
+- Removed `alignInvoiceQuantitiesToPicking` (was rewriting invoice lines down to shipped).
+- Files: `live-client.ts`, `docs/odoo-kpc-delivery-field-mapping.md`.
+
+### 2026-12-09 — KPC delivery: Shipped Out V20 + eTIMS qty align
+- Root cause of “Processing…” then failure: Odoo constraint **Shipped Out V20 cannot be zero** — we wrote `vol_at_20` only; now also write `shipped_at_20` (+ `is_volume_20`).
+- After validate, eTIMS rejected ordered vs delivered litres; `alignInvoiceQuantitiesToPicking` drafts/resyncs invoice lines to shipped Vol @20 before OSCU send.
+- Submit retries FAILED rows with the same idempotency key; stage stamps only after Odoo success; LOADING transition tolerates concurrent advance; doc inserts are idempotent.
+- Ops: `DO-2026-000042` / `S01525` completed → `LOADING`, eTIMS `101161`, gate pass + eTIMS docs stored.
+- Files: `live-client.ts`, `kpc-delivery.ts`, `docs/odoo-kpc-delivery-field-mapping.md`.
+- **Superseded 2026-12-10:** invoice/eTIMS stay on ordered; see entry above.
+
+### 2026-12-09 — KPC delivery panel visual polish
+- Softened bland KPC Details / Activity / action bar: accent rail, head wash, inset table, fuel chips, richer upload dropzone, timeline connector, button hover depth. Uses `--tri-*` type/space. Fixed double “L” from `formatLitres` + extra `L`.
+- Button labels (Save as Draft / Submit Delivery Details): `font-weight` after `font: inherit` so weight sticks; bumped to `--tri-weight-black`.
+- Review & Confirm modal rebuilt to mockup: icon meta row, quantities card + total, BOL/PDF + View, transport card, horizontal next-steps flow with badges, info alert, footer actions (`dp-review__*`).
+- Meta icon wells refined; eTIMS badge locked to same 2.2rem icon box + fixed flow-card height so step 5 matches peers.
+- Meta row: fixed icon centering (label `span` rule was overriding grid), premium wells + dividers + dedicated label/value classes.
+- Files: `src/app/depot/depot-order-detail.css`, `src/components/depot/kpc-delivery-panel.tsx`.
+
+### 2026-12-09 — Depot login/dashboard Prisma pool saturation
+- Root cause: `ensureOperationalDepots()` ran on every depot layout/page load (upserts + legacy remaps + tickets), exhausting Prisma `connection_limit=5` on Neon. Auth then looked like “Invalid credentials”; post-login dashboard crashed with “This page could not load”.
+- Fix: process-level TTL cache for ensure; bump local pool to 12; drop duplicate ensure from depot layout; portal login reads FormData for autofill.
+- Files: `src/lib/depots/catalog.ts`, `src/lib/prisma.ts`, `src/app/depot/(portal)/layout.tsx`, `src/components/access/portal-login.tsx`.
+
+### 2026-12-09 — Depot login Safari autofill vs real password
+- DEPOT account for `amwaura@trinityenergyltd.com` is ACTIVE and provisioned; server rejects were `userFound: true` + bcrypt mismatch (`passwordLen` 12 or 15). API login with `THEFLASH@254` returns 200.
+- Re-hashed password on DEPOT+DEALER rows; cleared AuthAttempt lockouts; portal login prefers live `input.value`, `autoComplete=off`, dev char-code logs on reject.
+- Files: `src/components/access/portal-login.tsx`, `src/lib/auth.ts`.
+
+### 2026-12-09 — Gate pass only after depot validates delivery
+
+- Booking docs = sale order + loading order only; advance to `DEPOT_DOCS_RECEIVED` without gate pass.
+- `processKpcDelivery` prints gate pass after picking is `done`, then invoice/eTIMS.
+- Files: `live-client.ts`, `service.ts`, `types.ts`, dealer order copy, `booking.db.test.ts`.
+
+### 2026-12-09 — Dealer min order 1000 L + PFI micro-price display
+
+- `src/lib/orders/order-input.ts` / `order-input.test.ts` / `place-order-form.tsx`: PMS and AGO each require ≥ 1000 L (0/blank still means not ordered).
+- `src/lib/orders/pfi-pdf.ts`: unit price column keeps sub-cent frozen prices (e.g. `0.000925`) instead of forcing `toFixed(2)`.
+- Ops (prod DB, not code): ABC demo order `DO-2026-000042` / PFI `S01525` repriced to current ABC station rates (KES 2.01), Odoo SO lines updated, payment submission deleted → `AWAITING_PAYMENT`.
+- Ops (2026-12-09 evening): Restored ABC demo litres to Lake Oil via receipt `LakeO/IN/00074` (+27,500 L AGO, +27,000 L PMS) without eTIMS/credit notes (Odoo return wizard forces To Refund). Deleted portal ABC orders DO-024…033; kept `DO-2026-000042`. Booking Depot Stock AGO rose 167 → ~27,667.
+
+### 2026-12-09 — KPC delivery processing (split booking from eTIMS)
+
+- Booking now stops after SO confirm + gate/loading/sale docs (`bookFuelOrder`); no premature validate/invoice/eTIMS.
+- Depot submits Vol @20 + Bill of Lading → durable `OrderDeliveryProcess` → Odoo `is_depot` / `vol_at_20` / `mandatory_document` → HOD approve → validate → invoice → eTIMS → Loading.
+- Verified field map: `docs/odoo-kpc-delivery-field-mapping.md`.
+- Migration `20261209180000_kpc_delivery_processing` applied to staging + production Neon.
+- Depot UI: KPC panel, review/success modals, release gated until Loading (legacy eTIMS orders still releasable).
+
 ### 2026-12-09 — Order lifecycle email outbox (all milestones)
 
 - Replaced best-effort status-only / SPE-only payment notify with durable `OrderLifecycleEvent` + `OrderNotificationDelivery` outbox.

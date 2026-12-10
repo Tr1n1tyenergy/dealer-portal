@@ -103,7 +103,20 @@ export const authOptions: NextAuthOptions = {
           where: { email, accountType: portalAccount },
         });
         const valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
-        if (!user?.passwordHash || !valid) return null;
+        if (!user?.passwordHash || !valid) {
+          const pw = typeof password === "string" ? password : "";
+          console.warn("[auth] credentials rejected", {
+            portal,
+            portalAccount,
+            email: email || "(empty)",
+            passwordLen: pw.length,
+            passwordCodes: [...pw].map((c) => c.charCodeAt(0)).join(","),
+            userFound: Boolean(user),
+            hasHash: Boolean(user?.passwordHash),
+            userId: user?.id ?? null,
+          });
+          return null;
+        }
         if (user.status === "DISABLED" || user.status === "PENDING") return null;
 
         await clearLoginFailures(email);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { signIn } from "next-auth/react";
 import { useTrackedRouter } from "@/lib/ui/navigation";
@@ -105,20 +105,39 @@ export function PortalLogin({
   brand: ReactNode;
 }) {
   const router = useTrackedRouter();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  async function onSubmit(e: React.FormEvent) {
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setLoading(true);
     setError("");
+    // Prefer live input.value (Safari keychain autofill can disagree with FormData).
+    const emailInput = emailRef.current ?? e.currentTarget.querySelector<HTMLInputElement>("#email");
+    const passwordInput =
+      passwordRef.current ?? e.currentTarget.querySelector<HTMLInputElement>("#password");
+    const submittedEmail = (emailInput?.value ?? "").trim().toLowerCase();
+    const submittedPassword = passwordInput?.value ?? "";
+    if (!submittedEmail || !submittedPassword) {
+      setLoading(false);
+      setError("Enter your email and password.");
+      return;
+    }
+    if (process.env.NODE_ENV === "development") {
+      console.info("[portal-login] submit", {
+        portal,
+        email: submittedEmail,
+        passwordLen: submittedPassword.length,
+        passwordCodes: [...submittedPassword].map((c) => c.charCodeAt(0)).join(","),
+      });
+    }
     const result = await signIn("credentials", {
-      email,
-      password,
+      email: submittedEmail,
+      password: submittedPassword,
       portal,
       redirect: false,
     });
@@ -161,18 +180,20 @@ export function PortalLogin({
             </Link>
           </div>
 
-          <form onSubmit={onSubmit} className="dl__form">
+          <form onSubmit={onSubmit} className="dl__form" autoComplete="off">
             <div className="dl__field">
               <label htmlFor="email">Email Address</label>
               <div className="dl__input-wrap">
                 <Mail className="dl__input-icon" aria-hidden />
                 <input
+                  ref={emailRef}
                   id="email"
+                  name="email"
                   type="email"
                   required
-                  autoComplete="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                  defaultValue=""
                   placeholder="you@company.co.ke"
                   className="dl__input"
                 />
@@ -184,12 +205,14 @@ export function PortalLogin({
               <div className="dl__input-wrap">
                 <Lock className="dl__input-icon" aria-hidden />
                 <input
+                  ref={passwordRef}
                   id="password"
+                  name="password"
                   type={showPassword ? "text" : "password"}
                   required
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="off"
+                  spellCheck={false}
+                  defaultValue=""
                   placeholder="Enter your password"
                   className="dl__input"
                 />

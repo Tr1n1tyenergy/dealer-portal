@@ -13,9 +13,11 @@ import {
 } from "lucide-react";
 import { canActOnDepotOrder } from "@/lib/access";
 import { ReleaseTruckButton } from "@/components/depot/release-truck-button";
+import { KpcDeliveryPanel } from "@/components/depot/kpc-delivery-panel";
 import { resolveActorDepot } from "@/lib/depots/catalog";
 import { DEPOT_AWAITING_LOADING, depotStageLabel, depotStageTone } from "@/lib/depots/home";
 import { depotDetailTrackerSteps } from "@/lib/depots/orders-tracker";
+import { getKpcDeliveryState, resumeDeliveryProcess } from "@/lib/orders/kpc-delivery";
 import { prisma } from "@/lib/prisma";
 import { formatLitres } from "@/lib/retail/staff-home";
 import { requireDepot } from "@/lib/session";
@@ -31,6 +33,8 @@ const DOC_KINDS = [
   { kind: "gate-pass", label: "Gate Pass" },
   { kind: "loading-order", label: "Loading Order" },
   { kind: "sale-order", label: "Sales Order" },
+  { kind: "bill-of-lading", label: "Bill of Lading (KPC)" },
+  { kind: "etims-invoice", label: "eTIMS Invoice" },
 ] as const;
 
 function when(at: Date | null | undefined) {
@@ -81,17 +85,40 @@ export default async function DepotOrderDetailPage({
 
   if (!order || !canActOnDepotOrder(session.user, order.depotId)) notFound();
 
+  const { draft: kpcDraft, process: kpcProcess } = await getKpcDeliveryState(order.id);
+  if (
+    kpcProcess &&
+    (kpcProcess.status === "QUEUED" || kpcProcess.status === "RUNNING" || kpcProcess.status === "FAILED") &&
+    !order.etimsInvoiceNumber
+  ) {
+    resumeDeliveryProcess(kpcProcess.id);
+  }
+
   const totalL = order.lines.reduce((s, l) => s + l.quantityLitres, 0);
   const pms = order.lines.find((l) => l.product === "PMS")?.quantityLitres ?? 0;
   const ago = order.lines.find((l) => l.product === "AGO")?.quantityLitres ?? 0;
   const docsByKind = Object.fromEntries(order.documents.map((d) => [d.kind, d]));
   const releasedCount = order.transports.filter((t) => t.releasedAt).length;
-  const canReleaseOrder = DEPOT_AWAITING_LOADING.includes(order.status);
+  const legacyReleaseOk = order.status === "DEPOT_DOCS_RECEIVED" && Boolean(order.etimsInvoiceNumber);
+  const canReleaseOrder =
+    DEPOT_AWAITING_LOADING.includes(order.status) || legacyReleaseOk;
+  const awaitingKpc =
+    (order.status === "DEPOT_DOCS_RECEIVED" || order.status === "ORDER_BOOKED") && !order.etimsInvoiceNumber;
+  const showKpcPanel =
+    awaitingKpc ||
+    Boolean(kpcProcess) ||
+    Boolean(docsByKind["bill-of-lading"]) ||
+    order.status === "LOADING" ||
+    order.status === "LOADED" ||
+    order.status === "RELEASED_TO_DEPOT";
   const historyTo = (status: string) =>
     order.history.find((h) => h.toStatus === status)?.createdAt ?? null;
 
   const stationName = stationDisplayName(order.station);
   const productLine = order.lines.map((l) => l.product).filter(Boolean).join(" & ") || "—";
+  const products = order.lines
+    .filter((l) => l.product === "PMS" || l.product === "AGO")
+    .map((l) => ({ product: l.product as "PMS" | "AGO", orderedLitres: l.quantityLitres }));
 
   const steps = depotDetailTrackerSteps(order.status, {
     bookedAt: historyTo("DEPOT_DOCS_RECEIVED") || historyTo("ORDER_BOOKED"),
@@ -103,6 +130,17 @@ export default async function DepotOrderDetailPage({
   const headerTransport =
     order.transports.find((t) => !t.releasedAt) ?? order.transports[0] ?? null;
   const showHeaderRelease = canReleaseOrder && releasedCount < Math.max(order.transports.length, 1);
+  const progressNoteFor = (step: (typeof steps)[number], stamp: string | null) => {
+    if (step.key === "loading" && order.status === "DEPOT_DOCS_RECEIVED" && !order.etimsInvoiceNumber) {
+      if (kpcProcess?.status === "RUNNING" || kpcProcess?.status === "QUEUED") {
+        return stamp ? `Processing, ${stamp}` : "Processing delivery details";
+      }
+      return "Awaiting KPC delivery details";
+    }
+    if (step.state === "done") return stamp ? `Completed, ${stamp}` : "Completed";
+    if (step.state === "active") return stamp ? `In progress, ${stamp}` : "In progress";
+    return "Pending";
+  };
 
   return (
     <div className="dp-order">
@@ -112,7 +150,7 @@ export default async function DepotOrderDetailPage({
           <div className="so-hero__eyebrow">Orders / Order Details</div>
           <h1>Order Details</h1>
           <p>
-            View order information, loading documents and release trucks once loading is complete.
+            View order information, submit delivery details and release trucks once loading is complete.
           </p>
         </div>
       </header>
@@ -172,16 +210,7 @@ export default async function DepotOrderDetailPage({
                   : "";
               const isCurrent = step.state === "active";
               const stamp = shortWhen(step.at);
-              const note =
-                step.state === "done"
-                  ? stamp
-                    ? `Completed, ${stamp}`
-                    : "Completed"
-                  : step.state === "active"
-                    ? stamp
-                      ? `In progress, ${stamp}`
-                      : "In progress"
-                    : "Pending";
+              const note = progressNoteFor(step, stamp);
 
               return (
                 <li
@@ -222,7 +251,7 @@ export default async function DepotOrderDetailPage({
               </div>
               <div>
                 <dt>Sales Order</dt>
-                <dd>{order.odooInvoiceNumber || "—"}</dd>
+                <dd>{order.odooQuotationNumber || order.odooInvoiceNumber || "—"}</dd>
               </div>
               <div>
                 <dt>Order Date</dt>
@@ -310,7 +339,11 @@ export default async function DepotOrderDetailPage({
               <h3>Order Documents</h3>
             </header>
             <ul className="dp-order__docs">
-              {DOC_KINDS.map((doc) => {
+              {DOC_KINDS.filter((doc) => {
+                if (doc.kind === "gate-pass" || doc.kind === "loading-order" || doc.kind === "sale-order") return true;
+                // BOL / eTIMS only once they exist (or after KPC processing completed).
+                return Boolean(docsByKind[doc.kind]);
+              }).map((doc) => {
                 const file = docsByKind[doc.kind];
                 return (
                   <li key={doc.kind}>
@@ -353,6 +386,46 @@ export default async function DepotOrderDetailPage({
           </article>
         </div>
 
+        {showKpcPanel ? (
+          <KpcDeliveryPanel
+            orderId={order.id}
+            orderReference={order.reference}
+            dealerName={order.dealerOrganization.name}
+            stationName={stationName}
+            depotName={order.depot?.name || depot?.name || "Depot"}
+            products={products}
+            driverName={headerTransport?.driverName || order.driverName}
+            truckPlate={headerTransport?.truckPlate || order.truckRegistration}
+            draft={
+              kpcDraft
+                ? {
+                    linesJson: kpcDraft.linesJson,
+                    bolFileName: kpcDraft.bolFileName,
+                    bolByteSize: kpcDraft.bolByteSize,
+                    bolStoragePath: kpcDraft.bolStoragePath,
+                  }
+                : null
+            }
+            process={
+              kpcProcess
+                ? {
+                    id: kpcProcess.id,
+                    status: kpcProcess.status,
+                    stage: kpcProcess.stage,
+                    stageJson: kpcProcess.stageJson,
+                    lastError: kpcProcess.lastError,
+                    completedAt: kpcProcess.completedAt?.toISOString() ?? null,
+                    successAckedAt: kpcProcess.successAckedAt?.toISOString() ?? null,
+                    submissionJson: kpcProcess.submissionJson,
+                  }
+                : null
+            }
+            hasEtims={Boolean(order.etimsInvoiceNumber)}
+            orderStatus={order.status}
+          />
+        ) : null}
+
+        {canReleaseOrder || !awaitingKpc ? (
         <section className="dp-order__trucks" aria-label="Truck loading and release">
           <header className="dp-order__trucks-head">
             <div className="dp-order__trucks-title">
@@ -463,6 +536,7 @@ export default async function DepotOrderDetailPage({
             </table>
           </div>
         </section>
+        ) : null}
       </div>
     </div>
   );

@@ -103,7 +103,12 @@ export function depotDetailTrackerSteps(
 ): DepotDetailTrackerStep[] {
   const stages = [
     { key: "booked", label: "Documents at depot", at: times.bookedAt },
-    { key: "loading", label: "Loading", at: times.loadingAt ?? times.bookedAt },
+    {
+      key: "loading",
+      // While awaiting/processing KPC, stage 2 is "Delivery processing"; after success it is "Loading".
+      label: status === "DEPOT_DOCS_RECEIVED" ? "Delivery processing" : "Loading",
+      at: times.loadingAt ?? (status === "DEPOT_DOCS_RECEIVED" ? null : times.bookedAt),
+    },
     { key: "transit", label: "On the Way", at: times.transitAt },
     { key: "delivered", label: "Delivered", at: times.deliveredAt },
   ] as const;
@@ -117,7 +122,7 @@ export function depotDetailTrackerSteps(
     case "KRA_INVOICE_RECEIVED":
       current = 0;
       break;
-    // Docs are at the depot — documents step done; loading until Release Truck
+    // Docs at depot — awaiting KPC or physically loading (until truck release)
     case "DEPOT_DOCS_RECEIVED":
     case "RELEASED_TO_DEPOT":
     case "LOADING":

@@ -1,7 +1,7 @@
 import { canUser } from "@/lib/permissions";
 
-const DEALER_KINDS = ["etims-invoice", "sale-order"];
-const DEPOT_KINDS = ["sale-order", "loading-order", "gate-pass"];
+const DEALER_KINDS = ["etims-invoice", "sale-order", "bill-of-lading"];
+const DEPOT_KINDS = ["sale-order", "loading-order", "gate-pass", "bill-of-lading", "etims-invoice"];
 
 /** Who may open a stored order PDF. Anyone else gets the same "not found" as a missing file. */
 export function canOpenOrderDocument(

@@ -23,13 +23,15 @@ export function returnPathAfterReview(outcome: StaffActionOutcome, value: FormDa
 const BOOKING_RESUME = new Set([
   "PAYMENT_CONFIRMED",
   "ORDER_BOOKED",
+  // Legacy mid-path statuses from the old all-in-one fulfill flow.
   "WAITING_KRA_INVOICE",
   "KRA_INVOICE_RECEIVED",
 ]);
 
 /**
- * Continue book → KRA → depot docs when payment is clear; safe mid-path.
- * Confirm & Receipt awaits this so the button stays on “Receipting…” until docs are ready.
+ * Continue book → operational depot docs when payment is clear (no eTIMS at this step).
+ * Confirm & Receipt schedules this in the background so posting the payment returns quickly;
+ * the explicit Book order action still awaits it.
  */
 export async function resumeBookingIfNeeded(orderId: string, actorId: string, options?: { force?: boolean }) {
   try {
@@ -42,7 +44,22 @@ export async function resumeBookingIfNeeded(orderId: string, actorId: string, op
     if (totals.balanceCents !== 0) return;
     await continuePaidOrder(orderId, actorId, undefined, { force: options?.force });
   } catch (error) {
+    // A parallel Book order / payment confirm often wins the status race; do not overwrite a
+    // successful booking with "stale transition" or Neon "transaction is aborted" noise.
+    const after = await prisma.dealerOrder.findUnique({ where: { id: orderId }, select: { status: true } });
+    if (after && !BOOKING_RESUME.has(after.status)) {
+      await prisma.dealerOrder
+        .update({ where: { id: orderId }, data: { fulfillmentError: null } })
+        .catch(() => undefined);
+      return;
+    }
     const message = error instanceof Error ? error.message : String(error);
+    if (/already updated by someone else|transaction is aborted|connection pool|Server has closed the connection/i.test(message)) {
+      await prisma.dealerOrder
+        .update({ where: { id: orderId }, data: { fulfillmentError: null } })
+        .catch(() => undefined);
+      return;
+    }
     await prisma.dealerOrder
       .update({ where: { id: orderId }, data: { fulfillmentError: message.slice(0, 500) } })
       .catch(() => undefined);
@@ -113,13 +130,19 @@ export async function applyInternalOrderAction(
     );
     if (result === "odoo-failed") return "odoo-failed";
     if (result === "stale" || result == null) return "stale";
-    // Await the full book → KRA → depot docs path so Confirm & Receipt does not return early.
-    // maxDuration on the payment/order routes must cover Odoo fulfill (see payment page).
+    // Receipting = post payment in Odoo. Booking (allocation + depot PDFs) continues in after()
+    // so Confirm & Receipt is no longer blocked on the old all-in-one fulfill path.
     if (action === "confirm-payment" && result === "done") {
-      await resumeBookingIfNeeded(orderId, actor.id, { force: true });
+      try {
+        after(() => resumeBookingIfNeeded(orderId, actor.id, { force: true }));
+      } catch {
+        void resumeBookingIfNeeded(orderId, actor.id, { force: true });
+      }
     }
   }
   if (action === "retry-payment-odoo") await retryPaymentOdoo(String(formData.get("paymentId") || ""), actor.id);
-  if (action === "continue-booking") await continuePaidOrder(orderId, actor.id, undefined, { force: true });
+  if (action === "continue-booking") {
+    await resumeBookingIfNeeded(orderId, actor.id, { force: true });
+  }
   return "done";
 }

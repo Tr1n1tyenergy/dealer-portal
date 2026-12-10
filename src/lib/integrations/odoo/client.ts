@@ -1,4 +1,5 @@
 import type {
+  BookedFuelOrder,
   CreateQuotationInput,
   OdooClient,
   OdooCurrency,
@@ -6,7 +7,9 @@ import type {
   OdooMpesaPayment,
   OdooPaymentState,
   OdooQuotation,
+  PaidOrderFulfillment,
   PaymentDraftInput,
+  ProcessKpcDeliveryInput,
 } from "./types";
 import { odooConfigured, odooEnv } from "./config";
 import { LiveOdooClient } from "./live-client";
@@ -70,7 +73,7 @@ export class MockOdooClient implements OdooClient {
   }
 
   /** Two sample trucks, so orders can be placed on local and test servers (an order needs at least one). */
-  async listDriverRecords(): Promise<OdooDriverRecord[]> {
+  async listDriverRecords(ids?: number[]): Promise<OdooDriverRecord[]> {
     const truck = (id: number, driverName: string, driverNo: string, truckPlate: string, capacityLitres: number) => ({
       id,
       driverName,
@@ -85,7 +88,10 @@ export class MockOdooClient implements OdooClient {
       contactName: null,
       fleetTruckId: id,
     });
-    return [truck(1, "Sample Driver One", "D-001", "KDA 101A", 20_000), truck(2, "Sample Driver Two", "D-002", "KDB 202B", 15_000)];
+    const all = [truck(1, "Sample Driver One", "D-001", "KDA 101A", 20_000), truck(2, "Sample Driver Two", "D-002", "KDB 202B", 15_000)];
+    if (!ids?.length) return all;
+    const wanted = new Set(ids);
+    return all.filter((row) => wanted.has(row.id));
   }
 
   async getQuotation(quotationId: string): Promise<OdooQuotation | null> {
@@ -117,6 +123,14 @@ export class MockOdooClient implements OdooClient {
 
   async cancelPayment(id: number): Promise<OdooPaymentState> {
     return this.setPaymentState(id, "cancel");
+  }
+
+  async bookFuelOrder(): Promise<never> {
+    throw new Error("Mock Odoo does not book live orders.");
+  }
+
+  async processKpcDelivery(_input: ProcessKpcDeliveryInput): Promise<never> {
+    throw new Error("Mock Odoo does not process KPC deliveries.");
   }
 
   async fulfillPaidOrder(): Promise<never> {
@@ -155,7 +169,7 @@ export class UnconfiguredOdooClient implements OdooClient {
   async createQuotation(): Promise<OdooQuotation> {
     this.fail();
   }
-  async listDriverRecords(): Promise<OdooDriverRecord[]> {
+  async listDriverRecords(_ids?: number[]): Promise<OdooDriverRecord[]> {
     this.fail();
   }
   async getQuotation(): Promise<OdooQuotation | null> {
@@ -177,6 +191,12 @@ export class UnconfiguredOdooClient implements OdooClient {
     this.fail();
   }
   async findMpesaPayment(): Promise<OdooMpesaPayment | null> {
+    this.fail();
+  }
+  async bookFuelOrder(): Promise<BookedFuelOrder> {
+    this.fail();
+  }
+  async processKpcDelivery(_input: ProcessKpcDeliveryInput): Promise<PaidOrderFulfillment> {
     this.fail();
   }
   async fulfillPaidOrder(): Promise<never> {

@@ -10,6 +10,7 @@ import { odooPaymentsEnabled } from "@/lib/integrations/odoo/config";
 import type { OdooClient, OdooDriverRecord } from "@/lib/integrations/odoo/types";
 import { fulfillmentForStation, LOADING_WAREHOUSES } from "@/lib/integrations/odoo/quotation-contract";
 import { dealerUnitPriceForStation } from "@/lib/integrations/odoo/dealer-prices";
+import { assertFuelAvailableForDealerOrder } from "@/lib/integrations/odoo/warehouse-stock";
 import { PFI_SIGNATORIES } from "@/lib/company/pfi-settings";
 import { pfiTotals, PFI_VAT_RATE } from "@/lib/orders/pfi-totals";
 import { assertTransition, InvalidOrderTransition, StaleOrderTransition } from "@/lib/orders/state-machine";
@@ -165,10 +166,21 @@ export async function submitDealerOrder(params: {
   const alreadySubmitted = await findSubmittedOrder(params.submissionKey, params.dealerOrganizationId);
   if (alreadySubmitted) return alreadySubmitted;
 
+  // Stock check + selected drivers in parallel (do not pull the full 500-driver catalog on submit).
+  const loadDrivers =
+    params.loadDriverRecords ?? (() => getOdooClient().listDriverRecords(params.driverRecordIds));
+  const stockCheck = assertFuelAvailableForDealerOrder({
+    stationCode: station.code,
+    lines: params.lines,
+  });
+  const driversLoad = loadDrivers().catch((error) => {
+    if (error instanceof OrderInputError) throw error;
+    throw new OrderInputError("Driver records could not be loaded. Try again.");
+  });
+  await stockCheck;
   let transports;
   try {
-    const catalog = await (params.loadDriverRecords ?? (() => getOdooClient().listDriverRecords()))();
-    transports = selectDriverSnapshots(catalog, params.driverRecordIds);
+    transports = selectDriverSnapshots(await driversLoad, params.driverRecordIds);
   } catch (error) {
     if (error instanceof OrderInputError) throw error;
     throw new OrderInputError("Driver records could not be loaded. Try again.");
@@ -176,7 +188,7 @@ export async function submitDealerOrder(params: {
 
   let created: string;
   try {
-    created = await prisma.$transaction(async (tx) => {
+    const inserted = await prisma.$transaction(async (tx) => {
       const reference = await nextReference(tx);
       const order = await tx.dealerOrder.create({
         data: {
@@ -219,31 +231,33 @@ export async function submitDealerOrder(params: {
           note: "Dealer submitted fuel order",
         },
       });
-      const full = await tx.dealerOrder.findUniqueOrThrow({
-        where: { id: order.id },
+      return { orderId: order.id, historyId: history.id, occurredAt: history.createdAt };
+    });
+    created = inserted.orderId;
+    // Lifecycle outbox after commit — do not hold the create transaction while resolving all staff emails.
+    try {
+      const full = await prisma.dealerOrder.findUniqueOrThrow({
+        where: { id: created },
         include: lifecycleOrderInclude,
       });
-      try {
-        await emitOrderLifecycleEvent(tx, {
-          orderId: order.id,
-          type: "ORDER_SUBMITTED",
-          idempotencyKey: `status:${order.id}:DRAFT:SUBMITTED:${history.id}`,
-          source: "submitDealerOrder",
-          fromStatus: "DRAFT",
-          toStatus: "SUBMITTED",
-          payload: buildLifecyclePayload({
-            order: full,
-            from: "DRAFT",
-            to: "SUBMITTED",
-            note: "Dealer submitted fuel order",
-            occurredAt: history.createdAt,
-          }),
-        });
-      } catch (notifyError) {
-        console.error("[orders] lifecycle emit failed for submit", notifyError);
-      }
-      return order.id;
-    });
+      await emitOrderLifecycleEvent(prisma, {
+        orderId: created,
+        type: "ORDER_SUBMITTED",
+        idempotencyKey: `status:${created}:DRAFT:SUBMITTED:${inserted.historyId}`,
+        source: "submitDealerOrder",
+        fromStatus: "DRAFT",
+        toStatus: "SUBMITTED",
+        payload: buildLifecyclePayload({
+          order: full,
+          from: "DRAFT",
+          to: "SUBMITTED",
+          note: "Dealer submitted fuel order",
+          occurredAt: inserted.occurredAt,
+        }),
+      });
+    } catch (notifyError) {
+      console.error("[orders] lifecycle emit failed for submit", notifyError);
+    }
   } catch (error) {
     // Two identical submits raced past the check above; the unique key let only one through.
     const winner = await findSubmittedOrder(params.submissionKey, params.dealerOrganizationId);
@@ -598,6 +612,7 @@ export async function submitPayment(
   try {
     // One transaction, with the order row locked: two payments sent together can't both fit the balance,
     // and if the order cannot take a payment, no payment record is left behind.
+    // Lifecycle outbox runs after commit so FOR UPDATE is not held while loading all staff recipients.
     paymentId = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "DealerOrder" WHERE id = ${order.id} FOR UPDATE`;
       const current = await tx.dealerOrder.findUniqueOrThrow({
@@ -647,33 +662,6 @@ export async function submitPayment(
           note: "Queued for finance verification",
         });
       }
-
-      const full = await tx.dealerOrder.findUniqueOrThrow({
-        where: { id: order.id },
-        include: lifecycleOrderInclude,
-      });
-      try {
-        await emitOrderLifecycleEvent(tx, {
-          orderId: order.id,
-          type: "PAYMENT_CONFIRMATION_SUBMITTED",
-          idempotencyKey: `payment.submitted:${payment.id}`,
-          source: "submitPayment",
-          paymentId: payment.id,
-          toStatus: full.status,
-          payload: buildLifecyclePayload({
-            order: full,
-            to: full.status,
-            note: params.note ?? "Dealer submitted payment details",
-            payment: {
-              amount,
-              bankReference: bankReference ?? mpesa?.code ?? null,
-              method: params.method,
-            },
-          }),
-        });
-      } catch (notifyError) {
-        console.error("[orders] lifecycle emit failed for payment submit", notifyError);
-      }
       return payment.id;
     });
   } catch (error) {
@@ -681,6 +669,33 @@ export async function submitPayment(
       throw new OrderInputError(REFERENCE_USED);
     }
     throw error;
+  }
+
+  try {
+    const full = await prisma.dealerOrder.findUniqueOrThrow({
+      where: { id: order.id },
+      include: lifecycleOrderInclude,
+    });
+    await emitOrderLifecycleEvent(prisma, {
+      orderId: order.id,
+      type: "PAYMENT_CONFIRMATION_SUBMITTED",
+      idempotencyKey: `payment.submitted:${paymentId}`,
+      source: "submitPayment",
+      paymentId,
+      toStatus: full.status,
+      payload: buildLifecyclePayload({
+        order: full,
+        to: full.status,
+        note: params.note ?? "Dealer submitted payment details",
+        payment: {
+          amount,
+          bankReference: bankReference ?? mpesa?.code ?? null,
+          method: params.method,
+        },
+      }),
+    });
+  } catch (notifyError) {
+    console.error("[orders] lifecycle emit failed for payment submit", notifyError);
   }
 
   await logActivity({
@@ -866,7 +881,8 @@ async function reviewClaimedPayment(
 
   const amountText = `KES ${kes(toCents(payment.amount) ?? 0)}`;
   const reason = note?.trim() || null;
-  await prisma.$transaction(async (tx) => {
+  // Status transition under lock first; lifecycle emails after commit (recipient fan-out is slow).
+  const reviewed = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "DealerOrder" WHERE id = ${payment.orderId} FOR UPDATE`;
     await tx.paymentRecord.update({
       where: { id: paymentId },
@@ -894,50 +910,51 @@ async function reviewClaimedPayment(
         note: noteText,
       });
     }
+    return { next, noteText };
+  });
 
-    const full = await tx.dealerOrder.findUniqueOrThrow({
+  try {
+    const full = await prisma.dealerOrder.findUniqueOrThrow({
       where: { id: payment.orderId },
       include: lifecycleOrderInclude,
     });
-    try {
-      await emitOrderLifecycleEvent(tx, {
+    await emitOrderLifecycleEvent(prisma, {
+      orderId: payment.orderId,
+      type: accept ? "PAYMENT_CONFIRMED" : "PAYMENT_REJECTED",
+      idempotencyKey: `payment.reviewed:${paymentId}:${accept ? "CONFIRMED" : "REJECTED"}`,
+      source: "reviewPayment",
+      paymentId,
+      toStatus: full.status,
+      payload: buildLifecyclePayload({
+        order: full,
+        to: full.status,
+        note: reviewed.noteText,
+        payment: {
+          amount: payment.amount,
+          bankReference: payment.bankReference,
+          method: payment.method,
+        },
+      }),
+    });
+    if (accept && reviewed.next === "AWAITING_PAYMENT") {
+      await emitOrderLifecycleEvent(prisma, {
         orderId: payment.orderId,
-        type: accept ? "PAYMENT_CONFIRMED" : "PAYMENT_REJECTED",
-        idempotencyKey: `payment.reviewed:${paymentId}:${accept ? "CONFIRMED" : "REJECTED"}`,
+        type: "ORDER_PARTIALLY_FUNDED",
+        idempotencyKey: `order.partially_funded:${payment.orderId}:${paymentId}`,
         source: "reviewPayment",
         paymentId,
-        toStatus: full.status,
+        toStatus: "AWAITING_PAYMENT",
         payload: buildLifecyclePayload({
           order: full,
-          to: full.status,
-          note: noteText,
-          payment: {
-            amount: payment.amount,
-            bankReference: payment.bankReference,
-            method: payment.method,
-          },
+          to: "AWAITING_PAYMENT",
+          note: reviewed.noteText,
+          payment: { amount: payment.amount, bankReference: payment.bankReference, method: payment.method },
         }),
       });
-      if (accept && next === "AWAITING_PAYMENT") {
-        await emitOrderLifecycleEvent(tx, {
-          orderId: payment.orderId,
-          type: "ORDER_PARTIALLY_FUNDED",
-          idempotencyKey: `order.partially_funded:${payment.orderId}:${paymentId}`,
-          source: "reviewPayment",
-          paymentId,
-          toStatus: "AWAITING_PAYMENT",
-          payload: buildLifecyclePayload({
-            order: full,
-            to: "AWAITING_PAYMENT",
-            note: noteText,
-            payment: { amount: payment.amount, bankReference: payment.bankReference, method: payment.method },
-          }),
-        });
-      }
-    } catch (notifyError) {
-      console.error("[orders] lifecycle emit failed for payment review", notifyError);
     }
-  });
+  } catch (notifyError) {
+    console.error("[orders] lifecycle emit failed for payment review", notifyError);
+  }
 
   if (!accept && useOdoo && payment.method === "MANUAL" && payment.odooPaymentId != null) {
     try {
@@ -974,8 +991,8 @@ async function reviewClaimedPayment(
     },
   });
   const journal = bankAccountByNumber(recorded?.bankAccountNumber);
-  // Booking/fulfillment is awaited by applyInternalOrderAction after this returns,
-  // so Confirm & Receipt stays pending until book → KRA → depot docs finish.
+  // Booking/depot docs are scheduled by applyInternalOrderAction after this returns
+  // (payment post is what Confirm & Receipt waits on).
 
   await logActivity({
     actorId,
@@ -1000,20 +1017,13 @@ async function reviewClaimedPayment(
   return "done";
 }
 
-const BOOKING_PATH = [
-  "PAYMENT_CONFIRMED",
-  "ORDER_BOOKED",
-  "WAITING_KRA_INVOICE",
-  "KRA_INVOICE_RECEIVED",
-  "DEPOT_DOCS_RECEIVED",
-] as const;
+/** Booking stops at depot docs; eTIMS runs later via KPC delivery processing. */
+const BOOKING_PATH = ["PAYMENT_CONFIRMED", "ORDER_BOOKED", "DEPOT_DOCS_RECEIVED"] as const;
 
 const BOOKING_NOTE: Record<(typeof BOOKING_PATH)[number], string> = {
   PAYMENT_CONFIRMED: "Payment confirmed",
   ORDER_BOOKED: "Order booked and approved in Odoo",
-  WAITING_KRA_INVOICE: "Invoice sent to KRA",
-  KRA_INVOICE_RECEIVED: "KRA invoice received",
-  DEPOT_DOCS_RECEIVED: "Loading order, gate pass and sales order held for the depot",
+  DEPOT_DOCS_RECEIVED: "Loading order and sales order held for the depot — awaiting KPC delivery details",
 };
 
 async function saveOrderDocument(orderId: string, kind: string, fileName: string, bytes: Buffer) {
@@ -1025,8 +1035,9 @@ async function saveOrderDocument(orderId: string, kind: string, fileName: string
 }
 
 /**
- * After a payment clears the balance: book and approve the Odoo order, post the invoice to KRA,
- * and keep the branded invoice plus the loading documents on the order.
+ * After a payment clears the balance: book and approve the Odoo order, then hold the
+ * loading order and sales order for the depot (awaiting KPC). Gate pass, invoice and eTIMS
+ * run later when the depot validates delivery.
  * A second call continues from whatever Odoo and the portal already finished.
  * Pass `force` from the staff Book order action so a dead background claim cannot block resume.
  */
@@ -1098,16 +1109,23 @@ async function advanceBookingStatus(
   for (let index = start; index < end; index += 1) {
     const next = BOOKING_PATH[index + 1];
     if (!next) break;
-    await prisma.$transaction((tx) =>
-      recordTransition(tx, {
-        orderId,
-        from: current,
-        to: next,
-        actorId,
-        note: BOOKING_NOTE[next],
-      })
-    );
-    current = next;
+    try {
+      await prisma.$transaction((tx) =>
+        recordTransition(tx, {
+          orderId,
+          from: current,
+          to: next,
+          actorId,
+          note: BOOKING_NOTE[next],
+        })
+      );
+      current = next;
+    } catch (error) {
+      if (!(error instanceof StaleOrderTransition)) throw error;
+      // Another booking run already moved this step — continue from the live status.
+      current = (await prisma.dealerOrder.findUniqueOrThrow({ where: { id: orderId } })).status;
+      if (BOOKING_PATH.indexOf(current as (typeof BOOKING_PATH)[number]) >= end) return;
+    }
   }
 }
 
@@ -1115,6 +1133,7 @@ async function bookClaimedOrder(
   order: {
     id: string;
     depotId: string | null;
+    odooQuotationNumber?: string | null;
     station: { code: string | null };
     etimsInvoiceNumber?: string | null;
     etimsReceiptNumber?: string | null;
@@ -1128,13 +1147,18 @@ async function bookClaimedOrder(
 ) {
   const orderId = order.id;
 
-  // Fast resume: a prior run already pulled Odoo docs but died before the last status step.
+  // Fast resume: booking docs already saved — finish depot assignment without validating delivery.
+  // Gate pass is produced later (after depot validates the delivery).
   const already = await prisma.orderDocument.findMany({ where: { orderId }, select: { kind: true } });
   const alreadyKinds = new Set(already.map((d) => d.kind));
-  const alreadyEtims = Boolean(order.etimsInvoiceNumber) && alreadyKinds.has("etims-invoice");
-  const alreadyDepotDocs =
-    alreadyKinds.has("loading-order") && alreadyKinds.has("gate-pass") && alreadyKinds.has("sale-order");
-  if (alreadyEtims && alreadyDepotDocs) {
+  const alreadyDepotDocs = alreadyKinds.has("loading-order") && alreadyKinds.has("sale-order");
+  // Legacy path: already eTIMS-invoiced under the old all-in-one booking flow.
+  const legacyComplete =
+    Boolean(order.etimsInvoiceNumber) &&
+    alreadyKinds.has("etims-invoice") &&
+    alreadyDepotDocs &&
+    alreadyKinds.has("gate-pass");
+  if (alreadyDepotDocs && (legacyComplete || !order.etimsInvoiceNumber)) {
     const { depot, terminal } = order.depotId
       ? { depot: { id: order.depotId }, terminal: "" }
       : await terminalDepot(order.station.code);
@@ -1145,12 +1169,12 @@ async function bookClaimedOrder(
           fulfillmentError: `No depot is set up for ${terminal}, so the depot cannot see this order. Add that depot, then press Book order.`,
         },
       });
-      await advanceBookingStatus(orderId, actorId, "KRA_INVOICE_RECEIVED");
+      await advanceBookingStatus(orderId, actorId, "ORDER_BOOKED");
       return;
     }
     await prisma.dealerOrder.update({
       where: { id: orderId },
-      data: { depotId: depot.id, fulfillmentError: null },
+      data: { depotId: depot.id, fulfillmentError: null, odooPickingId: order.odooPickingId },
     });
     await advanceBookingStatus(orderId, actorId, "DEPOT_DOCS_RECEIVED");
     try {
@@ -1162,9 +1186,32 @@ async function bookClaimedOrder(
     return;
   }
 
+  // Recheck unreserved stock at booking; credit back any reservation already on this SO.
+  try {
+    const lines = await prisma.dealerOrderLine.findMany({
+      where: { orderId, product: { in: ["PMS", "AGO"] } },
+      select: { product: true, quantityLitres: true },
+    });
+    await assertFuelAvailableForDealerOrder({
+      stationCode: order.station.code,
+      lines: lines.map((l) => ({ product: l.product as "PMS" | "AGO", quantityLitres: l.quantityLitres })),
+      odooSaleOrderName: order.odooQuotationNumber,
+    });
+  } catch (error) {
+    if (error instanceof OrderInputError) {
+      await prisma.dealerOrder.update({
+        where: { id: orderId },
+        data: { fulfillmentError: error.message.slice(0, 500) },
+      });
+      return;
+    }
+    throw error;
+  }
+
   let result;
   try {
-    result = await odoo.fulfillPaidOrder(saleOrderId);
+    // Book + operational docs only — do not validate delivery or generate eTIMS here.
+    result = await odoo.bookFuelOrder(saleOrderId);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     await prisma.dealerOrder.update({ where: { id: orderId }, data: { fulfillmentError: message.slice(0, 500) } });
@@ -1182,28 +1229,23 @@ async function bookClaimedOrder(
     }
   }
   const documentError = [result.documentError, ...saveProblems].filter(Boolean).join(" ") || null;
-  const etimsNumber = result.etimsInvoiceNumber || order.etimsInvoiceNumber;
-  const hasEtims = Boolean(etimsNumber) && savedKinds.has("etims-invoice");
-  const hasDepotDocs = savedKinds.has("loading-order") && savedKinds.has("gate-pass") && savedKinds.has("sale-order");
-  let target: (typeof BOOKING_PATH)[number] = hasEtims ? (hasDepotDocs ? "DEPOT_DOCS_RECEIVED" : "KRA_INVOICE_RECEIVED") : "WAITING_KRA_INVOICE";
+  const hasDepotDocs = savedKinds.has("loading-order") && savedKinds.has("sale-order");
+  let target: (typeof BOOKING_PATH)[number] = hasDepotDocs ? "DEPOT_DOCS_RECEIVED" : "ORDER_BOOKED";
   const { depot, terminal } = order.depotId ? { depot: { id: order.depotId }, terminal: "" } : await terminalDepot(order.station.code);
   const noDepot = target === "DEPOT_DOCS_RECEIVED" && !depot;
-  if (noDepot) target = "KRA_INVOICE_RECEIVED";
+  if (noDepot) target = "ORDER_BOOKED";
 
   await prisma.dealerOrder.update({
     where: { id: orderId },
     data: {
       depotId: depot?.id,
-      odooInvoiceId: result.invoiceId ?? order.odooInvoiceId,
-      odooInvoiceNumber: result.invoiceNumber ?? order.odooInvoiceNumber,
       odooPickingId: result.pickingId ?? order.odooPickingId,
-      etimsInvoiceNumber: etimsNumber,
-      etimsReceiptNumber: result.etimsReceiptNumber ?? order.etimsReceiptNumber,
+      // Clear premature invoice fields on new bookings; KPC processing fills them later.
       fulfillmentError: noDepot
         ? `No depot is set up for ${terminal}, so the depot cannot see this order. Add that depot, then press Book order.`
         : target === "DEPOT_DOCS_RECEIVED"
           ? null
-          : documentError ?? (hasEtims ? null : "KRA has not returned the invoice yet."),
+          : documentError ?? "Waiting for loading order and sales order from Odoo.",
     },
   });
 
@@ -1302,12 +1344,8 @@ export async function applyDepotAction(
   return saved;
 }
 
-const RELEASE_ELIGIBLE: DealerOrderStatus[] = [
-  "DEPOT_DOCS_RECEIVED",
-  "RELEASED_TO_DEPOT",
-  "LOADING",
-  "LOADED",
-];
+/** Truck release only after KPC delivery processing moved the order to Loading (or legacy eTIMS-complete). */
+const RELEASE_ELIGIBLE: DealerOrderStatus[] = ["RELEASED_TO_DEPOT", "LOADING", "LOADED"];
 
 /**
  * Depot manager releases one attached truck after loading.
@@ -1326,8 +1364,12 @@ export async function releaseTruckToStation(
   if (!order || !canActOnDepotOrder(actor, order.depotId)) {
     throw new OrderInputError("Order not found.");
   }
-  if (!RELEASE_ELIGIBLE.includes(order.status)) {
-    throw new OrderInputError("This order is not ready for truck release.");
+  const legacyBookedWithInvoice =
+    order.status === "DEPOT_DOCS_RECEIVED" && Boolean(order.etimsInvoiceNumber);
+  if (!RELEASE_ELIGIBLE.includes(order.status) && !legacyBookedWithInvoice) {
+    throw new OrderInputError(
+      "Submit and complete KPC delivery processing before releasing trucks."
+    );
   }
 
   // No transport rows: fall back to whole-order release.
