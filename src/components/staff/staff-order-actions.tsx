@@ -170,7 +170,7 @@ export function StaffOrderActions({
             <span className="sod-action__copy">
               <span className="sod-action__title">Book order</span>
               <span className="sod-action__sub">
-                Books the paid order in Odoo, sends the invoice to KRA, and keeps the loading documents for the depot.
+                Books the paid order in Odoo and sends the loading order and sales order to the depot. Gate pass, invoice and eTIMS follow after the depot validates delivery.
               </span>
             </span>
           </div>

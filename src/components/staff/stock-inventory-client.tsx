@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   Clock3,
   Droplets,
+  Flame,
   Fuel,
   Info,
   Layers,
@@ -15,7 +16,10 @@ import {
   RefreshCw,
   Warehouse,
 } from "lucide-react";
-import type { WarehouseStockSnapshot } from "@/lib/integrations/odoo/warehouse-stock";
+import {
+  availableReservedShares,
+  type WarehouseStockSnapshot,
+} from "@/lib/integrations/odoo/warehouse-stock";
 import { IndustrialTankBay } from "@/components/staff/industrial-stock-tank";
 import "@/app/intelligence/retail/(home)/stock-inventory/stock-inventory.css";
 
@@ -24,14 +28,21 @@ type Unit = "L" | "m3";
 
 function formatStamp(iso: string | null) {
   if (!iso) return "—";
-  return new Date(iso).toLocaleString("en-GB", {
+  const d = new Date(iso);
+  // Format date + time separately — Node `toLocaleString` uses "at", browsers use ",".
+  const date = d.toLocaleDateString("en-GB", {
     day: "numeric",
     month: "short",
     year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
     timeZone: "Africa/Nairobi",
   });
+  const time = d.toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Africa/Nairobi",
+  });
+  return `${date}, ${time}`;
 }
 
 function formatQty(litres: number | null, unit: Unit): string {
@@ -75,10 +86,22 @@ export function StockInventoryClient({
 
   const available = stock.pmsLitres != null && stock.agoLitres != null;
   const total = stock.totalLitres;
-  const pmsShare =
-    available && total && total > 0 ? (stock.pmsLitres! / total) * 100 : null;
-  const agoShare =
-    available && total && total > 0 ? (stock.agoLitres! / total) * 100 : null;
+  const pmsTotal = stock.pms.totalLitres ?? stock.pmsLitres;
+  const agoTotal = stock.ago.totalLitres ?? stock.agoLitres;
+  const pmsAvailable = stock.pms.availableLitres;
+  const agoAvailable = stock.ago.availableLitres;
+  const pmsReserved = stock.pms.reservedLitres;
+  const agoReserved = stock.ago.reservedLitres;
+
+  const combinedAvailable =
+    pmsAvailable != null && agoAvailable != null ? pmsAvailable + agoAvailable : null;
+  const combinedReserved =
+    pmsReserved != null && agoReserved != null ? pmsReserved + agoReserved : null;
+
+  const shares =
+    total != null && combinedAvailable != null && combinedReserved != null
+      ? availableReservedShares(total, combinedAvailable, combinedReserved)
+      : null;
 
   const fills = useMemo(() => {
     if (!available || !total || total <= 0) return { pms: 0.55, ago: 0.57 };
@@ -257,39 +280,88 @@ export function StockInventoryClient({
                 </span>
                 <div className="si-card__title-copy">
                   <h2>Stock Summary</h2>
-                  <p>Key inventory snapshot for {stock.warehouseName}.</p>
+                  <p>Total, available and reserved stock for {stock.warehouseName}.</p>
                 </div>
               </div>
             </header>
-            <ul className="si-summary__list">
-              <li>
-                <span className="si-summary__icon si-summary__icon--pms" aria-hidden>
-                  <Droplets size={15} />
-                </span>
-                <span className="si-summary__label">PMS (Super)</span>
-                <strong className="si-summary__qty">{formatQty(stock.pmsLitres, unit)}</strong>
-                <span className="si-summary__share">
-                  {pmsShare == null ? "—" : `${Math.round(pmsShare)}%`}
-                </span>
-              </li>
-              <li>
-                <span className="si-summary__icon si-summary__icon--ago" aria-hidden>
-                  <Droplets size={15} />
-                </span>
-                <span className="si-summary__label">AGO (Diesel)</span>
-                <strong className="si-summary__qty">{formatQty(stock.agoLitres, unit)}</strong>
-                <span className="si-summary__share">
-                  {agoShare == null ? "—" : `${Math.round(agoShare)}%`}
-                </span>
-              </li>
-            </ul>
-            <div className="si-summary__total">
-              <span className="si-summary__icon si-summary__icon--total" aria-hidden>
-                <Fuel size={15} />
-              </span>
-              <span className="si-summary__label">Total Stock</span>
-              <strong>{formatQty(stock.totalLitres, unit)}</strong>
-            </div>
+
+            {!available ? (
+              <p className="si-unavailable" role="status">
+                {stock.message || "Stock quantities are unavailable."}
+              </p>
+            ) : (
+              <div className="si-summary__table-wrap">
+                <table className="si-summary__table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Product</th>
+                      <th scope="col">Total Stock</th>
+                      <th scope="col">Available Stock</th>
+                      <th scope="col">Reserved Stock</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row">
+                        <span className="si-summary__product">
+                          <span className="si-summary__icon si-summary__icon--pms" aria-hidden>
+                            <Flame size={14} strokeWidth={2.2} />
+                          </span>
+                          <span>PMS (Super)</span>
+                        </span>
+                      </th>
+                      <td className="si-summary__total-cell">{formatQty(pmsTotal, unit)}</td>
+                      <td>
+                        <span className="si-pill si-pill--available">{formatQty(pmsAvailable, unit)}</span>
+                      </td>
+                      <td>
+                        <span className="si-pill si-pill--reserved">{formatQty(pmsReserved, unit)}</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <th scope="row">
+                        <span className="si-summary__product">
+                          <span className="si-summary__icon si-summary__icon--ago" aria-hidden>
+                            <Droplets size={14} strokeWidth={2.2} />
+                          </span>
+                          <span>AGO (Diesel)</span>
+                        </span>
+                      </th>
+                      <td className="si-summary__total-cell">{formatQty(agoTotal, unit)}</td>
+                      <td>
+                        <span className="si-pill si-pill--available">{formatQty(agoAvailable, unit)}</span>
+                      </td>
+                      <td>
+                        <span className="si-pill si-pill--reserved">{formatQty(agoReserved, unit)}</span>
+                      </td>
+                    </tr>
+                  </tbody>
+                  <tfoot>
+                    <tr className="si-summary__foot">
+                      <th scope="row">
+                        <span className="si-summary__product">
+                          <span className="si-summary__icon si-summary__icon--total" aria-hidden>
+                            <Fuel size={14} strokeWidth={2.2} />
+                          </span>
+                          <span>Total</span>
+                        </span>
+                      </th>
+                      <td className="si-summary__total-cell">{formatQty(total, unit)}</td>
+                      <td>
+                        <span className="si-pill si-pill--available">
+                          {formatQty(combinedAvailable, unit)}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="si-pill si-pill--reserved">
+                          {formatQty(combinedReserved, unit)}
+                        </span>
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
           </aside>
 
           <aside className="si-card si-breakdown">
@@ -300,38 +372,46 @@ export function StockInventoryClient({
                 </span>
                 <div className="si-card__title-copy">
                   <h2>Inventory Breakdown</h2>
-                  <p>Product composition of on-hand stock.</p>
+                  <p>Stock composition (of total stock).</p>
                 </div>
               </div>
             </header>
-            {pmsShare == null || agoShare == null ? (
+            {shares == null || total == null ? (
               <p className="si-breakdown__empty">
                 Composition unavailable until stock is retrieved.
               </p>
             ) : (
               <div className="si-breakdown__body">
                 <div className="si-breakdown__meta">
-                  <strong className="si-breakdown__volume">
-                    {formatQty(stock.totalLitres, unit)}
-                  </strong>
+                  <strong className="si-breakdown__volume">{formatQty(total, unit)}</strong>
                   <span className="si-breakdown__split">
-                    {pmsShare.toFixed(1)}% PMS · {agoShare.toFixed(1)}% AGO
+                    {shares.availablePct.toFixed(1)}% Available · {shares.reservedPct.toFixed(1)}%
+                    Reserved
                   </span>
                 </div>
                 <div
                   className="si-breakdown__bar"
                   role="img"
-                  aria-label={`PMS ${pmsShare.toFixed(1)} percent, AGO ${agoShare.toFixed(1)} percent of on-hand stock`}
+                  aria-label={`Available ${shares.availablePct.toFixed(1)} percent, reserved ${shares.reservedPct.toFixed(1)} percent of total stock`}
                 >
-                  <span className="is-pms" style={{ width: `${pmsShare}%` }} />
-                  <span className="is-ago" style={{ width: `${agoShare}%` }} />
+                  <span
+                    className="is-available"
+                    style={{ width: `${shares.availableShare * 100}%` }}
+                  />
+                  <span
+                    className="is-reserved"
+                    style={{ width: `${shares.reservedShare * 100}%` }}
+                  />
                 </div>
                 <div className="si-breakdown__legend">
                   <span>
-                    <i className="is-pms" aria-hidden /> PMS {pmsShare.toFixed(1)}%
+                    <i className="is-available" aria-hidden />
+                    Available: {formatQty(combinedAvailable, unit)} ({shares.availablePct.toFixed(1)}
+                    %)
                   </span>
                   <span>
-                    <i className="is-ago" aria-hidden /> AGO {agoShare.toFixed(1)}%
+                    <i className="is-reserved" aria-hidden />
+                    Reserved: {formatQty(combinedReserved, unit)} ({shares.reservedPct.toFixed(1)}%)
                   </span>
                 </div>
               </div>
@@ -353,7 +433,7 @@ export function StockInventoryClient({
         <div className="si-status__right">
           <span className={`si-odoo-pill si-odoo-pill--${status.tone}`}>{status.label}</span>
           <Link
-            href={`/intelligence/retail/stock-inventory?warehouse=${selectedKey}&refresh=${Date.now()}`}
+            href={`/intelligence/retail/stock-inventory?warehouse=${selectedKey}`}
             className="si-status__force"
             onClick={(e) => {
               e.preventDefault();

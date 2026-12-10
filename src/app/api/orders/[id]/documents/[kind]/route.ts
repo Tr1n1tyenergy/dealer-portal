@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 
-const KINDS = ["etims-invoice", "sale-order", "loading-order", "gate-pass"] as const;
+const KINDS = ["etims-invoice", "sale-order", "loading-order", "gate-pass", "bill-of-lading"] as const;
 
 type Ctx = { params: Promise<{ id: string; kind: string }> };
 

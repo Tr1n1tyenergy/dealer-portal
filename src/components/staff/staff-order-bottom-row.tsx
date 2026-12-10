@@ -5,8 +5,8 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 /**
  * Two-column detail block:
  * - Left (main) sets the total height (Details/Dealer + Payment Summary).
- * - Right (side) matches that height so Order Activity sits under Documents
- *   and its base lines up with Payment Summary; activity list scrolls inside.
+ * - Right (side) matches that height; Documents and Activity share it equally
+ *   and each list scrolls inside its card so neither pushes the other away.
  */
 export function StaffOrderDetailGrid({
   main,

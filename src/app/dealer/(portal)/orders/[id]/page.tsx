@@ -139,7 +139,7 @@ function trackerHeadline(status: DealerOrderStatus, steps: DealerTrackerStep[]) 
     case "DEPOT_DOCS_RECEIVED":
       return {
         title: "Depot received documents",
-        detail: "The depot has the loading order, gate pass and sale order. Loading starts next.",
+        detail: "The depot has the loading order and sale order. Loading starts after delivery processing.",
       };
     case "RELEASED_TO_DEPOT":
     case "LOADING":

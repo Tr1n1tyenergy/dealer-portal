@@ -643,6 +643,8 @@ model DealerOrder {
   proforma  ProFormaInvoice?
   stockReceipt StockReceipt?
   lifecycleEvents OrderLifecycleEvent[]
+  kpcDeliveryDraft OrderKpcDeliveryDraft?
+  deliveryProcesses OrderDeliveryProcess[]
 
   @@index([dealerOrganizationId])
   @@index([stationId])
@@ -650,6 +652,57 @@ model DealerOrder {
   @@index([status])
   @@index([createdAt])
   @@index([odooQuotationId])
+}
+
+/**
+ * Depot manager draft for KPC Vol @20 + Bill of Lading before irreversible Odoo processing.
+ */
+model OrderKpcDeliveryDraft {
+  id              String   @id @default(cuid())
+  orderId         String   @unique
+  order           DealerOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  /** JSON: [{ product: "PMS"|"AGO", orderedLitres: number, volAt20: string }] */
+  linesJson       String   @default("[]")
+  bolStoragePath  String?
+  bolFileName     String?
+  bolByteSize     Int?
+  updatedById     String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+/**
+ * Durable orchestration for depot KPC submission → Odoo approval → eTIMS → Loading.
+ * Odoo remains authoritative for stock/invoice; this row tracks TRI stages and retries.
+ */
+model OrderDeliveryProcess {
+  id                   String   @id @default(cuid())
+  orderId              String
+  order                DealerOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  idempotencyKey       String   @unique
+  /** DRAFT | QUEUED | RUNNING | FAILED | COMPLETED */
+  status               String   @default("QUEUED")
+  /** Current stage key, e.g. UPDATE_ODOO, HOD_APPROVAL, VALIDATE, INVOICE_ETIMS, PUBLISH, DONE */
+  stage                String   @default("QUEUED")
+  stageJson            String   @default("{}")
+  /** Immutable snapshot of submitted Vol @20 lines + BOL meta */
+  submissionJson       String
+  odooPickingId        Int?
+  odooInvoiceId        Int?
+  odooInvoiceNumber    String?
+  etimsInvoiceNumber   String?
+  etimsReceiptNumber   String?
+  submittedById        String?
+  submittedAt          DateTime?
+  completedAt          DateTime?
+  successAckedAt       DateTime?
+  lastError            String?
+  attempts             Int      @default(0)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  @@index([orderId, status])
+  @@index([status, updatedAt])
 }
 
 /**

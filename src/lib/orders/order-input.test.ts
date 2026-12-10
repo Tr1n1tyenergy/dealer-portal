@@ -40,6 +40,19 @@ describe("litres", () => {
     assert.deepEqual(parseOrderLines({ pms: "0", ago: "0" }), { ok: false, message: "Enter a quantity for PMS or AGO." });
     assert.deepEqual(parseOrderLines({ pms: "100001", ago: "5" }), { ok: false, message: QTY });
   });
+
+  it("requires at least 1,000 L per product when that product is ordered", () => {
+    const minMsg = "Each product must be at least 1,000 L (or left blank).";
+    assert.deepEqual(parseOrderLines({ pms: "999", ago: "" }), { ok: false, message: minMsg });
+    assert.deepEqual(parseOrderLines({ pms: "", ago: "500" }), { ok: false, message: minMsg });
+    assert.deepEqual(parseOrderLines({ pms: "1000", ago: "1000" }), {
+      ok: true,
+      value: [
+        { product: "PMS", quantityLitres: 1000 },
+        { product: "AGO", quantityLitres: 1000 },
+      ],
+    });
+  });
 });
 
 describe("delivery date", () => {

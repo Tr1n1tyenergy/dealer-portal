@@ -27,14 +27,25 @@ function fulfilled(): PaidOrderFulfillment {
   };
 }
 
-/** A live Odoo stand-in: only the booking call is used. */
-function fakeOdoo(fulfillPaidOrder: () => Promise<PaidOrderFulfillment>) {
+/** A live Odoo stand-in: only bookFuelOrder is used (no validate / eTIMS). */
+function fakeOdoo(bookFuelOrder: () => Promise<PaidOrderFulfillment>) {
   let calls = 0;
   const client = {
     mode: "live",
+    bookFuelOrder: async () => {
+      calls += 1;
+      const result = await bookFuelOrder();
+      return {
+        approvalStatus: result.approvalStatus,
+        saleState: result.saleState,
+        pickingId: result.pickingId,
+        documents: result.documents.filter((d) => d.kind !== "etims-invoice"),
+        documentError: result.documentError,
+      };
+    },
     fulfillPaidOrder: async () => {
       calls += 1;
-      return fulfillPaidOrder();
+      return bookFuelOrder();
     },
   } as unknown as OdooClient;
   return { client, calls: () => calls };
@@ -126,13 +137,34 @@ describe(
       assert.equal(saved.bookingStartedAt, null);
     });
 
-    it("waits at the KRA invoice, saying why, when no depot is set up for the terminal", async () => {
+    it("advances to depot docs with sale order + loading order only (gate pass comes after delivery)", async () => {
+      const order = await paidOrder(eldoretStationId);
+      const odoo = fakeOdoo(async () => ({
+        ...fulfilled(),
+        documents: fulfilled().documents.filter((d) => d.kind === "sale-order" || d.kind === "loading-order"),
+      }));
+
+      await service.continuePaidOrder(order.id, actorId, odoo.client);
+
+      const saved = await prisma.dealerOrder.findUniqueOrThrow({
+        where: { id: order.id },
+        include: { documents: { select: { kind: true } } },
+      });
+      assert.equal(saved.status, "DEPOT_DOCS_RECEIVED");
+      assert.equal(saved.fulfillmentError, null);
+      const kinds = new Set(saved.documents.map((d) => d.kind));
+      assert.equal(kinds.has("sale-order"), true);
+      assert.equal(kinds.has("loading-order"), true);
+      assert.equal(kinds.has("gate-pass"), false);
+    });
+
+    it("stays booked with a depot error when no depot is set up for the terminal", async () => {
       const order = await paidOrder(nairobiStationId);
 
       await service.continuePaidOrder(order.id, actorId, fakeOdoo(async () => fulfilled()).client);
 
       const saved = await prisma.dealerOrder.findUniqueOrThrow({ where: { id: order.id } });
-      assert.equal(saved.status, "KRA_INVOICE_RECEIVED");
+      assert.equal(saved.status, "ORDER_BOOKED");
       assert.equal(saved.depotId, null);
       assert.match(saved.fulfillmentError ?? "", /LakeO/);
     });

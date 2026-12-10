@@ -125,7 +125,7 @@ export default async function StaffOrderDetailsPage({
   const actorName = (actor: { firstName: string | null; lastName: string | null } | null) =>
     actor ? [actor.firstName, actor.lastName].filter(Boolean).join(" ") || "Staff" : "System";
 
-  // Safety net if a prior confirm/book was cut off; Confirm & Receipt normally finishes inline.
+  // Safety net if a prior confirm/book was cut off; Confirm & Receipt schedules booking via after().
   if (mayAct && bookingReady) {
     scheduleBookingResume(order.id, session.user.id);
   }
@@ -155,7 +155,7 @@ export default async function StaffOrderDetailsPage({
           {confirmedNotice.paymentConfirmed === "odoo" || confirmedNotice.paymentConfirmed === "portal" ? (
             <p className="spr-notice" role="status">
               {confirmedNotice.paymentConfirmed === "odoo"
-                ? `Payment receipted${confirmedNotice.amount ? ` · ${confirmedNotice.amount}` : ""}${confirmedNotice.odoo ? ` · Odoo payment ${confirmedNotice.odoo}` : ""}. Outstanding ${outstanding}.${confirmedNotice.booked === "1" ? " Order booked · KRA invoice and loading documents are ready for the dealer and depot." : ""}`
+                ? `Payment receipted${confirmedNotice.amount ? ` · ${confirmedNotice.amount}` : ""}${confirmedNotice.odoo ? ` · Odoo payment ${confirmedNotice.odoo}` : ""}. Outstanding ${outstanding}.${confirmedNotice.booked === "1" ? " Order booked · loading order and sales order are with the depot." : ""}`
                 : `Payment confirmed in Trinity${confirmedNotice.amount ? ` · ${confirmedNotice.amount}` : ""}. Automatic receipting is off, so this was not posted to Odoo. Outstanding ${outstanding}.`}
             </p>
           ) : null}

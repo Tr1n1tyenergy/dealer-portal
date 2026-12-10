@@ -17,11 +17,14 @@ export class OrderInputError extends Error {
 }
 
 export const MAX_LITRES = 100_000;
+/** Minimum litres when a dealer includes PMS or AGO on an order (0 = product not ordered). */
+export const MIN_LITRES_PER_PRODUCT = 1_000;
 export const DELIVERY_WINDOW_DAYS = 90;
 export const DEPOT_ACTIONS = ["accept", "receive-docs", "release-station", "complete", "dispatch", "deliver", "close"] as const;
 export type DepotAction = (typeof DEPOT_ACTIONS)[number];
 
 const QUANTITY_MESSAGE = "Quantity must be a whole number up to 100,000 L.";
+const MIN_QUANTITY_MESSAGE = `Each product must be at least ${MIN_LITRES_PER_PRODUCT.toLocaleString("en-US")} L (or left blank).`;
 const AMOUNT_MESSAGE = "Enter the amount paid, e.g. 1,070,150.00.";
 
 const refuse = (message: string): { ok: false; message: string } => ({ ok: false, message });
@@ -48,7 +51,9 @@ export function parseOrderLines(input: {
   for (const product of ["PMS", "AGO"] as const) {
     const parsed = parseLitres(product === "PMS" ? input.pms : input.ago);
     if (!parsed.ok) return parsed;
-    if (parsed.value > 0) lines.push({ product, quantityLitres: parsed.value });
+    if (parsed.value === 0) continue;
+    if (parsed.value < MIN_LITRES_PER_PRODUCT) return refuse(MIN_QUANTITY_MESSAGE);
+    lines.push({ product, quantityLitres: parsed.value });
   }
   return lines.length ? { ok: true, value: lines } : refuse("Enter a quantity for PMS or AGO.");
 }

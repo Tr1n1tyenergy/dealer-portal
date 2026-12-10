@@ -15,8 +15,8 @@ import { requireInternal } from "@/lib/session";
 import { stationDisplayName } from "@/lib/stations/display";
 import "@/app/intelligence/retail/staff-orders.css";
 
-/** Confirm & Receipt awaits book → KRA → depot docs in one request (Odoo fulfill can exceed 60s). */
-export const maxDuration = 300;
+/** Confirm & Receipt posts the Odoo payment; booking/depot PDFs continue in after(). Keep headroom for draft+post. */
+export const maxDuration = 120;
 
 const when = (at: Date | null | undefined) =>
   at
