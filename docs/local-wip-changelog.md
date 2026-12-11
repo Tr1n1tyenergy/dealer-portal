@@ -188,6 +188,12 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-11 — DO-038 missing gate pass after eTIMS recovery
+- **Cause:** Stuck KPC recovery completed invoice/eTIMS and marked the process DONE without persisting the gate-pass PDF (Odoo picking was already `done`; portal doc row never written).
+- **Ops:** Rendered `delivery_report.gate_pass_report` for `KPCED/OUT/00038` and attached `Gate-pass-S01521.pdf` on DO-038.
+- **Code:** After KPC PUBLISH, backfill gate pass via `fetchGatePassPdf` if missing; refuse COMPLETED without a gate-pass doc.
+- Files: `kpc-delivery.ts`, `live-client.ts`, `odoo/types.ts`, `odoo/client.ts`.
+
 ### 2026-12-11 — Fix stuck KPC delivery + double OUT / eTIMS qty mismatch
 - **Symptom:** Depot Confirm & Submit hung on “Updating delivery in Odoo…” (DO-038 / S01521). Booking had also created two Ready OUTs; eTIMS then rejected duplicate invoices.
 - **Root causes:** (1) KPC worker was fire-and-forget (`after` + `void`) and died mid-RPC leaving `RUNNING`/`UPDATE_ODOO`; (2) `advanceFuelOrder` could confirm Allocation Matrix twice when `state` flipped but `approval_status` stayed `hod_approved`.

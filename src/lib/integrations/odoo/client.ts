@@ -133,6 +133,14 @@ export class MockOdooClient implements OdooClient {
     throw new Error("Mock Odoo does not process KPC deliveries.");
   }
 
+  async fetchGatePassPdf(_pickingId: number, orderName: string): Promise<OdooOrderDocument | null> {
+    return {
+      kind: "gate-pass",
+      fileName: `Gate-pass-${orderName}.pdf`,
+      bytes: Buffer.from(`%PDF-1.4 mock gate pass ${orderName}`),
+    };
+  }
+
   async fulfillPaidOrder(): Promise<never> {
     throw new Error("Mock Odoo does not book live orders.");
   }
@@ -197,6 +205,9 @@ export class UnconfiguredOdooClient implements OdooClient {
     this.fail();
   }
   async processKpcDelivery(_input: ProcessKpcDeliveryInput): Promise<PaidOrderFulfillment> {
+    this.fail();
+  }
+  async fetchGatePassPdf(_pickingId: number, _orderName: string): Promise<OdooOrderDocument | null> {
     this.fail();
   }
   async fulfillPaidOrder(): Promise<never> {

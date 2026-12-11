@@ -395,9 +395,9 @@ export async function runDeliveryProcess(processId: string): Promise<void> {
       etims: result.etimsInvoiceNumber,
     });
     await setStage(processId, "PUBLISH", { note: "Documents published" });
-    for (const doc of result.documents) {
+    const saveDoc = async (doc: { kind: string; fileName: string; bytes: Buffer }) => {
       const existing = await prisma.orderDocument.findFirst({ where: { orderId: order.id, kind: doc.kind } });
-      if (existing) continue;
+      if (existing) return;
       const key = `order-doc/${order.id}/${doc.kind}`;
       try {
         await putStoredFile(key, doc.bytes);
@@ -416,6 +416,29 @@ export async function runDeliveryProcess(processId: string): Promise<void> {
       } catch {
         /* parallel retry may have inserted the same kind */
       }
+    };
+    for (const doc of result.documents) {
+      await saveDoc(doc);
+    }
+
+    // Gate pass is printed only after validate. If eTIMS recovery / a partial run skipped
+    // PUBLISH, still pull it before we mark the process complete.
+    const publishedPickingId = result.pickingId ?? pickingId;
+    const hasGate = await prisma.orderDocument.findFirst({
+      where: { orderId: order.id, kind: "gate-pass" },
+      select: { id: true },
+    });
+    if (!hasGate && publishedPickingId != null) {
+      try {
+        const gateDoc = await odoo.fetchGatePassPdf(
+          publishedPickingId,
+          order.odooQuotationNumber || String(order.odooQuotationId)
+        );
+        if (gateDoc) await saveDoc(gateDoc);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(`Delivery was processed but the gate pass PDF could not be saved. ${message}`);
+      }
     }
 
     await prisma.dealerOrder.update({
@@ -432,6 +455,14 @@ export async function runDeliveryProcess(processId: string): Promise<void> {
 
     if (!result.etimsInvoiceNumber) {
       throw new Error(result.documentError || "KRA has not returned an eTIMS invoice number yet.");
+    }
+
+    const gateMissing = !(await prisma.orderDocument.findFirst({
+      where: { orderId: order.id, kind: "gate-pass" },
+      select: { id: true },
+    }));
+    if (gateMissing) {
+      throw new Error("Delivery was processed but the gate pass was not attached to the order.");
     }
 
     // Transition to LOADING (physical loading stage — truck release becomes available)

@@ -1275,6 +1275,13 @@ export class LiveOdooClient implements OdooClient {
     }
   }
 
+  /** Public backfill for portal docs when a KPC run validated the OUT but skipped publishing the PDF. */
+  async fetchGatePassPdf(pickingId: number, orderName: string): Promise<OdooOrderDocument | null> {
+    const gate = await this.renderGatePassDoc(orderName, pickingId);
+    if (!gate.document && gate.error) throw new Error(gate.error);
+    return gate.document;
+  }
+
   /**
    * Invoice + eTIMS always use ordered litres (Evan / finance policy).
    * Depot Vol @20 lives on shipped_at_20 for ops reporting only.

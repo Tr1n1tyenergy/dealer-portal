@@ -185,6 +185,8 @@ export interface OdooClient {
    * gate pass, invoice, eTIMS.
    */
   processKpcDelivery(input: ProcessKpcDeliveryInput): Promise<PaidOrderFulfillment>;
+  /** Gate pass PDF for a validated (done) OUT picking — used to backfill portal docs. */
+  fetchGatePassPdf(pickingId: number, orderName: string): Promise<OdooOrderDocument | null>;
   /**
    * @deprecated Prefer bookFuelOrder + processKpcDelivery. Kept for legacy resume of already-invoiced orders.
    */
