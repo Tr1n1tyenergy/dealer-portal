@@ -29,6 +29,9 @@ import "@/app/intelligence/retail/staff-portal-hero.css";
 import "@/app/depot/depot-home.css";
 import "@/app/depot/depot-order-detail.css";
 
+/** KPC submit awaits Odoo approve → validate → eTIMS in the same server action. */
+export const maxDuration = 300;
+
 const DOC_KINDS = [
   { kind: "gate-pass", label: "Gate Pass" },
   { kind: "loading-order", label: "Loading Order" },

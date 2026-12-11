@@ -202,8 +202,10 @@ export async function submitKpcDelivery(params: {
         successAckedAt: null,
       },
     });
-    schedule(() => runDeliveryProcess(process.id));
-    return process;
+    // Await the worker in this request (depot page maxDuration=300). after() alone was
+    // getting killed mid-Odoo RPC and leaving status stuck on RUNNING / UPDATE_ODOO.
+    await runDeliveryProcess(process.id);
+    return prisma.orderDeliveryProcess.findUniqueOrThrow({ where: { id: process.id } });
   }
 
   const process = await prisma.orderDeliveryProcess.create({
@@ -239,10 +241,8 @@ export async function submitKpcDelivery(params: {
     /* non-blocking */
   }
 
-  // Kick immediately (dev / long-lived) and via after() (serverless) so stage stamps start ASAP.
-  schedule(() => runDeliveryProcess(process.id));
-  void runDeliveryProcess(process.id);
-  return process;
+  await runDeliveryProcess(process.id);
+  return prisma.orderDeliveryProcess.findUniqueOrThrow({ where: { id: process.id } });
 }
 
 async function setStage(

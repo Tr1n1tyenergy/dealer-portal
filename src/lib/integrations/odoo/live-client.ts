@@ -887,14 +887,29 @@ export class LiveOdooClient implements OdooClient {
     await this.execute("delivery.wizard", "action_confirm", [[wizardId]], { context: bookCtx });
   }
 
+  /** True when this SO already has a non-cancelled OUT from the Allocation Matrix. */
+  private async hasActiveFuelOutPicking(saleOrderId: number, salePickingIds: number[]) {
+    const pickingIds = await this.resolvePickingIds(saleOrderId, salePickingIds);
+    if (pickingIds.length === 0) return false;
+    const picks = await this.execute<Array<{ id: number; state: string }>>("stock.picking", "read", [
+      pickingIds,
+      ["state"],
+    ]);
+    return picks.some((p) => p.state !== "cancel");
+  }
+
   /**
    * Walk the fuel buttons this API user can press: send for approval, approve the quotation,
    * book (incl. Allocation Matrix wizard), submit to the CS manager, then approve and confirm.
    * Each call is skipped once Odoo has moved past that status.
+   *
+   * Important: confirming the Allocation Matrix can flip `state` to `sale` while leaving
+   * `approval_status` as `hod_approved`. A naive loop would book again and create a second OUT.
    */
   private async advanceFuelOrder(saleOrderId: number) {
     // Reuse the post-step read as the next loop's input — saves one sale.order read per workflow step.
     let order = await this.readSale(saleOrderId);
+    let deliveryBooked = await this.hasActiveFuelOutPicking(saleOrderId, order.picking_ids);
     for (let step = 0; step < 8; step += 1) {
       if (order.state === "cancel") {
         throw new Error(`Odoo quotation ${order.name} is cancelled, so it cannot be booked.`);
@@ -911,16 +926,33 @@ export class LiveOdooClient implements OdooClient {
       if (!method) {
         throw new Error(`Odoo left ${order.name} in “${order.approval_status}”, which the portal cannot move.`);
       }
+
+      // Already allocated once — never open/confirm the Allocation Matrix again.
+      if (method === "action_book_order" && deliveryBooked) {
+        const mid = await this.readSale(saleOrderId);
+        if (mid.approval_status === "hod_approved" || mid.approval_status === "hold") {
+          throw new Error(
+            `Odoo left ${order.name} in “${mid.approval_status}” after booking created a delivery. Ask Accounts to advance the quotation past Order Booking.`
+          );
+        }
+        order = mid;
+        continue;
+      }
+
       const answer = await this.execute<unknown>(M.saleOrder, method, [[saleOrderId]]);
       if (this.isDeliveryBookingWizard(answer)) {
-        await this.completeDeliveryBookingWizard(saleOrderId);
+        if (!deliveryBooked) {
+          await this.completeDeliveryBookingWizard(saleOrderId);
+          deliveryBooked = true;
+        }
       } else if (method === "action_book_order") {
         // Some builds return true with no window; if still stuck, run the Allocation Matrix
         // directly (needed once the receipt payment is linked as a customer prepayment).
         const mid = await this.readSale(saleOrderId);
-        if (`${mid.state}:${mid.approval_status}` === before) {
+        if (`${mid.state}:${mid.approval_status}` === before && !deliveryBooked) {
           try {
             await this.completeDeliveryBookingWizard(saleOrderId);
+            deliveryBooked = true;
           } catch (wizardError) {
             throw new Error(
               `Odoo did not move ${order.name} when ${method} ran (still ${order.approval_status}).${odooAnswerText(answer)}` +
@@ -930,6 +962,9 @@ export class LiveOdooClient implements OdooClient {
         }
       }
       const after = await this.readSale(saleOrderId);
+      if (!deliveryBooked) {
+        deliveryBooked = await this.hasActiveFuelOutPicking(saleOrderId, after.picking_ids);
+      }
       if (`${after.state}:${after.approval_status}` === before) {
         throw new Error(`Odoo did not move ${order.name} when ${method} ran (still ${order.approval_status}).${odooAnswerText(answer)}`);
       }
@@ -1246,7 +1281,17 @@ export class LiveOdooClient implements OdooClient {
    */
   private async invoiceAndEtims(saleOrderId: number): Promise<PaidOrderFulfillment> {
     let order = await this.readSale(saleOrderId);
-    if (order.invoice_ids.length === 0) {
+    const activeInvoiceIds = async () => {
+      const ids = (await this.readSale(saleOrderId)).invoice_ids;
+      if (ids.length === 0) return [] as number[];
+      const rows = await this.execute<Array<{ id: number; state: string }>>("account.move", "read", [
+        ids,
+        ["state"],
+      ]);
+      return rows.filter((r) => r.state !== "cancel").map((r) => r.id);
+    };
+
+    if ((await activeInvoiceIds()).length === 0) {
       const wizardId = await this.execute<number>("sale.advance.payment.inv", "create", [
         {
           advance_payment_method: "delivered",
@@ -1256,8 +1301,30 @@ export class LiveOdooClient implements OdooClient {
       await this.execute("sale.advance.payment.inv", "create_invoices", [[wizardId]]);
       order = await this.readSale(saleOrderId);
     }
-    const invoiceIds = order.invoice_ids;
+
+    let invoiceIds = await activeInvoiceIds();
     if (invoiceIds.length === 0) throw new Error(`Odoo confirmed ${order.name} but did not create an invoice.`);
+
+    // Duplicate booking can leave two posted invoices for the same litres; eTIMS then rejects
+    // "Sent quantities and customer invoice do not correspond". Keep the newest, cancel extras.
+    if (invoiceIds.length > 1) {
+      const ranked = await this.execute<Array<{ id: number; create_date: string; state: string }>>(
+        "account.move",
+        "read",
+        [invoiceIds, ["create_date", "state"]]
+      );
+      ranked.sort((a, b) => String(b.create_date).localeCompare(String(a.create_date)));
+      const keepId = ranked[0]?.id;
+      for (const row of ranked.slice(1)) {
+        try {
+          if (row.state === "posted") await this.execute("account.move", "button_draft", [[row.id]]);
+          await this.execute("account.move", "button_cancel", [[row.id]]);
+        } catch {
+          /* best-effort — eTIMS may still fail if cancel is blocked */
+        }
+      }
+      invoiceIds = keepId != null ? [keepId] : await activeInvoiceIds();
+    }
 
     for (const id of invoiceIds) {
       await this.postFuelInvoice(id);
@@ -1346,6 +1413,34 @@ export class LiveOdooClient implements OdooClient {
     }
   }
 
+  /**
+   * Cancel sibling OUTs left by a double Allocation Matrix confirm so only one delivery
+   * reserves stock / feeds the invoice qty check for eTIMS.
+   */
+  private async cancelSiblingFuelOutPickings(saleOrderId: number, keepPickingId: number, salePickingIds: number[]) {
+    const pickingIds = await this.resolvePickingIds(saleOrderId, salePickingIds);
+    const extras = pickingIds.filter((id) => id !== keepPickingId);
+    if (extras.length === 0) return;
+    const picks = await this.execute<Array<{ id: number; name: string; state: string }>>(
+      "stock.picking",
+      "read",
+      [extras, ["name", "state"]]
+    );
+    for (const pick of picks) {
+      // Keep returns / internal moves; only cancel duplicate customer OUTs.
+      if (!/\/OUT\//i.test(pick.name)) continue;
+      if (pick.state === "done" || pick.state === "cancel") continue;
+      try {
+        await this.execute("stock.picking", "action_cancel", [[pick.id]]);
+      } catch (error) {
+        throw new Error(
+          `Odoo has extra delivery ${pick.name} on this order and it could not be cancelled before KPC processing.` +
+            (error instanceof Error ? ` ${error.message}` : "")
+        );
+      }
+    }
+  }
+
   /** Depot-submitted KPC details → approve → validate → gate pass → invoice → eTIMS. */
   async processKpcDelivery(input: ProcessKpcDeliveryInput): Promise<PaidOrderFulfillment> {
     const previousTimeout = this.timeoutMs;
@@ -1364,6 +1459,8 @@ export class LiveOdooClient implements OdooClient {
       if (!pickingIds.includes(pickingId) && pickingIds.length > 0) {
         throw new Error(`Delivery ${pickingId} does not belong to sale order ${order.name}.`);
       }
+
+      await this.cancelSiblingFuelOutPickings(input.saleOrderId, pickingId, order.picking_ids);
 
       const pick = await this.execute<Array<{ state: string; name: string }>>("stock.picking", "read", [
         [pickingId],

@@ -183,6 +183,8 @@ export function KpcDeliveryPanel(props: Props) {
   useEffect(() => {
     if (!submitBusy && !processing) return;
     let cancelled = false;
+    let lastStageAt = Date.now();
+    let lastStage = processStage;
     const tick = async () => {
       try {
         const res = await fetch(`/api/orders/${props.orderId}/delivery-process`, {
@@ -192,7 +194,24 @@ export function KpcDeliveryPanel(props: Props) {
         if (!res.ok || cancelled) return;
         const data = (await res.json()) as { process: LiveProcessStatus | null };
         if (cancelled) return;
-        if (data.process) setLiveProcess(data.process);
+        if (data.process) {
+          if (data.process.stage !== lastStage) {
+            lastStage = data.process.stage;
+            lastStageAt = Date.now();
+          }
+          setLiveProcess(data.process);
+          // If the in-request worker died, POST awaits a full resume (maxDuration 300).
+          if (
+            (data.process.status === "QUEUED" || data.process.status === "RUNNING") &&
+            Date.now() - lastStageAt > 50_000
+          ) {
+            lastStageAt = Date.now();
+            void fetch(`/api/orders/${props.orderId}/delivery-process`, {
+              method: "POST",
+              credentials: "same-origin",
+            });
+          }
+        }
         if (data.process?.status === "COMPLETED" || data.process?.status === "FAILED") {
           router.refresh();
         }
@@ -206,7 +225,7 @@ export function KpcDeliveryPanel(props: Props) {
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [submitBusy, processing, props.orderId, router]);
+  }, [submitBusy, processing, props.orderId, router, processStage]);
 
   useEffect(() => {
     if (processDone || showSuccess) {

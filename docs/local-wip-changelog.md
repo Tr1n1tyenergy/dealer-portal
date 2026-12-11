@@ -188,6 +188,13 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-11 — Fix stuck KPC delivery + double OUT / eTIMS qty mismatch
+- **Symptom:** Depot Confirm & Submit hung on “Updating delivery in Odoo…” (DO-038 / S01521). Booking had also created two Ready OUTs; eTIMS then rejected duplicate invoices.
+- **Root causes:** (1) KPC worker was fire-and-forget (`after` + `void`) and died mid-RPC leaving `RUNNING`/`UPDATE_ODOO`; (2) `advanceFuelOrder` could confirm Allocation Matrix twice when `state` flipped but `approval_status` stayed `hod_approved`.
+- **Fix:** Await `runDeliveryProcess` in the depot submit action (`maxDuration=300`); poll GET resumes stale workers; never confirm Allocation Matrix twice; cancel sibling OUTs before KPC validate; cancel extra posted invoices before eTIMS.
+- **Ops (DO-038):** Cancelled `KPCED/OUT/00037`, completed `00038`, cancelled dup `INV/2026/2998`, eTIMS on `INV/2026/2999` → `101272` / receipt `40502`; portal `LOADING` + process `COMPLETED`.
+- Files: `live-client.ts`, `kpc-delivery.ts`, `depot/.../orders/[id]/page.tsx`, `api/orders/[id]/delivery-process/route.ts`.
+
 ### 2026-12-11 — Depot activate: no more empty email “—” / dead double-invite links
 - Cause: activate UI only painted email on successful lookup (bad links → “—”); re-inviting a PENDING depot manager deleted prior unused tokens so the first email died.
 - Fix: surface API error + disable submit until email resolves; keep prior unused invites when re-inviting PENDING; retire sibling unused invites on successful activate.
