@@ -1531,6 +1531,9 @@ export class LiveOdooClient implements OdooClient {
   /**
    * Litres already reserved on outgoing moves for a sale order (by origin name).
    * Used so a booking recheck does not treat this order's own reservation as unavailable.
+   *
+   * Trinity Odoo 17 has no `reserved_availability` on stock.move — use move demand
+   * (`quantity` / `product_uom_qty`) on open outgoing pickings instead.
    */
   async getSaleOrderReservedFuelLitres(saleOrderName: string): Promise<{ pms: number; ago: number }> {
     const [pmsProductId, agoProductId] = await Promise.all([this.productId("PMS"), this.productId("AGO")]);
@@ -1541,18 +1544,18 @@ export class LiveOdooClient implements OdooClient {
       { fields: ["id"], limit: 20 }
     );
     if (picks.length === 0) return { pms: 0, ago: 0 };
-    const moves = await this.execute<Array<{ product_id: [number, string]; reserved_availability?: number; product_uom_qty: number; quantity: number; state: string }>>(
-      "stock.move",
-      "search_read",
-      [[["picking_id", "in", picks.map((p) => p.id)], ["product_id", "in", [pmsProductId, agoProductId]]]],
-      { fields: ["product_id", "reserved_availability", "product_uom_qty", "quantity", "state"], limit: 40 }
-    );
+    const moves = await this.execute<
+      Array<{ product_id: [number, string]; product_uom_qty: number; quantity: number; availability?: number; state: string }>
+    >("stock.move", "search_read", [[["picking_id", "in", picks.map((p) => p.id)], ["product_id", "in", [pmsProductId, agoProductId]]]], {
+      fields: ["product_id", "product_uom_qty", "quantity", "availability", "state"],
+      limit: 40,
+    });
     let pms = 0;
     let ago = 0;
     for (const move of moves) {
       const reserved =
-        move.reserved_availability != null
-          ? Number(move.reserved_availability) || 0
+        move.availability != null
+          ? Number(move.availability) || 0
           : Number(move.quantity) || Number(move.product_uom_qty) || 0;
       if (move.product_id?.[0] === pmsProductId) pms += reserved;
       if (move.product_id?.[0] === agoProductId) ago += reserved;

@@ -188,6 +188,11 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-11 — Fix booking crash: invalid stock.move reserved_availability
+- After Confirm & Receipt, background book for DO-038 failed: `Invalid field 'reserved_availability' on model 'stock.move'` (Trinity Odoo 17).
+- `getSaleOrderReservedFuelLitres` now reads move `availability` / demand qty instead.
+- Files: `live-client.ts`, this changelog.
+
 ### 2026-12-11 — Staff receipt: Equity + KCB journal switch restored
 - Dealers stay Equity-only on Pay PFI (`PFI_BANK_ACCOUNTS`).
 - Staff Confirm & Receipt Journal dropdown again lists Equity and KCB via `knownPfiBankAccounts()` in `receiptJournals()`.
