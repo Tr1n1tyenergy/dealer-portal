@@ -5,6 +5,7 @@ import type {
   OdooCurrency,
   OdooDriverRecord,
   OdooMpesaPayment,
+  OdooOrderDocument,
   OdooPaymentState,
   OdooQuotation,
   PaidOrderFulfillment,
