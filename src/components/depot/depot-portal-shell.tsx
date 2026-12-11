@@ -99,6 +99,9 @@ export function DepotPortalShell({
       });
       if (!res.ok) return;
       setUserOpen(false);
+      // Order detail pages 404 after a switch (order belongs to the previous depot).
+      // Always land on the target depot home so the shell never refreshes a forbidden URL.
+      router.replace("/depot/dashboard");
       router.refresh();
     } finally {
       setSwitching(false);

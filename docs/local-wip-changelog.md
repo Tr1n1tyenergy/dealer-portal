@@ -188,6 +188,11 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-11 — Depot switch no longer 404s on order detail
+- Switching depot while on `/depot/orders/[id]` called `router.refresh()` on the same URL; the new active depot failed `canActOnDepotOrder` → Next `notFound()` 404 until navigate away.
+- Fix: after a successful `/api/depot/active` switch, `router.replace("/depot/dashboard")` then refresh.
+- File: `src/components/depot/depot-portal-shell.tsx`.
+
 ### 2026-12-11 — DO-038 missing gate pass after eTIMS recovery
 - **Cause:** Stuck KPC recovery completed invoice/eTIMS and marked the process DONE without persisting the gate-pass PDF (Odoo picking was already `done`; portal doc row never written).
 - **Ops:** Rendered `delivery_report.gate_pass_report` for `KPCED/OUT/00038` and attached `Gate-pass-S01521.pdf` on DO-038.
