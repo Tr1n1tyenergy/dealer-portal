@@ -188,6 +188,10 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-11 — ABC demo station loads at KPC Kisumu
+- Remapped portal station `abc-station` from `LAKE_OIL_NRB` → `KPC_KISUMU` so new ABC Supplies demo orders book/assign to the Kisumu depot (for Geoffrey’s KPC flow demos).
+- File: `src/lib/integrations/odoo/quotation-contract.ts`.
+
 ### 2026-12-11 — Depot switch no longer 404s on order detail
 - Switching depot while on `/depot/orders/[id]` called `router.refresh()` on the same URL; the new active depot failed `canActOnDepotOrder` → Next `notFound()` 404 until navigate away.
 - Fix: after a successful `/api/depot/active` switch, `router.replace("/depot/dashboard")` then refresh.
