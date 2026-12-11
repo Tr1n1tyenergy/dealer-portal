@@ -188,6 +188,11 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-11 — Staff receipt: Equity + KCB journal switch restored
+- Dealers stay Equity-only on Pay PFI (`PFI_BANK_ACCOUNTS`).
+- Staff Confirm & Receipt Journal dropdown again lists Equity and KCB via `knownPfiBankAccounts()` in `receiptJournals()`.
+- Files: `receipt-preview.ts`, `receipt-preview.test.ts`, this changelog.
+
 ### 2026-12-10 — Ops: delete ABC DO-046 / S01532 + restore Lake Oil stock
 - Portal: deleted completed `DO-2026-000046` (only ABC order; 1000 L PMS + 1000 L AGO).
 - Stock: `LakeO/IN/00081` (+1000 AGO, +1000 PMS → `LakeO/Stock`, no eTIMS). Available rose accordingly.
