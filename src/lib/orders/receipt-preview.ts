@@ -1,4 +1,4 @@
-import { PFI_BANK_ACCOUNTS, type PfiBankAccount } from "@/lib/company/pfi-settings";
+import { knownPfiBankAccounts, PFI_BANK_ACCOUNTS, type PfiBankAccount } from "@/lib/company/pfi-settings";
 import { ODOO_KES_CURRENCY_ID } from "@/lib/integrations/odoo/config";
 import { bankAccountByNumber, toCents } from "@/lib/orders/payments";
 
@@ -169,9 +169,12 @@ export type ReceiptJournal = {
   companyBank: string;
 };
 
-/** The two Trinity bank journals, keyed by the Odoo journal id stored on each account. */
+/**
+ * Staff Confirm & Receipt journals: Equity + KCB.
+ * Dealers still only see Equity on Pay PFI (`PFI_BANK_ACCOUNTS`); staff can switch here before posting.
+ */
 export function receiptJournals(): ReceiptJournal[] {
-  return PFI_BANK_ACCOUNTS.map((account) => ({
+  return knownPfiBankAccounts().map((account) => ({
     journalId: account.odoo.journalId,
     name: JOURNAL_NAMES[account.odoo.journalId] ?? account.bank,
     accountNumber: account.accountNumber,
@@ -198,7 +201,7 @@ export function parseReceiptEdits(input: {
   const reference = input.reference.trim();
   if (!reference) return { ok: false, error: "Enter the bank reference." };
   const journal = journalById(input.journalId);
-  if (!journal) return { ok: false, error: "Choose the Equity journal." };
+  if (!journal) return { ok: false, error: "Choose the Equity or KCB journal." };
   if (!Number.isInteger(input.currencyId) || input.currencyId <= 0) return { ok: false, error: "Choose a currency." };
   return { ok: true, amount: (cents / 100).toFixed(2), reference: reference.slice(0, 100), journal, currencyId: input.currencyId };
 }
