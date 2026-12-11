@@ -37,6 +37,7 @@ export function ActivatePasswordForm({
 
   useEffect(() => {
     if (!token) {
+      setError("This activation link is missing its token. Open the latest invite email, or ask staff to resend.");
       setLookupDone(true);
       return;
     }
@@ -44,9 +45,23 @@ export function ActivatePasswordForm({
     (async () => {
       try {
         const res = await fetch(`/api/auth/activate?token=${encodeURIComponent(token)}`);
-        if (!cancelled && res.ok) {
+        if (cancelled) return;
+        if (res.ok) {
           const data = await res.json();
-          if (data.email) setEmail(data.email);
+          if (typeof data.email === "string" && data.email) {
+            setEmail(data.email);
+            return;
+          }
+        }
+        const data = await res.json().catch(() => ({}));
+        setError(
+          typeof data.error === "string"
+            ? data.error
+            : "This invitation link is invalid or expired. Ask staff to resend a fresh invite."
+        );
+      } catch {
+        if (!cancelled) {
+          setError("Could not verify this invitation link. Check your connection and try again.");
         }
       } finally {
         if (!cancelled) setLookupDone(true);
@@ -190,7 +205,11 @@ export function ActivatePasswordForm({
                 </div>
               </div>
               {error ? <div className="login-error">{error}</div> : null}
-              <button type="submit" className="login-submit" disabled={loading || !token}>
+              <button
+                type="submit"
+                className="login-submit"
+                disabled={loading || !token || !email || !lookupDone}
+              >
                 <span className="login-submit__label">
                   {loading ? "Activating…" : "Set password & activate"}
                 </span>

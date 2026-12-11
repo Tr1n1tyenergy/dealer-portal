@@ -201,8 +201,9 @@ export async function createDepotInvite(input: {
           },
         });
         if (user.status === "PENDING") {
+          // Issue a fresh link for the new email, but do not delete prior unused invites.
+          // Double-invite used to invalidate the first email and leave activate showing "—".
           token = generateSecureToken();
-          await tx.invitationToken.deleteMany({ where: { userId: user.id, usedAt: null } });
           await tx.invitationToken.create({
             data: { token: hashToken(token), userId: user.id, expiresAt: daysFromNow(7) },
           });

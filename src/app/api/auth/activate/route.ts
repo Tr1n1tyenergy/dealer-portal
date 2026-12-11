@@ -26,7 +26,10 @@ export async function GET(req: Request) {
   });
 
   if (!invite || invite.usedAt || invite.expiresAt < new Date() || invite.user.status === "DISABLED") {
-    return jsonError("Invitation is invalid or expired.", 400);
+    return jsonError(
+      "Invitation is invalid or expired. If you received more than one invite, open the newest email or ask staff to resend.",
+      400
+    );
   }
 
   return NextResponse.json({
@@ -52,11 +55,15 @@ export async function POST(req: Request) {
 
   // A disabled account stays disabled, even with an invite issued before it was disabled.
   if (!invite || invite.usedAt || invite.expiresAt < new Date() || invite.user.status === "DISABLED") {
-    return jsonError("Invitation is invalid or expired.", 400);
+    return jsonError(
+      "Invitation is invalid or expired. If you received more than one invite, open the newest email or ask staff to resend.",
+      400
+    );
   }
 
   const passwordHash = await bcrypt.hash(parsed.data.password, 12);
   const passwordChangedAt = new Date();
+  const usedAt = new Date();
 
   const siblings = await prisma.$transaction(async (tx) => {
     await tx.user.update({
@@ -69,7 +76,12 @@ export async function POST(req: Request) {
     });
     await tx.invitationToken.update({
       where: { id: invite.id },
-      data: { usedAt: new Date() },
+      data: { usedAt },
+    });
+    // Any other unused invites for this person (e.g. from a double-send) cannot be reused.
+    await tx.invitationToken.updateMany({
+      where: { userId: invite.userId, usedAt: null, id: { not: invite.id } },
+      data: { usedAt },
     });
     // One email / one password across dealer + depot + staff grants.
     return syncPasswordForEmail(tx, invite.user.email, passwordHash, passwordChangedAt);

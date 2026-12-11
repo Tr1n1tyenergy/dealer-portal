@@ -188,6 +188,16 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-11 — Depot activate: no more empty email “—” / dead double-invite links
+- Cause: activate UI only painted email on successful lookup (bad links → “—”); re-inviting a PENDING depot manager deleted prior unused tokens so the first email died.
+- Fix: surface API error + disable submit until email resolves; keep prior unused invites when re-inviting PENDING; retire sibling unused invites on successful activate.
+- Ops: resent invite for `ronragira@trinityenergyltd.com`.
+- Files: `activate-password-form.tsx`, `depot-invite.ts`, `api/auth/activate/route.ts`, this changelog.
+
+### 2026-12-11 — Ops: remove amwaura DEPOT access (all depots)
+- Deleted DEPOT_MANAGER user `amwaura@trinityenergyltd.com` (Andrew) and all four `DepotMembership` rows (KPC Nakuru/Eldoret/Kisumu + Lake Oil).
+- Left DEALER account for that email untouched. All operational depots now have no live manager — ready for real depot invites.
+
 ### 2026-12-11 — Fix booking crash: invalid stock.move reserved_availability
 - After Confirm & Receipt, background book for DO-038 failed: `Invalid field 'reserved_availability' on model 'stock.move'` (Trinity Odoo 17).
 - `getSaleOrderReservedFuelLitres` now reads move `availability` / demand qty instead.
