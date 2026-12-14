@@ -166,18 +166,13 @@ export async function submitDealerOrder(params: {
   const alreadySubmitted = await findSubmittedOrder(params.submissionKey, params.dealerOrganizationId);
   if (alreadySubmitted) return alreadySubmitted;
 
-  // Stock check + selected drivers in parallel (do not pull the full 500-driver catalog on submit).
+  // Stock is checked at booking, not on dealer submit — dealers may place orders ahead of stock.
   const loadDrivers =
     params.loadDriverRecords ?? (() => getOdooClient().listDriverRecords(params.driverRecordIds));
-  const stockCheck = assertFuelAvailableForDealerOrder({
-    stationCode: station.code,
-    lines: params.lines,
-  });
   const driversLoad = loadDrivers().catch((error) => {
     if (error instanceof OrderInputError) throw error;
     throw new OrderInputError("Driver records could not be loaded. Try again.");
   });
-  await stockCheck;
   let transports;
   try {
     transports = selectDriverSnapshots(await driversLoad, params.driverRecordIds);

@@ -188,6 +188,11 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-14 — Dealer submit no longer blocked by warehouse stock
+- Dealers (e.g. Sobea) were failing Place Order with “Insufficient available stock… at KPC NAKURU” before submit.
+- Stock availability is enforced only at booking (`bookClaimedOrder`); dealer `submitDealerOrder` no longer calls `assertFuelAvailableForDealerOrder`.
+- File: `src/lib/orders/service.ts`.
+
 ### 2026-12-11 — ABC demo station loads at KPC Kisumu
 - Remapped portal station `abc-station` from `LAKE_OIL_NRB` → `KPC_KISUMU` so new ABC Supplies demo orders book/assign to the Kisumu depot (for Geoffrey’s KPC flow demos).
 - File: `src/lib/integrations/odoo/quotation-contract.ts`.
