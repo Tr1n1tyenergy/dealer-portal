@@ -188,6 +188,12 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-14 — Ops: delete ABC DO-048 / DO-049 + restore Kisumu stock
+- Both orders were on **KPC Kisumu** (not Lake Oil) after the abc-station remap.
+- **DO-048 / S01535:** done OUT `KPCKS/OUT/00091` (1000/1000) minus variance IN `KPCKS/IN/00032` (12/12) → restored net **+988 AGO / +988 PMS** via `KPCKS/IN/00033`. Cancelled invoice `INV/2026/3001`, SO `S01535`, payment `PEQT/2026/01063`.
+- **DO-049 / S01537:** draft quotation only — cancelled + unlinked; no stock move.
+- Portal: deleted both dealer orders (no ABC orders remain).
+
 ### 2026-12-14 — Dealer submit no longer blocked by warehouse stock
 - Dealers (e.g. Sobea) were failing Place Order with “Insufficient available stock… at KPC NAKURU” before submit.
 - Stock availability is enforced only at booking (`bookClaimedOrder`); dealer `submitDealerOrder` no longer calls `assertFuelAvailableForDealerOrder`.
