@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { drainOrderNotificationOutbox } from "@/lib/orders/lifecycle-notify";
+import { drainOdooNotes } from "@/lib/orders/odoo-notes";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,13 +14,14 @@ function isAuthorized(req: Request): boolean {
   return auth === `Bearer ${secret}`;
 }
 
-/** Drain the order notification outbox (Vercel Cron or Bearer CRON_SECRET). */
+/** Drain the order notification outbox and the Odoo note queue (Vercel Cron or Bearer CRON_SECRET). */
 export async function GET(req: Request) {
   if (!isAuthorized(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const result = await drainOrderNotificationOutbox({ limit: 80 });
-  return NextResponse.json({ ok: true, ...result });
+  const odooNotes = await drainOdooNotes({ limit: 80 }).catch((error) => ({ error: String(error) }));
+  return NextResponse.json({ ok: true, ...result, odooNotes });
 }
 
 export async function POST(req: Request) {

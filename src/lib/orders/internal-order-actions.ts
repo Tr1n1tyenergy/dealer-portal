@@ -33,7 +33,7 @@ const BOOKING_RESUME = new Set([
  * Confirm & Receipt schedules this in the background so posting the payment returns quickly;
  * the explicit Book order action still awaits it.
  */
-export async function resumeBookingIfNeeded(orderId: string, actorId: string) {
+export async function resumeBookingIfNeeded(orderId: string, actorId: string, opts?: { pageView?: boolean }) {
   try {
     const paid = await prisma.dealerOrder.findUnique({
       where: { id: orderId },
@@ -42,7 +42,8 @@ export async function resumeBookingIfNeeded(orderId: string, actorId: string) {
     if (!paid || !BOOKING_RESUME.has(paid.status)) return;
     const totals = paymentTotals(paid.proforma?.amount ?? paid.amountDue, paid.payments);
     if (totals.balanceCents !== 0) return;
-    await continuePaidOrder(orderId, actorId);
+    // A page view only finishes a booking someone else started; the Odoo note must not name the viewer.
+    await continuePaidOrder(orderId, actorId, undefined, opts?.pageView ? null : actorId);
   } catch (error) {
     // A parallel Book order / payment confirm often wins the status race; do not overwrite a
     // successful booking with "stale transition" or Neon "transaction is aborted" noise.
@@ -69,9 +70,9 @@ export async function resumeBookingIfNeeded(orderId: string, actorId: string) {
 /** Background resume when staff open a mid-path order (safety net only). */
 export function scheduleBookingResume(orderId: string, actorId: string) {
   try {
-    after(() => resumeBookingIfNeeded(orderId, actorId));
+    after(() => resumeBookingIfNeeded(orderId, actorId, { pageView: true }));
   } catch {
-    void resumeBookingIfNeeded(orderId, actorId);
+    void resumeBookingIfNeeded(orderId, actorId, { pageView: true });
   }
 }
 
