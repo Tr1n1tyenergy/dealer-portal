@@ -253,17 +253,19 @@ describe(
       const confirmer = await prisma.user.create({
         data: { firstName: "Faith", lastName: "Finance", email: `confirmer.${run}@example.test`, department: "Finance", role: "SALES_PERSON_EXECUTIVE", status: "ACTIVE" },
       });
-      await prisma.paymentRecord.create({
-        data: { orderId: order.id, amount: "100.00", status: "CONFIRMED", method: "MANUAL", bankReference: `FTBOOK${run}`, reviewedById: confirmer.id, reviewedAt: new Date() },
-      });
+      try {
+        await prisma.paymentRecord.create({
+          data: { orderId: order.id, amount: "100.00", status: "CONFIRMED", method: "MANUAL", bankReference: `FTBOOK${run}`, reviewedById: confirmer.id, reviewedAt: new Date() },
+        });
 
-      await service.continuePaidOrder(order.id, actorId, fakeOdoo(async () => fulfilled()).client, null);
+        await service.continuePaidOrder(order.id, actorId, fakeOdoo(async () => fulfilled()).client, null);
 
-      const note = await prisma.odooNote.findUniqueOrThrow({ where: { dedupeKey: `booked:${order.id}` } });
-      assert.equal(note.authorUserId, confirmer.id);
-      await prisma.odooNote.deleteMany({ where: { orderId: order.id } });
-      await prisma.paymentRecord.deleteMany({ where: { orderId: order.id } });
-      await prisma.user.delete({ where: { id: confirmer.id } });
+        const note = await prisma.odooNote.findUniqueOrThrow({ where: { dedupeKey: `booked:${order.id}` } });
+        assert.equal(note.authorUserId, confirmer.id);
+      } finally {
+        await prisma.paymentRecord.deleteMany({ where: { orderId: order.id } });
+        await prisma.user.delete({ where: { id: confirmer.id } });
+      }
     });
 
     it("lets Book order try again after Odoo fails", async () => {

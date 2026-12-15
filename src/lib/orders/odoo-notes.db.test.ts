@@ -50,6 +50,8 @@ describe("Odoo notes queue", { skip: usingTestDatabase ? false : "DATABASE_URL m
 
   after(async () => {
     await prisma.odooNote.deleteMany({});
+    await prisma.dealerOrder.deleteMany({ where: { dealerOrganizationId: organizationId } });
+    await prisma.station.deleteMany({ where: { dealerOrganizationId: organizationId } });
     await prisma.activityLog.deleteMany({ where: { actorId: { in: [staffId, dealerId] } } });
     await prisma.user.deleteMany({ where: { id: { in: [staffId, dealerId] } } });
     await prisma.dealerOrganization.delete({ where: { id: organizationId } });
@@ -139,8 +141,6 @@ describe("Odoo notes queue", { skip: usingTestDatabase ? false : "DATABASE_URL m
     const rows = await prisma.odooNote.findMany({ where: { orderId: order.id }, orderBy: { model: "asc" } });
     assert.deepEqual(rows.map((r) => [r.model, r.resId, r.authorName]), [["account.payment", 555, "Oscar Otieno"], ["sale.order", 321, "Oscar Otieno"]]);
     assert.match(rows[1].body, new RegExp(`^Payment confirmed in the dealer portal by Oscar Otieno: KES 1,000(\\.00)?, .*ref FTNOTE${run} \\(NOTE-${run}\\)\\.$`));
-    await prisma.dealerOrder.delete({ where: { id: order.id } });
-    await prisma.station.delete({ where: { id: stationId } });
   });
 
   it("posts a note once when two drains run at the same time", async () => {
