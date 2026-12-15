@@ -46,7 +46,11 @@ function formatWhen(iso: string) {
     minute: "2-digit",
     hour12: false,
   });
-  return `${date}, ${time}`;
+  return (
+    <>
+      {date} <small>{time}</small>
+    </>
+  );
 }
 
 function ModuleIcon({ mod, size = 12 }: { mod: ActivityModuleKey; size?: number }) {
@@ -434,9 +438,9 @@ export function ActivityLogsPanel({
                   </th>
                   <th>User</th>
                   <th>Action</th>
-                  <th>Module / Section</th>
+                  <th>Module</th>
                   <th>Details</th>
-                  <th>Station / Context</th>
+                  <th>Station</th>
                   <th>Status</th>
                   <th />
                 </tr>
