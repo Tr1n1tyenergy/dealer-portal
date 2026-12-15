@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { runAfterResponse } from "@/lib/after-response";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity";
 import { getOdooClient } from "@/lib/integrations/odoo/client";
@@ -19,20 +20,8 @@ export function noteBackoffMs(attempts: number): number {
   return steps[Math.min(Math.max(attempts - 1, 0), steps.length - 1)];
 }
 
-function schedule(run: () => Promise<unknown>) {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { after } = require("next/server") as typeof import("next/server");
-    after(() => {
-      void run();
-    });
-  } catch {
-    void run();
-  }
-}
-
 export function scheduleOdooNoteDrain(limit = 20): void {
-  schedule(() => drainOdooNotes({ limit }).catch((error) => console.error("[odoo-notes] drain failed", error)));
+  runAfterResponse(() => drainOdooNotes({ limit }).catch((error) => console.error("[odoo-notes] drain failed", error)));
 }
 
 /**

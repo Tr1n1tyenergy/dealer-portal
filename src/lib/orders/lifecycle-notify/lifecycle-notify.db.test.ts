@@ -399,6 +399,43 @@ describe(
       assert.ok(eventStillThere);
     });
 
+    it("picks up an email whose sending was cut off more than 10 minutes ago", async () => {
+      const event = await emit(
+        prisma,
+        { orderId, type: "CLOSED", idempotencyKey: `test.stuck:${run}`, source: "test", payload: await payloadFor(orderId) },
+        { scheduleDrain: false }
+      );
+      const row = await prisma.orderNotificationDelivery.findFirstOrThrow({ where: { eventId: event.eventId } });
+      await prisma.orderNotificationDelivery.update({
+        where: { id: row.id },
+        data: { status: "PROCESSING", attempts: 1, updatedAt: new Date(Date.now() - 11 * 60_000) },
+      });
+      const sentTo: string[] = [];
+      await drain({ limit: 500 }, { send: async (m) => (sentTo.push(m.to), { id: "ok" }), configured: () => true, now: new Date(), db: prisma });
+
+      assert.equal((await prisma.orderNotificationDelivery.findUniqueOrThrow({ where: { id: row.id } })).status, "ACCEPTED");
+      assert.ok(sentTo.includes(row.recipientEmail));
+    });
+
+    it("does not send status emails that waited more than 48 hours", async () => {
+      const event = await emit(
+        prisma,
+        { orderId, type: "CLOSED", idempotencyKey: `test.stale:${run}`, source: "test", payload: await payloadFor(orderId) },
+        { scheduleDrain: false }
+      );
+      await prisma.orderNotificationDelivery.updateMany({
+        where: { eventId: event.eventId },
+        data: { createdAt: new Date(Date.now() - 3 * 24 * 60 * 60_000), nextAttemptAt: null },
+      });
+      const stale = await prisma.orderNotificationDelivery.findMany({ where: { eventId: event.eventId }, select: { id: true } });
+      const sentIds: string[] = [];
+      await drain({ limit: 500 }, { send: async (m) => (sentIds.push(m.to), { id: "ok" }), configured: () => true, now: new Date(), db: prisma });
+
+      const rows = await prisma.orderNotificationDelivery.findMany({ where: { id: { in: stale.map((r) => r.id) } } });
+      assert.deepEqual([...new Set(rows.map((r) => r.status))], ["EXPIRED"]);
+      assert.equal(rows.every((r) => r.providerMessageId == null), true);
+    });
+
     it("9: replay same idempotency key creates no second event", async () => {
       const first = await emit(
         prisma,
