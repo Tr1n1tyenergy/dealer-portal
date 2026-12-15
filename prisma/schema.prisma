@@ -645,6 +645,7 @@ model DealerOrder {
   lifecycleEvents OrderLifecycleEvent[]
   kpcDeliveryDraft OrderKpcDeliveryDraft?
   deliveryProcesses OrderDeliveryProcess[]
+  odooNotes OdooNote[]
 
   @@index([dealerOrganizationId])
   @@index([stationId])
@@ -1361,4 +1362,36 @@ model StoredFile {
   key       String   @id
   data      Bytes
   createdAt DateTime @default(now())
+}
+
+/**
+ * Internal notes the portal leaves on Odoo records in the name of the staff or depot person who acted.
+ * A queue: rows stay QUEUED and are retried (backoff up to 3 h, no give-up) until Odoo accepts them.
+ */
+model OdooNote {
+  id            String       @id @default(cuid())
+  orderId       String?
+  order         DealerOrder? @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  /** sale.order | account.payment | stock.picking | account.move */
+  model         String
+  resId         Int
+  authorUserId  String?
+  authorEmail   String?
+  authorName    String
+  body          String
+  /** One note per action and record, e.g. payment-confirmed:<paymentId>:sale.order */
+  dedupeKey     String       @unique
+  /** QUEUED | POSTED */
+  status        String       @default("QUEUED")
+  attempts      Int          @default(0)
+  lastError     String?
+  nextAttemptAt DateTime     @default(now())
+  postedAt      DateTime?
+  odooMessageId Int?
+  authorMatched Boolean?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([orderId])
 }
