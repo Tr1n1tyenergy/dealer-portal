@@ -1,4 +1,5 @@
 import { getOdooClient } from "@/lib/integrations/odoo/client";
+import { runAfterResponse } from "@/lib/after-response";
 import { putStoredFile, getStoredFile, deleteStoredFile } from "@/lib/files/stored-files";
 import { prisma } from "@/lib/prisma";
 import { canActOnDepotOrder } from "@/lib/access";
@@ -25,18 +26,6 @@ export type DeliveryProcessStage =
 
 const MAX_BOL_BYTES = 10 * 1024 * 1024;
 const ALLOWED_BOL = new Set(["application/pdf", "image/jpeg", "image/png"]);
-
-function schedule(run: () => Promise<void>) {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { after } = require("next/server") as typeof import("next/server");
-    after(() => {
-      void run();
-    });
-  } catch {
-    void run();
-  }
-}
 
 function parseLines(raw: string): KpcLineDraft[] {
   try {
@@ -317,8 +306,9 @@ export async function runDeliveryProcess(processId: string): Promise<void> {
   if (!process) return;
   if (process.status === "COMPLETED") return;
 
-  // Claim QUEUED/FAILED only. RUNNING may be resumed if the worker died (stale > 45s).
-  const staleBefore = new Date(Date.now() - 45_000);
+  // Claim QUEUED/FAILED. RUNNING is taken over only when its worker must be dead: quiet for longer than
+  // the 300 s maxDuration of the routes that run it (one Odoo call alone may take 180 s).
+  const staleBefore = new Date(Date.now() - 6 * 60_000);
   const claimed = await prisma.orderDeliveryProcess.updateMany({
     where: {
       id: processId,
@@ -608,7 +598,7 @@ export async function ackDeliveryProcessSuccess(params: {
 }
 
 export async function resumeDeliveryProcess(processId: string) {
-  schedule(() => runDeliveryProcess(processId));
+  runAfterResponse(() => runDeliveryProcess(processId));
 }
 
 export { parseLines as parseKpcLines };
