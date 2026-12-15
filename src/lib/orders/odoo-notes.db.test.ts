@@ -143,6 +143,50 @@ describe("Odoo notes queue", { skip: usingTestDatabase ? false : "DATABASE_URL m
     assert.match(rows[1].body, new RegExp(`^Payment confirmed in the dealer portal by Oscar Otieno: KES 1,000(\\.00)?, .*ref FTNOTE${run} \\(NOTE-${run}\\)\\.$`));
   });
 
+  it("posts a note once when a drain that started minutes ago meets a fresh drain", async () => {
+    await queue({ dedupeKey: "booked:6" });
+    // Overdue since before either drain started (it waited out an Odoo outage).
+    await prisma.odooNote.update({ where: { dedupeKey: "booked:6" }, data: { nextAttemptAt: new Date(Date.now() - 10 * 60_000) } });
+    const odoo = fakeOdoo(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      return { messageId: 9006, authorMatched: true };
+    });
+    // The first drain began 5 minutes ago (it spent that long on earlier notes while Odoo was slow).
+    const slow = notes.drainOdooNotes({}, { odoo: odoo.client, now: new Date(Date.now() - 5 * 60_000) });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const fresh = notes.drainOdooNotes({}, { odoo: odoo.client });
+    await Promise.all([slow, fresh]);
+    assert.equal(odoo.calls.length, 1);
+  });
+
+  it("still confirms the payment when the lookup for its Odoo note fails", async () => {
+    const service = await import("./service");
+    const stationId = (await prisma.station.create({ data: { code: `notes2-${run}`, name: "Notes Station 2", dealerOrganizationId: organizationId } })).id;
+    const order = await prisma.dealerOrder.create({
+      data: {
+        reference: `NOTE2-${run}`, odooSyncKey: `note2:${run}`, odooQuotationId: "322", status: "PAYMENT_VERIFICATION", amountDue: "1000.00",
+        dealerOrganizationId: organizationId, stationId, createdById: dealerId,
+        proforma: { create: { number: `PFI-NOTE2-${run}`, amount: "1000.00" } },
+      },
+    });
+    const payment = await prisma.paymentRecord.create({
+      data: { orderId: order.id, amount: "1000.00", status: "SUBMITTED", method: "MANUAL", bankReference: `FTNOTE2${run}` },
+    });
+    const delegate = prisma.paymentRecord as unknown as { findUniqueOrThrow: (...a: unknown[]) => Promise<unknown> };
+    const original = delegate.findUniqueOrThrow;
+    // Fail only the note's lookup (it selects the order), as a dropped database connection would.
+    delegate.findUniqueOrThrow = (args: unknown) =>
+      (args as { select?: { order?: unknown } })?.select?.order ? Promise.reject(new Error("connection lost")) : original.call(prisma.paymentRecord, args);
+    try {
+      assert.equal(await service.reviewPayment(payment.id, staffId, true), "done");
+    } finally {
+      delegate.findUniqueOrThrow = original;
+    }
+    const saved = await prisma.paymentRecord.findUniqueOrThrow({ where: { id: payment.id } });
+    assert.equal(saved.status, "CONFIRMED");
+    assert.equal(saved.reviewedById, staffId);
+  });
+
   it("posts a note once when two drains run at the same time", async () => {
     await queue({ dedupeKey: "booked:5" });
     const odoo = fakeOdoo(async () => {

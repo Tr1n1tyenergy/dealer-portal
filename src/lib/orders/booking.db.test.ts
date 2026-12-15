@@ -268,6 +268,19 @@ describe(
       }
     });
 
+    it("still books when the lookup for the booking note fails", async () => {
+      const order = await paidOrder(eldoretStationId);
+      const delegate = prisma.paymentRecord as unknown as { findFirst: (...a: unknown[]) => Promise<unknown> };
+      const original = delegate.findFirst;
+      delegate.findFirst = () => Promise.reject(new Error("connection lost"));
+      try {
+        await service.continuePaidOrder(order.id, actorId, fakeOdoo(async () => fulfilled()).client, null);
+      } finally {
+        delegate.findFirst = original;
+      }
+      assert.equal((await prisma.dealerOrder.findUniqueOrThrow({ where: { id: order.id } })).status, "DEPOT_DOCS_RECEIVED");
+    });
+
     it("lets Book order try again after Odoo fails", async () => {
       const order = await paidOrder(eldoretStationId);
 

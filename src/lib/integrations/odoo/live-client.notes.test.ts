@@ -71,6 +71,13 @@ describe("live Odoo client: notes in a person's name", () => {
     assert.deepEqual(posts()[0].kwargs, { body: "Order booked", message_type: "comment", subtype_xmlid: "mail.mt_note", author_id: 501 });
   });
 
+  it("matches the email literally, so _ and % are not wildcards", async () => {
+    answer = (c) => (c.method === "search_read" ? [] : 9004);
+    await (await client()).postNote({ model: "sale.order", resId: 1, authorEmail: "j_doe%x@trinityenergyltd.com", body: "x" });
+    const lookup = calls.find((c) => c.model === "res.users")!;
+    assert.match(JSON.stringify(lookup.args), /j\\\\_doe\\\\%x@trinityenergyltd\.com/);
+  });
+
   it("posts as Dealer-Portal when the email matches no Odoo user", async () => {
     answer = (c) => (c.method === "search_read" ? [] : 9002);
     const result = await (await client()).postNote({ model: "account.payment", resId: 5, authorEmail: "admin@trinityenergyltd.com", body: "Payment confirmed" });

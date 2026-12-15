@@ -643,7 +643,8 @@ export class LiveOdooClient implements OdooClient {
 
   async postNote({ model, resId, authorEmail, body }: OdooNoteInput): Promise<{ messageId: number; authorMatched: boolean }> {
     const note = { body, message_type: "comment", subtype_xmlid: "mail.mt_note" };
-    const email = authorEmail?.trim().toLowerCase();
+    // =ilike treats _ and % as wildcards: escape them so only this exact address matches.
+    const email = authorEmail?.trim().toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`);
     const users = email
       ? await this.execute<Array<{ partner_id: [number, string] | false }>>(
           "res.users",

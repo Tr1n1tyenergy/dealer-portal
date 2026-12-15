@@ -926,21 +926,24 @@ async function reviewClaimedPayment(
     return { next, noteText };
   });
 
-  const noted = await prisma.paymentRecord.findUniqueOrThrow({
-    where: { id: paymentId },
-    select: { odooPaymentId: true, order: { select: { reference: true, odooQuotationId: true } } },
-  });
+  // A failed lookup only skips the Odoo note; the payment review has already been saved.
+  const noted = await prisma.paymentRecord
+    .findUniqueOrThrow({
+      where: { id: paymentId },
+      select: { odooPaymentId: true, order: { select: { reference: true, odooQuotationId: true } } },
+    })
+    .catch(() => null);
   const how = payment.method === "MPESA_CODE" ? "M-PESA" : bankAccountByNumber(payment.bankAccountNumber)?.bank ?? "bank transfer";
   const paidRef = payment.bankReference ?? payment.mpesaCode ?? "no reference";
   const paymentNote = (name: string) =>
     accept
-      ? `Payment confirmed in the dealer portal by ${name}: ${amountText}, ${how}, ref ${paidRef} (${noted.order.reference}).`
-      : `Payment rejected in the dealer portal by ${name}: ${amountText}, ref ${paidRef} (${noted.order.reference}).${reason ? ` Reason: ${reason}` : ""}`;
+      ? `Payment confirmed in the dealer portal by ${name}: ${amountText}, ${how}, ref ${paidRef} (${noted?.order.reference}).`
+      : `Payment rejected in the dealer portal by ${name}: ${amountText}, ref ${paidRef} (${noted?.order.reference}).${reason ? ` Reason: ${reason}` : ""}`;
   const reviewKind = accept ? "confirmed" : "rejected";
   await queueOdooNote({
     orderId: payment.orderId,
     model: "sale.order",
-    resId: noted.order.odooQuotationId ? Number(noted.order.odooQuotationId) : null,
+    resId: noted?.order.odooQuotationId ? Number(noted.order.odooQuotationId) : null,
     actorId,
     text: paymentNote,
     dedupeKey: `payment-${reviewKind}:${paymentId}:sale.order`,
@@ -948,7 +951,7 @@ async function reviewClaimedPayment(
   await queueOdooNote({
     orderId: payment.orderId,
     model: "account.payment",
-    resId: noted.odooPaymentId,
+    resId: noted?.odooPaymentId,
     actorId,
     text: paymentNote,
     dedupeKey: `payment-${reviewKind}:${paymentId}:account.payment`,
@@ -1267,6 +1270,7 @@ async function bookClaimedOrder(
         orderBy: { reviewedAt: "desc" },
         select: { reviewedById: true },
       })
+      .catch(() => null) // a failed lookup only leaves the note unwritten; the booking stands
     )?.reviewedById;
   await queueOdooNote({
     orderId,

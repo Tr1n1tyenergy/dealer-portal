@@ -95,11 +95,13 @@ export async function drainOdooNotes(
     orderBy: { createdAt: "asc" },
     take: opts.limit ?? 40,
   });
+  // A long drain is late for its later notes; claims and retries count from the real clock, not the start.
+  const clock = () => Math.max(now.getTime(), Date.now());
   for (const note of due) {
     // Claim by pushing the retry time out, so a second drain running now skips this note.
     const claimed = await prisma.odooNote.updateMany({
       where: { id: note.id, status: "QUEUED", nextAttemptAt: note.nextAttemptAt },
-      data: { nextAttemptAt: new Date(now.getTime() + CLAIM_MS) },
+      data: { nextAttemptAt: new Date(clock() + CLAIM_MS) },
     });
     if (claimed.count === 0) continue;
     try {
@@ -120,7 +122,7 @@ export async function drainOdooNotes(
       const message = (error instanceof Error ? error.message : String(error)).slice(0, 300);
       await prisma.odooNote.update({
         where: { id: note.id },
-        data: { attempts, lastError: message, nextAttemptAt: new Date(now.getTime() + noteBackoffMs(attempts)) },
+        data: { attempts, lastError: message, nextAttemptAt: new Date(clock() + noteBackoffMs(attempts)) },
       });
       if (attempts === LOG_AT_ATTEMPT) {
         await logActivity({
