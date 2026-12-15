@@ -2900,7 +2900,8 @@
 
 .al-filters {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+  /* Filters wrap to a second row instead of squeezing into each other. */
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
   gap: var(--ps-gap-xs);
   padding: var(--ps-gap-sm) var(--ps-gap-md) var(--ps-gap-2xs);
   align-items: end;
@@ -2921,6 +2922,7 @@
 
 .al-field__control {
   position: relative;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 0.4rem;
@@ -3087,8 +3089,13 @@
 }
 
 .al-table-wrap {
-  /* inherits premium .ps-table-wrap shell */
+  /* inherits premium .ps-table-wrap shell; the page scrolls, not a short box (rows per page sets the length) */
   padding: 0;
+  max-height: none;
+}
+
+.ps-panel:has(.al-table-wrap) {
+  max-height: none;
 }
 
 .al-table {
@@ -3103,7 +3110,7 @@
 
 .al-table th:nth-child(1),
 .al-table td:nth-child(1) {
-  width: 12%;
+  width: 7.25rem;
 }
 
 .al-table th:nth-child(2),
@@ -3118,12 +3125,7 @@
 
 .al-table th:nth-child(4),
 .al-table td:nth-child(4) {
-  width: 14%;
-}
-
-.al-table th:nth-child(5),
-.al-table td:nth-child(5) {
-  width: 24%;
+  width: 8.75rem;
 }
 
 .al-table th:nth-child(6),
@@ -3133,12 +3135,12 @@
 
 .al-table th:nth-child(7),
 .al-table td:nth-child(7) {
-  width: 8%;
+  width: 5.75rem;
 }
 
 .al-table th:nth-child(8),
 .al-table td:nth-child(8) {
-  width: 3.5rem;
+  width: 3.25rem;
 }
 
 .al-sort {
@@ -3161,6 +3163,13 @@
   font-size: var(--ps-font-sm);
   font-weight: 650;
   color: #0a235b;
+}
+
+.al-when small {
+  display: block;
+  font-size: var(--ps-font-xs);
+  font-weight: 600;
+  color: var(--ps-muted);
 }
 
 .al-user {
@@ -3188,8 +3197,11 @@
 .al-user strong {
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* Names wrap to two lines before they are cut. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
   font-size: var(--ps-font-sm);
   color: var(--ps-navy);
 }

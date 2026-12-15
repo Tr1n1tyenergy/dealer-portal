@@ -16,7 +16,8 @@ import { stationDisplayName } from "@/lib/stations/display";
 import "@/app/intelligence/retail/staff-orders.css";
 
 /** Confirm & Receipt posts the Odoo payment; booking/depot PDFs continue in after(). Keep headroom for draft+post. */
-export const maxDuration = 120;
+// Confirm & Receipt books the order in after(); give that run the full booking budget (see booking-lock.ts).
+export const maxDuration = 300;
 
 const when = (at: Date | null | undefined) =>
   at
