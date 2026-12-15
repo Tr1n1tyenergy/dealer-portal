@@ -1029,7 +1029,7 @@ export class LiveOdooClient implements OdooClient {
   private async applyKpcDetailsToPicking(
     pickingId: number,
     lines: ProcessKpcDeliveryInput["lines"],
-    billOfLading: ProcessKpcDeliveryInput["billOfLading"]
+    billOfLading?: ProcessKpcDeliveryInput["billOfLading"]
   ) {
     await this.execute("stock.picking", "write", [
       [pickingId],
@@ -1098,15 +1098,15 @@ export class LiveOdooClient implements OdooClient {
       throw new Error("No matching delivery lines were updated with Vol @20. Check PMS/AGO mapping on the Odoo picking.");
     }
 
-    await this.execute("stock.picking", "write", [
-      [pickingId],
-      {
-        v_obs: totalShipped,
-        volume: totalShipped,
-        mandatory_document: billOfLading.bytes.toString("base64"),
-        mandatory_document_name: billOfLading.fileName.slice(0, 200),
-      },
-    ]);
+    const pickingWrite: Record<string, unknown> = {
+      v_obs: totalShipped,
+      volume: totalShipped,
+    };
+    if (billOfLading?.bytes?.length) {
+      pickingWrite.mandatory_document = billOfLading.bytes.toString("base64");
+      pickingWrite.mandatory_document_name = billOfLading.fileName.slice(0, 200);
+    }
+    await this.execute("stock.picking", "write", [[pickingId], pickingWrite]);
 
     const verify = await this.execute<
       Array<{ is_depot: boolean; is_volume_obs: boolean; mandatory_document_name: string | false; state: string; name: string }>
@@ -1115,7 +1115,7 @@ export class LiveOdooClient implements OdooClient {
     if (!row?.is_depot || !row.is_volume_obs) {
       throw new Error(`Odoo did not keep Is Depot / Vol @20 flags on ${row?.name ?? pickingId}.`);
     }
-    if (!row.mandatory_document_name) {
+    if (billOfLading?.bytes?.length && !row.mandatory_document_name) {
       throw new Error(`Odoo did not store the Bill of Lading on ${row.name}.`);
     }
     const moveCheck = await this.execute<
@@ -1514,11 +1514,15 @@ export class LiveOdooClient implements OdooClient {
       const documents: OdooOrderDocument[] = [
         ...invoiced.documents,
         ...(gate.document ? [gate.document] : []),
-        {
-          kind: "bill-of-lading",
-          fileName: input.billOfLading.fileName,
-          bytes: input.billOfLading.bytes,
-        },
+        ...(input.billOfLading?.bytes?.length
+          ? [
+              {
+                kind: "bill-of-lading" as const,
+                fileName: input.billOfLading.fileName,
+                bytes: input.billOfLading.bytes,
+              },
+            ]
+          : []),
       ];
       const documentError =
         [invoiced.documentError, gate.error].filter(Boolean).join(" ") || null;
@@ -1560,7 +1564,7 @@ export class LiveOdooClient implements OdooClient {
       documents: booked.documents,
       documentError:
         booked.documentError ??
-        "Delivery must be processed with KPC Vol @20 and Bill of Lading from the depot portal.",
+        "Delivery must be processed with KPC Vol @20 from the depot portal (Bill of Lading optional).",
     };
   }
 

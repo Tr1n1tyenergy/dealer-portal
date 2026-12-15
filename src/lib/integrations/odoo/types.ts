@@ -160,7 +160,8 @@ export type ProcessKpcDeliveryInput = {
   saleOrderId: number;
   pickingId?: number | null;
   lines: KpcDeliveryLineInput[];
-  billOfLading: { fileName: string; bytes: Buffer };
+  /** Optional — depot may process Vol @20 without attaching a Bill of Lading. */
+  billOfLading?: { fileName: string; bytes: Buffer } | null;
   /** Optional hooks between Odoo steps so the depot UI can show live progress. */
   onProgress?: (stage: KpcDeliveryProgressStage) => void | Promise<void>;
 };

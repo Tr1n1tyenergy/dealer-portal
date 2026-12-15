@@ -304,10 +304,7 @@ export function KpcDeliveryPanel(props: Props) {
         return;
       }
     }
-    if (!bolName && !bolFile) {
-      setError("Upload the Bill of Lading before submitting.");
-      return;
-    }
+    // Bill of Lading is optional — Vol @20 alone is enough to confirm delivery.
     setReviewOpen(true);
   }
 
@@ -399,8 +396,8 @@ export function KpcDeliveryPanel(props: Props) {
               <h2>KPC Delivery Details</h2>
               <p>
                 {readOnly
-                  ? "Submitted Vol @20 quantities and Bill of Lading from KPC."
-                  : "Enter the actual delivery volumes (Vol @20) and upload the Bill of Lading received from KPC."}
+                  ? "Submitted Vol @20 quantities" + (bolName ? " and Bill of Lading from KPC." : ".")
+                  : "Enter the actual delivery volumes (Vol @20). Bill of Lading is optional."}
               </p>
             </div>
             <span className={`dp-order__pill ${readOnly ? "dp-order__pill--ok" : "dp-order__pill--wait"}`}>
@@ -470,7 +467,7 @@ export function KpcDeliveryPanel(props: Props) {
               className={`dp-order__bol ${readOnly || bolName ? "dp-order__bol--ready" : "dp-order__bol--empty"}`}
             >
               <div className="dp-order__bol-title">
-                Bill of Lading (KPC){readOnly ? "" : " *"}
+                Bill of Lading (KPC){readOnly ? "" : " · optional"}
               </div>
               {readOnly || bolName ? (
                 <>
@@ -480,11 +477,17 @@ export function KpcDeliveryPanel(props: Props) {
                     </span>
                     <div className="dp-order__bol-file-copy">
                       <div className="dp-order__bol-name" title={bolName || "Bill of Lading"}>
-                        {bolName || "Bill of Lading"}
+                        {bolName || "No Bill of Lading uploaded"}
                       </div>
                       <div className="dp-order__bol-meta">
-                        <span className="dp-order__bol-ready">Ready</span>
-                        {bolSize ? <span>{(bolSize / (1024 * 1024)).toFixed(1)} MB</span> : null}
+                        {bolName ? (
+                          <>
+                            <span className="dp-order__bol-ready">Ready</span>
+                            {bolSize ? <span>{(bolSize / (1024 * 1024)).toFixed(1)} MB</span> : null}
+                          </>
+                        ) : (
+                          <span>Optional — not required to confirm delivery</span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -524,7 +527,7 @@ export function KpcDeliveryPanel(props: Props) {
                     or browse from your device
                   </span>
                   <span className="dp-order__bol-browse">Browse Files</span>
-                  <span className="dp-order__bol-hint">PDF, JPG or PNG · Max 10 MB</span>
+                  <span className="dp-order__bol-hint">Optional · PDF, JPG or PNG · Max 10 MB</span>
                   <input
                     type="file"
                     accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
@@ -756,23 +759,29 @@ export function KpcDeliveryPanel(props: Props) {
                 <div className="dp-review__side">
                   <section className="dp-review__panel">
                     <header className="dp-review__panel-head">
-                      <h3>Bill of Lading (KPC)</h3>
+                      <h3>Bill of Lading (KPC) · optional</h3>
                     </header>
                     <div className="dp-review__bol">
                       <span className="dp-review__bol-pdf" aria-hidden>
                         <FileText size={22} strokeWidth={2} />
                       </span>
                       <div className="dp-review__bol-copy">
-                        <div className="dp-review__bol-name">{bolName || bolFile?.name || "Bill of Lading"}</div>
+                        <div className="dp-review__bol-name">
+                          {bolName || bolFile?.name || "Not uploaded"}
+                        </div>
                         {bolSize || bolFile?.size ? (
                           <div className="dp-review__bol-size">
                             {((bolFile?.size ?? bolSize) / (1024 * 1024)).toFixed(1)} MB
                           </div>
+                        ) : (
+                          <div className="dp-review__bol-size">Optional — delivery will proceed with Vol @20 only</div>
+                        )}
+                        {bolName || bolFile ? (
+                          <div className="dp-review__bol-ok">
+                            <Check size={13} strokeWidth={2.5} aria-hidden />
+                            Uploaded successfully
+                          </div>
                         ) : null}
-                        <div className="dp-review__bol-ok">
-                          <Check size={13} strokeWidth={2.5} aria-hidden />
-                          Uploaded successfully
-                        </div>
                       </div>
                       {props.draft?.bolStoragePath ? (
                         <a

@@ -157,15 +157,21 @@ export async function submitKpcDelivery(params: {
   validateLines(params.lines);
 
   const draft = await prisma.orderKpcDeliveryDraft.findUnique({ where: { orderId: params.orderId } });
-  if (!draft?.bolStoragePath || !draft.bolFileName) {
-    throw new OrderInputError("Upload the Bill of Lading before submitting.");
-  }
+  // BOL is optional — Vol @20 alone is enough to process delivery and generate documents.
 
-  // Persist final draft lines
-  await prisma.orderKpcDeliveryDraft.update({
-    where: { orderId: params.orderId },
-    data: { linesJson: JSON.stringify(params.lines), updatedById: params.actor.id },
-  });
+  // Persist final draft lines (create draft if depot only entered volumes without saving first).
+  const draftRow = draft
+    ? await prisma.orderKpcDeliveryDraft.update({
+        where: { orderId: params.orderId },
+        data: { linesJson: JSON.stringify(params.lines), updatedById: params.actor.id },
+      })
+    : await prisma.orderKpcDeliveryDraft.create({
+        data: {
+          orderId: params.orderId,
+          linesJson: JSON.stringify(params.lines),
+          updatedById: params.actor.id,
+        },
+      });
 
   const existing = await prisma.orderDeliveryProcess.findFirst({
     where: { orderId: params.orderId, status: { in: ["QUEUED", "RUNNING", "COMPLETED"] } },
@@ -174,12 +180,13 @@ export async function submitKpcDelivery(params: {
     return existing;
   }
 
-  const idempotencyKey = `kpc:${params.orderId}:${draft.bolStoragePath}:${params.lines.map((l) => `${l.product}:${l.volAt20}`).join("|")}`;
+  const bolKey = draftRow.bolStoragePath || "no-bol";
+  const idempotencyKey = `kpc:${params.orderId}:${bolKey}:${params.lines.map((l) => `${l.product}:${l.volAt20}`).join("|")}`;
   const submissionJson = JSON.stringify({
     lines: params.lines,
-    bolFileName: draft.bolFileName,
-    bolStoragePath: draft.bolStoragePath,
-    bolByteSize: draft.bolByteSize,
+    bolFileName: draftRow.bolFileName,
+    bolStoragePath: draftRow.bolStoragePath,
+    bolByteSize: draftRow.bolByteSize,
   });
 
   // Same BOL + litres as a prior FAILED run → reset and retry instead of unique-key collision.
@@ -235,7 +242,7 @@ export async function submitKpcDelivery(params: {
       payload: buildLifecyclePayload({
         order: full,
         to: full.status,
-        note: "Depot submitted KPC Vol @20 and Bill of Lading",
+        note: "Depot submitted KPC Vol @20 (Bill of Lading optional)",
       }),
     });
   } catch {
@@ -332,8 +339,8 @@ export async function runDeliveryProcess(processId: string): Promise<void> {
 
   let submission: {
     lines: KpcLineDraft[];
-    bolFileName: string;
-    bolStoragePath: string;
+    bolFileName: string | null;
+    bolStoragePath: string | null;
   };
   try {
     submission = JSON.parse(process.submissionJson) as typeof submission;
@@ -360,12 +367,19 @@ export async function runDeliveryProcess(processId: string): Promise<void> {
     });
 
     // Stamp first visible stage immediately so the depot button leaves "Submitting…" before Odoo RPC.
+    const hasBol = Boolean(submission.bolStoragePath && submission.bolFileName);
     await setStage(processId, "UPDATE_ODOO", {
-      note: "Writing Is Depot, Vol @20 / Shipped Out V20 and Bill of Lading",
+      note: hasBol
+        ? "Writing Is Depot, Vol @20 / Shipped Out V20 and Bill of Lading"
+        : "Writing Is Depot and Vol @20 / Shipped Out V20 (no Bill of Lading)",
     });
 
-    const bolBytes = await getStoredFile(submission.bolStoragePath, globalThis.process.cwd());
-    if (!bolBytes?.length) throw new Error("Bill of Lading file is missing from storage.");
+    let billOfLading: { fileName: string; bytes: Buffer } | null = null;
+    if (hasBol && submission.bolStoragePath && submission.bolFileName) {
+      const bolBytes = await getStoredFile(submission.bolStoragePath, globalThis.process.cwd());
+      if (!bolBytes?.length) throw new Error("Bill of Lading file is missing from storage.");
+      billOfLading = { fileName: submission.bolFileName, bytes: bolBytes };
+    }
 
     const pickingRaw = process.odooPickingId ?? order.odooPickingId;
     const pickingId = pickingRaw == null ? null : Number(pickingRaw);
@@ -377,10 +391,14 @@ export async function runDeliveryProcess(processId: string): Promise<void> {
         product: l.product,
         volAt20: Number(String(l.volAt20).replace(/,/g, "")),
       })),
-      billOfLading: { fileName: submission.bolFileName, bytes: bolBytes },
+      billOfLading,
       onProgress: async (stage) => {
         const notes: Record<string, Record<string, unknown>> = {
-          UPDATE_ODOO: { note: "Writing Is Depot, Vol @20 / Shipped Out V20 and Bill of Lading" },
+          UPDATE_ODOO: {
+            note: hasBol
+              ? "Writing Is Depot, Vol @20 / Shipped Out V20 and Bill of Lading"
+              : "Writing Is Depot and Vol @20 / Shipped Out V20 (no Bill of Lading)",
+          },
           HOD_APPROVAL: { note: "Sales HOD approving…" },
           VALIDATE: { note: "Validating delivery…" },
           INVOICE_ETIMS: { note: "Generating invoice & sending to KRA eTIMS…" },
