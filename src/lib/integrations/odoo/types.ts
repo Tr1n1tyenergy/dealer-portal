@@ -103,6 +103,10 @@ export type OdooCurrency = { id: number; code: string };
 export type OdooPaymentState = { id: number; state: string };
 export type OdooMpesaPayment = { id: number; amount: string; date: string; state: string; ref: string };
 
+/** Odoo records the portal leaves notes on. */
+export type OdooNoteModel = "sale.order" | "account.payment" | "stock.picking" | "account.move";
+export type OdooNoteInput = { model: OdooNoteModel; resId: number; authorEmail: string | null; body: string };
+
 export type OdooOrderDocumentKind =
   | "etims-invoice"
   | "sale-order"
@@ -191,4 +195,9 @@ export interface OdooClient {
    * @deprecated Prefer bookFuelOrder + processKpcDelivery. Kept for legacy resume of already-invoiced orders.
    */
   fulfillPaidOrder(saleOrderId: number): Promise<PaidOrderFulfillment>;
+  /**
+   * Internal note (no email to followers) on an Odoo record, authored by the Odoo user whose login or email
+   * is `authorEmail` when there is one; otherwise by the portal's own Odoo login.
+   */
+  postNote(input: OdooNoteInput): Promise<{ messageId: number; authorMatched: boolean }>;
 }

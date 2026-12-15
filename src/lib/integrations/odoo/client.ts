@@ -11,6 +11,7 @@ import type {
   PaidOrderFulfillment,
   PaymentDraftInput,
   ProcessKpcDeliveryInput,
+  OdooNoteInput,
 } from "./types";
 import { odooConfigured, odooEnv } from "./config";
 import { LiveOdooClient } from "./live-client";
@@ -146,6 +147,12 @@ export class MockOdooClient implements OdooClient {
     throw new Error("Mock Odoo does not book live orders.");
   }
 
+  private noteId = 0;
+  async postNote(_input: OdooNoteInput): Promise<{ messageId: number; authorMatched: boolean }> {
+    this.noteId += 1;
+    return { messageId: 800_000 + this.noteId, authorMatched: false };
+  }
+
   async findMpesaPayment(code: string): Promise<OdooMpesaPayment | null> {
     const amount = MOCK_MPESA[code];
     return amount
@@ -212,6 +219,9 @@ export class UnconfiguredOdooClient implements OdooClient {
     this.fail();
   }
   async fulfillPaidOrder(): Promise<never> {
+    this.fail();
+  }
+  async postNote(_input: OdooNoteInput): Promise<{ messageId: number; authorMatched: boolean }> {
     this.fail();
   }
 }

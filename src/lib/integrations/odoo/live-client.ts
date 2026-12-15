@@ -12,6 +12,7 @@ import type {
   PaymentDraftInput,
   KpcDeliveryProgressStage,
   ProcessKpcDeliveryInput,
+  OdooNoteInput,
 } from "./types";
 import {
   odooEnv,
@@ -638,6 +639,30 @@ export class LiveOdooClient implements OdooClient {
     if (before.state !== "draft") return before;
     await this.execute(M.payment, "action_post", [[id]]);
     return this.paymentState(id);
+  }
+
+  async postNote({ model, resId, authorEmail, body }: OdooNoteInput): Promise<{ messageId: number; authorMatched: boolean }> {
+    const note = { body, message_type: "comment", subtype_xmlid: "mail.mt_note" };
+    const email = authorEmail?.trim().toLowerCase();
+    const users = email
+      ? await this.execute<Array<{ partner_id: [number, string] | false }>>(
+          "res.users",
+          "search_read",
+          [[["share", "=", false], "|", ["login", "=ilike", email], ["email", "=ilike", email]]],
+          { fields: ["partner_id"], limit: 1 }
+        )
+      : [];
+    const partnerId = users[0]?.partner_id ? users[0].partner_id[0] : null;
+    if (partnerId != null) {
+      try {
+        const messageId = await this.execute<number>(model, "message_post", [[resId]], { ...note, author_id: partnerId });
+        return { messageId, authorMatched: true };
+      } catch {
+        // Odoo may refuse a note in another person's name; the text still names them, so post it as the portal.
+      }
+    }
+    const messageId = await this.execute<number>(model, "message_post", [[resId]], note);
+    return { messageId, authorMatched: false };
   }
 
   async cancelPayment(id: number): Promise<OdooPaymentState> {
