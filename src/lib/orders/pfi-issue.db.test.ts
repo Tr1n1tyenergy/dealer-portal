@@ -45,7 +45,7 @@ describe(
       ({ prisma } = await import("@/lib/prisma"));
       service = await import("./service");
       organizationId = (await prisma.dealerOrganization.create({ data: { name: `PFI Dealer ${run}`, code: `PFI-${run}` } })).id;
-      // Kitale EPRA PMS 226.51; margins 13.21 / 0 → (226.51 − 13.21) / 1.08 = 197.5 ex-VAT.
+      // Kitale base pinned (PMS 226.51, AGO 227.71) so the monthly EPRA update can't move it; margins 13.21 / 0 → (226.51 − 13.21) / 1.08 = 197.5 ex-VAT.
       const existingKitale = await prisma.station.findUnique({ where: { code: "kitale" } });
       pricedStationId = existingKitale
         ? existingKitale.id
@@ -56,20 +56,22 @@ describe(
         create: {
           stationId: pricedStationId,
           product: "PMS",
+          basePriceKes: 226.51,
           dealerMarginKes: 13.21,
           transportMarginKes: 0,
         },
-        update: { dealerMarginKes: 13.21, transportMarginKes: 0, basePriceKes: null },
+        update: { dealerMarginKes: 13.21, transportMarginKes: 0, basePriceKes: 226.51 },
       });
       await prisma.stationFuelPrice.upsert({
         where: { stationId_product: { stationId: pricedStationId, product: "AGO" } },
         create: {
           stationId: pricedStationId,
           product: "AGO",
+          basePriceKes: 227.71,
           dealerMarginKes: 13.21,
           transportMarginKes: 0,
         },
-        update: { dealerMarginKes: 13.21, transportMarginKes: 0, basePriceKes: null },
+        update: { dealerMarginKes: 13.21, transportMarginKes: 0, basePriceKes: 227.71 },
       });
       unpricedStationId = (await prisma.station.create({ data: { name: "No Price Station", dealerOrganizationId: organizationId } })).id;
       dealerId = (

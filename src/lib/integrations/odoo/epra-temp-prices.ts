@@ -2,9 +2,9 @@
  * Temporary EPRA regional unit prices (KES/L) for portal → Odoo quotations.
  *
  * Source: EPRA maximum retail petroleum prices (press release, Annex I)
- * Period: 15 Nov 2026 – 14 Dec 2026 (press release signed 14 Nov 2026). The list changes on the 15th of every month.
- * EPRA left PMS, AGO and kerosene unchanged for this period, so the four towns below carry the same
- * prices as 15 Oct – 14 Nov (Nairobi 226.96/227.76, Nakuru 225.73/226.93, Eldoret and Kisumu 226.51/227.71).
+ * Period: 15 Dec 2026 – 14 Jan 2027 (press release signed 14 Dec 2026). The list changes on the 15th of every month.
+ * EPRA cut PMS and AGO by KSh 3.00/L for this period (15 Nov – 14 Dec was Nairobi 226.96/227.76,
+ * Nakuru 225.73/226.93, Eldoret and Kisumu 226.51/227.71).
  *
  * Warehouse region → EPRA town:
  * - LAKE_OIL_NRB  → Nairobi
@@ -35,34 +35,34 @@ export const EPRA_TEMP_PRICES_BY_WAREHOUSE: Record<LoadingWarehouseKey, EpraRegi
   LAKE_OIL_NRB: {
     region: "LAKE_OIL_NRB",
     epraTown: "Nairobi",
-    pms: 226.96,
-    ago: 227.76,
-    periodFrom: "2026-11-15",
-    periodTo: "2026-12-14",
+    pms: 223.96,
+    ago: 224.76,
+    periodFrom: "2026-12-15",
+    periodTo: "2027-01-14",
   },
   KPC_NAKURU: {
     region: "KPC_NAKURU",
     epraTown: "Nakuru",
-    pms: 225.73,
-    ago: 226.93,
-    periodFrom: "2026-11-15",
-    periodTo: "2026-12-14",
+    pms: 222.73,
+    ago: 223.93,
+    periodFrom: "2026-12-15",
+    periodTo: "2027-01-14",
   },
   KPC_ELDORET: {
     region: "KPC_ELDORET",
     epraTown: "Eldoret",
-    pms: 226.51,
-    ago: 227.71,
-    periodFrom: "2026-11-15",
-    periodTo: "2026-12-14",
+    pms: 223.51,
+    ago: 224.71,
+    periodFrom: "2026-12-15",
+    periodTo: "2027-01-14",
   },
   KPC_KISUMU: {
     region: "KPC_KISUMU",
     epraTown: "Kisumu",
-    pms: 226.51,
-    ago: 227.71,
-    periodFrom: "2026-11-15",
-    periodTo: "2026-12-14",
+    pms: 223.51,
+    ago: 224.71,
+    periodFrom: "2026-12-15",
+    periodTo: "2027-01-14",
   },
 };
 

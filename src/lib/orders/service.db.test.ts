@@ -51,12 +51,13 @@ describe(
       stationId = existingKitale
         ? (await prisma.station.update({ where: { id: existingKitale.id }, data: { dealerOrganizationId: organizationId } })).id
         : (await prisma.station.create({ data: { code: "kitale", name: "Kitale", dealerOrganizationId: organizationId } })).id;
-      // Prices now come from Settings (StationFuelPrice): (226.51 − 13.21) / 1.08 = 197.5 ex-VAT for PMS.
+      // Prices come from Settings (StationFuelPrice). Base pinned (PMS 226.51, AGO 227.71) so the monthly EPRA update can't move the numbers: (226.51 − 13.21) / 1.08 = 197.5 ex-VAT.
+      const KITALE_BASE = { PMS: 226.51, AGO: 227.71 } as const;
       for (const product of ["PMS", "AGO"] as const) {
         await prisma.stationFuelPrice.upsert({
           where: { stationId_product: { stationId, product } },
-          create: { stationId, product, dealerMarginKes: 13.21, transportMarginKes: 0 },
-          update: { dealerMarginKes: 13.21, transportMarginKes: 0, basePriceKes: null },
+          create: { stationId, product, basePriceKes: KITALE_BASE[product], dealerMarginKes: 13.21, transportMarginKes: 0 },
+          update: { dealerMarginKes: 13.21, transportMarginKes: 0, basePriceKes: KITALE_BASE[product] },
         });
       }
       actorId = (
