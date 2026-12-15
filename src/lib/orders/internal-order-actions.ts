@@ -33,7 +33,7 @@ const BOOKING_RESUME = new Set([
  * Confirm & Receipt schedules this in the background so posting the payment returns quickly;
  * the explicit Book order action still awaits it.
  */
-export async function resumeBookingIfNeeded(orderId: string, actorId: string, options?: { force?: boolean }) {
+export async function resumeBookingIfNeeded(orderId: string, actorId: string) {
   try {
     const paid = await prisma.dealerOrder.findUnique({
       where: { id: orderId },
@@ -42,7 +42,7 @@ export async function resumeBookingIfNeeded(orderId: string, actorId: string, op
     if (!paid || !BOOKING_RESUME.has(paid.status)) return;
     const totals = paymentTotals(paid.proforma?.amount ?? paid.amountDue, paid.payments);
     if (totals.balanceCents !== 0) return;
-    await continuePaidOrder(orderId, actorId, undefined, { force: options?.force });
+    await continuePaidOrder(orderId, actorId);
   } catch (error) {
     // A parallel Book order / payment confirm often wins the status race; do not overwrite a
     // successful booking with "stale transition" or Neon "transaction is aborted" noise.
@@ -134,15 +134,15 @@ export async function applyInternalOrderAction(
     // so Confirm & Receipt is no longer blocked on the old all-in-one fulfill path.
     if (action === "confirm-payment" && result === "done") {
       try {
-        after(() => resumeBookingIfNeeded(orderId, actor.id, { force: true }));
+        after(() => resumeBookingIfNeeded(orderId, actor.id));
       } catch {
-        void resumeBookingIfNeeded(orderId, actor.id, { force: true });
+        void resumeBookingIfNeeded(orderId, actor.id);
       }
     }
   }
   if (action === "retry-payment-odoo") await retryPaymentOdoo(String(formData.get("paymentId") || ""), actor.id);
   if (action === "continue-booking") {
-    await resumeBookingIfNeeded(orderId, actor.id, { force: true });
+    await resumeBookingIfNeeded(orderId, actor.id);
   }
   return "done";
 }

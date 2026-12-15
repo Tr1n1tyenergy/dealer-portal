@@ -1,4 +1,5 @@
 import { Prisma, type DealerOrderStatus, type PaymentMethod } from "@prisma/client";
+import { BOOKING_LOCK_MS } from "./booking-lock";
 import { prisma } from "@/lib/prisma";
 import { nairobiParts } from "@/lib/time/nairobi";
 import { canActOnDepotOrder } from "@/lib/access";
@@ -1034,13 +1035,12 @@ async function saveOrderDocument(orderId: string, kind: string, fileName: string
  * loading order and sales order for the depot (awaiting KPC). Gate pass, invoice and eTIMS
  * run later when the depot validates delivery.
  * A second call continues from whatever Odoo and the portal already finished.
- * Pass `force` from the staff Book order action so a dead background claim cannot block resume.
+ * Every path (Confirm & Receipt, Book order, page-load resume) shares one lock; see booking-lock.ts.
  */
 export async function continuePaidOrder(
   orderId: string,
   actorId: string,
-  odoo: OdooClient = getOdooClient(),
-  options?: { force?: boolean }
+  odoo: OdooClient = getOdooClient()
 ) {
   if (odoo.mode !== "live") return;
   const order = await prisma.dealerOrder.findUnique({ where: { id: orderId }, include: { station: true } });
@@ -1054,24 +1054,22 @@ export async function continuePaidOrder(
     return;
   }
 
-  // One run at a time: two runs side by side would both see "no invoice yet" and invoice twice.
-  // A run cut off by the platform leaves its claim behind; background retries wait 30s, Book order forces.
-  if (options?.force) {
-    await prisma.dealerOrder.update({ where: { id: orderId }, data: { bookingStartedAt: new Date() } });
-  } else {
-    const claimed = await prisma.dealerOrder.updateMany({
-      where: {
-        id: orderId,
-        OR: [{ bookingStartedAt: null }, { bookingStartedAt: { lt: new Date(Date.now() - 30_000) } }],
-      },
-      data: { bookingStartedAt: new Date() },
-    });
-    if (claimed.count === 0) return;
-  }
+  // One run at a time: two runs side by side would book twice in Odoo. A run cut off by the platform
+  // leaves its claim behind; it counts as abandoned after BOOKING_LOCK_MS.
+  const claim = new Date();
+  const claimed = await prisma.dealerOrder.updateMany({
+    where: {
+      id: orderId,
+      OR: [{ bookingStartedAt: null }, { bookingStartedAt: { lt: new Date(claim.getTime() - BOOKING_LOCK_MS) } }],
+    },
+    data: { bookingStartedAt: claim },
+  });
+  if (claimed.count === 0) return;
   try {
     await bookClaimedOrder(order, saleOrderId, actorId, odoo);
   } finally {
-    await prisma.dealerOrder.update({ where: { id: orderId }, data: { bookingStartedAt: null } });
+    // Release only our own claim: a newer run may have taken over a lock that went stale.
+    await prisma.dealerOrder.updateMany({ where: { id: orderId, bookingStartedAt: claim }, data: { bookingStartedAt: null } });
   }
 }
 

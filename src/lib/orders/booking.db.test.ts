@@ -188,6 +188,55 @@ describe(
       assert.equal((await prisma.dealerOrder.findUniqueOrThrow({ where: { id: order.id } })).status, "DEPOT_DOCS_RECEIVED");
     });
 
+    it("books once when Book order is pressed while the background booking runs", async () => {
+      const order = await paidOrder(eldoretStationId);
+      let release: () => void = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const odoo = fakeOdoo(async () => {
+        await gate;
+        return fulfilled();
+      });
+
+      // The background run (Confirm & Receipt) and the staff Book order button, at the same time.
+      const background = service.continuePaidOrder(order.id, actorId, odoo.client);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const bookOrder = service.continuePaidOrder(order.id, actorId, odoo.client);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      release();
+      await Promise.all([background, bookOrder]);
+
+      assert.equal(odoo.calls(), 1);
+    });
+
+    it("treats a booking started 60 seconds ago as still running", async () => {
+      const order = await paidOrder(eldoretStationId);
+      const odoo = fakeOdoo(async () => fulfilled());
+
+      await prisma.dealerOrder.update({ where: { id: order.id }, data: { bookingStartedAt: new Date(Date.now() - 60_000) } });
+      await service.continuePaidOrder(order.id, actorId, odoo.client);
+      assert.equal(odoo.calls(), 0);
+
+      await prisma.dealerOrder.update({ where: { id: order.id }, data: { bookingStartedAt: new Date(Date.now() - 6 * 60_000) } });
+      await service.continuePaidOrder(order.id, actorId, odoo.client);
+      assert.equal(odoo.calls(), 1);
+      assert.equal((await prisma.dealerOrder.findUniqueOrThrow({ where: { id: order.id } })).status, "DEPOT_DOCS_RECEIVED");
+    });
+
+    it("a slow run does not clear a newer run's lock", async () => {
+      const order = await paidOrder(eldoretStationId);
+      const newer = new Date(Date.now() + 60_000);
+      const odoo = fakeOdoo(async () => {
+        // While this run waited on Odoo, its lock went stale and another run took over.
+        await prisma.dealerOrder.update({ where: { id: order.id }, data: { bookingStartedAt: newer } });
+        return fulfilled();
+      });
+
+      await service.continuePaidOrder(order.id, actorId, odoo.client);
+
+      const saved = await prisma.dealerOrder.findUniqueOrThrow({ where: { id: order.id } });
+      assert.equal(saved.bookingStartedAt?.getTime(), newer.getTime());
+    });
+
     it("lets Book order try again after Odoo fails", async () => {
       const order = await paidOrder(eldoretStationId);
 
