@@ -20,14 +20,14 @@
 
 ## Approaches (booking)
 - **Picked: one lock for every path.** Delete `force`. A run claims the lock only when it is free or older than
-  5 minutes (the order page's own `maxDuration` is 300 s, so a live run can never be older). A run releases only
-  its own claim. Cost: if the platform kills a run, Book order returns after up to 5 minutes.
+  6 minutes (the booking pages' `maxDuration` is 300 s — the payment page was raised from 120 s — so a live run can never be older). A run releases only
+  its own claim. Cost: if the platform kills a run, Book order returns after up to 6 minutes.
 - Rejected: keep `force` but hide the button — a second tab or a stale page still forces a second run.
 - Rejected: lock inside Odoo (check for an existing OUT picking before booking) — the portal already cancels
   sibling OUT pickings after the fact; preventing the second run is simpler and covers every Odoo side effect.
 
 ## Design
-- `src/lib/orders/booking-lock.ts`: `BOOKING_LOCK_MS = 5 * 60_000`; `bookingRunning(startedAt, now)`.
+- `src/lib/orders/booking-lock.ts`: `BOOKING_LOCK_MS = 6 * 60_000`; `bookingRunning(startedAt, now)`.
 - `continuePaidOrder(orderId, actorId, odoo)`: no options. Claim with `updateMany` (free or older than
   `BOOKING_LOCK_MS`), remember the claim time, release with `updateMany where bookingStartedAt = claim`.
 - `resumeBookingIfNeeded` / Confirm & Receipt / Book order: no `force`.

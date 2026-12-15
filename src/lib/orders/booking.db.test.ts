@@ -216,7 +216,7 @@ describe(
       await service.continuePaidOrder(order.id, actorId, odoo.client);
       assert.equal(odoo.calls(), 0);
 
-      await prisma.dealerOrder.update({ where: { id: order.id }, data: { bookingStartedAt: new Date(Date.now() - 6 * 60_000) } });
+      await prisma.dealerOrder.update({ where: { id: order.id }, data: { bookingStartedAt: new Date(Date.now() - 7 * 60_000) } });
       await service.continuePaidOrder(order.id, actorId, odoo.client);
       assert.equal(odoo.calls(), 1);
       assert.equal((await prisma.dealerOrder.findUniqueOrThrow({ where: { id: order.id } })).status, "DEPOT_DOCS_RECEIVED");
