@@ -417,7 +417,7 @@ describe(
       assert.ok(sentTo.includes(row.recipientEmail));
     });
 
-    it("does not send status emails that waited more than 48 hours", async () => {
+    it("does not send status emails that waited more than 6 hours", async () => {
       const event = await emit(
         prisma,
         { orderId, type: "CLOSED", idempotencyKey: `test.stale:${run}`, source: "test", payload: await payloadFor(orderId) },
@@ -425,7 +425,7 @@ describe(
       );
       await prisma.orderNotificationDelivery.updateMany({
         where: { eventId: event.eventId },
-        data: { createdAt: new Date(Date.now() - 3 * 24 * 60 * 60_000), nextAttemptAt: null },
+        data: { createdAt: new Date(Date.now() - 7 * 60 * 60_000), nextAttemptAt: null },
       });
       const stale = await prisma.orderNotificationDelivery.findMany({ where: { eventId: event.eventId }, select: { id: true } });
       const sentIds: string[] = [];

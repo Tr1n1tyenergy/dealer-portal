@@ -306,8 +306,9 @@ export async function runDeliveryProcess(processId: string): Promise<void> {
   if (!process) return;
   if (process.status === "COMPLETED") return;
 
-  // Claim QUEUED/FAILED only. RUNNING may be resumed if the worker died (stale > 45s).
-  const staleBefore = new Date(Date.now() - 45_000);
+  // Claim QUEUED/FAILED. RUNNING is taken over only when its worker must be dead: quiet for longer than
+  // the 300 s maxDuration of the routes that run it (one Odoo call alone may take 180 s).
+  const staleBefore = new Date(Date.now() - 6 * 60_000);
   const claimed = await prisma.orderDeliveryProcess.updateMany({
     where: {
       id: processId,

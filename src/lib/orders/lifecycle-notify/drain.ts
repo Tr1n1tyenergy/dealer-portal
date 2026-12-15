@@ -8,8 +8,8 @@ import type { PrismaClient } from "@prisma/client";
 
 const MAX_ATTEMPTS = 6;
 /** A status email this old is news nobody needs any more: mark it EXPIRED instead of sending it. */
-const STALE_AFTER_MS = 48 * 60 * 60_000;
-/** A PROCESSING row untouched this long lost its sender (the request was cut off): pick it up again. */
+const STALE_AFTER_MS = 6 * 60 * 60_000;
+/** A PROCESSING row untouched this long lost its sender (cut off); keep it above every route's maxDuration (300 s). */
 const STUCK_AFTER_MS = 10 * 60_000;
 
 /** Exported for tests — 1m → 5m → 15m → 1h → 3h. */
@@ -59,7 +59,7 @@ export async function drainOrderNotificationOutbox(
 
   await prisma.orderNotificationDelivery.updateMany({
     where: { status: { in: ["QUEUED", "FAILED", "PROCESSING"] }, createdAt: { lt: new Date(now.getTime() - STALE_AFTER_MS) } },
-    data: { status: "EXPIRED", nextAttemptAt: null, lastError: "Not sent: still waiting 48 hours after the order event." },
+    data: { status: "EXPIRED", nextAttemptAt: null, lastError: "Not sent: still waiting 6 hours after the order event." },
   });
   const stuck = { status: "PROCESSING", updatedAt: { lt: new Date(now.getTime() - STUCK_AFTER_MS) } };
 
