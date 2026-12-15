@@ -5,6 +5,7 @@ import { canActOnDepotOrder } from "@/lib/access";
 import { OrderInputError } from "@/lib/orders/order-input";
 import { applyDepotAction } from "@/lib/orders/service";
 import { emitOrderLifecycleEvent, buildLifecyclePayload, lifecycleOrderInclude } from "@/lib/orders/lifecycle-notify";
+import { queueOdooNote } from "./odoo-notes";
 
 export type KpcLineDraft = {
   product: "PMS" | "AGO";
@@ -452,6 +453,27 @@ export async function runDeliveryProcess(processId: string): Promise<void> {
         fulfillmentError: result.documentError,
       },
     });
+
+    // Odoo has validated the delivery (and maybe issued the KRA invoice): note it in the depot person's name.
+    const depotPerson = process.submittedById;
+    await queueOdooNote({
+      orderId: order.id,
+      model: "stock.picking",
+      resId: result.pickingId ?? pickingId,
+      actorId: depotPerson,
+      text: (name) => `KPC loading details submitted in the depot portal by ${name}; delivery validated in Odoo (${order.reference}).`,
+      dedupeKey: `kpc-validated:${processId}`,
+    });
+    if (result.etimsInvoiceNumber) {
+      await queueOdooNote({
+        orderId: order.id,
+        model: "account.move",
+        resId: result.invoiceId,
+        actorId: depotPerson,
+        text: (name) => `KRA invoice ${result.etimsInvoiceNumber} issued from the depot portal by ${name} (${order.reference}).`,
+        dedupeKey: `kra-invoice:${processId}`,
+      });
+    }
 
     if (!result.etimsInvoiceNumber) {
       throw new Error(result.documentError || "KRA has not returned an eTIMS invoice number yet.");

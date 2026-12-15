@@ -114,6 +114,35 @@ describe("Odoo notes queue", { skip: usingTestDatabase ? false : "DATABASE_URL m
     assert.equal(await prisma.activityLog.count({ where: { action: "ODOO_NOTE_WAITING", actorId: staffId } }), 1);
   });
 
+  it("leaves notes on the sales order and the Odoo payment when staff confirm a payment", async () => {
+    const service = await import("./service");
+    const stationId = (await prisma.station.create({ data: { code: `notes-${run}`, name: "Notes Station", dealerOrganizationId: organizationId } })).id;
+    const order = await prisma.dealerOrder.create({
+      data: {
+        reference: `NOTE-${run}`,
+        odooSyncKey: `note:${run}`,
+        odooQuotationId: "321",
+        status: "PAYMENT_VERIFICATION",
+        amountDue: "1000.00",
+        dealerOrganizationId: organizationId,
+        stationId,
+        createdById: dealerId,
+        proforma: { create: { number: `PFI-NOTE-${run}`, amount: "1000.00" } },
+      },
+    });
+    const payment = await prisma.paymentRecord.create({
+      data: { orderId: order.id, amount: "1000.00", status: "SUBMITTED", method: "MANUAL", bankReference: `FTNOTE${run}`, odooPaymentId: 555 },
+    });
+
+    assert.equal(await service.reviewPayment(payment.id, staffId, true), "done");
+
+    const rows = await prisma.odooNote.findMany({ where: { orderId: order.id }, orderBy: { model: "asc" } });
+    assert.deepEqual(rows.map((r) => [r.model, r.resId, r.authorName]), [["account.payment", 555, "Oscar Otieno"], ["sale.order", 321, "Oscar Otieno"]]);
+    assert.match(rows[1].body, new RegExp(`^Payment confirmed in the dealer portal by Oscar Otieno: KES 1,000(\\.00)?, .*ref FTNOTE${run} \\(NOTE-${run}\\)\\.$`));
+    await prisma.dealerOrder.delete({ where: { id: order.id } });
+    await prisma.station.delete({ where: { id: stationId } });
+  });
+
   it("posts a note once when two drains run at the same time", async () => {
     await queue({ dedupeKey: "booked:5" });
     const odoo = fakeOdoo(async () => {

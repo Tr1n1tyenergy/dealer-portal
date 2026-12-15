@@ -1,5 +1,6 @@
 import { Prisma, type DealerOrderStatus, type PaymentMethod } from "@prisma/client";
 import { BOOKING_LOCK_MS } from "./booking-lock";
+import { queueOdooNote } from "./odoo-notes";
 import { prisma } from "@/lib/prisma";
 import { nairobiParts } from "@/lib/time/nairobi";
 import { canActOnDepotOrder } from "@/lib/access";
@@ -369,6 +370,14 @@ export async function syncQuotation(orderId: string, actorId?: string | null) {
       entityId: orderId,
       meta: { quotationNumber: quotation.number, mode: client.mode },
     });
+    await queueOdooNote({
+      orderId,
+      model: "sale.order",
+      resId: Number(quotation.id),
+      actorId,
+      text: (name) => `Quotation sent to Odoo from the dealer portal by ${name} (${current.reference}).`,
+      dedupeKey: `quotation:${orderId}`,
+    });
     // The PFI follows straight away. If it can't be issued the quotation stands and staff can retry.
     try {
       return await generatePfi(orderId, actorId ?? null);
@@ -515,6 +524,14 @@ export async function generatePfi(orderId: string, actorId: string | null) {
     }
     throw error;
   }
+  await queueOdooNote({
+    orderId,
+    model: "sale.order",
+    resId: Number(order.odooQuotationId),
+    actorId,
+    text: (name) => `PFI ${number} issued in the dealer portal by ${name} (${order.reference}).`,
+    dedupeKey: `pfi:${orderId}`,
+  });
   await prisma.$transaction((tx) =>
     recordTransition(tx, {
       orderId,
@@ -909,6 +926,34 @@ async function reviewClaimedPayment(
     return { next, noteText };
   });
 
+  const noted = await prisma.paymentRecord.findUniqueOrThrow({
+    where: { id: paymentId },
+    select: { odooPaymentId: true, order: { select: { reference: true, odooQuotationId: true } } },
+  });
+  const how = payment.method === "MPESA_CODE" ? "M-PESA" : bankAccountByNumber(payment.bankAccountNumber)?.bank ?? "bank transfer";
+  const paidRef = payment.bankReference ?? payment.mpesaCode ?? "no reference";
+  const paymentNote = (name: string) =>
+    accept
+      ? `Payment confirmed in the dealer portal by ${name}: ${amountText}, ${how}, ref ${paidRef} (${noted.order.reference}).`
+      : `Payment rejected in the dealer portal by ${name}: ${amountText}, ref ${paidRef} (${noted.order.reference}).${reason ? ` Reason: ${reason}` : ""}`;
+  const reviewKind = accept ? "confirmed" : "rejected";
+  await queueOdooNote({
+    orderId: payment.orderId,
+    model: "sale.order",
+    resId: noted.order.odooQuotationId ? Number(noted.order.odooQuotationId) : null,
+    actorId,
+    text: paymentNote,
+    dedupeKey: `payment-${reviewKind}:${paymentId}:sale.order`,
+  });
+  await queueOdooNote({
+    orderId: payment.orderId,
+    model: "account.payment",
+    resId: noted.odooPaymentId,
+    actorId,
+    text: paymentNote,
+    dedupeKey: `payment-${reviewKind}:${paymentId}:account.payment`,
+  });
+
   try {
     const full = await prisma.dealerOrder.findUniqueOrThrow({
       where: { id: payment.orderId },
@@ -1040,7 +1085,9 @@ async function saveOrderDocument(orderId: string, kind: string, fileName: string
 export async function continuePaidOrder(
   orderId: string,
   actorId: string,
-  odoo: OdooClient = getOdooClient()
+  odoo: OdooClient = getOdooClient(),
+  /** Who the Odoo note names; null = the person who confirmed the last payment (a page view finished it). */
+  noteAuthorId: string | null = actorId
 ) {
   if (odoo.mode !== "live") return;
   const order = await prisma.dealerOrder.findUnique({ where: { id: orderId }, include: { station: true } });
@@ -1066,7 +1113,7 @@ export async function continuePaidOrder(
   });
   if (claimed.count === 0) return;
   try {
-    await bookClaimedOrder(order, saleOrderId, actorId, odoo);
+    await bookClaimedOrder(order, saleOrderId, actorId, odoo, noteAuthorId);
   } finally {
     // Release only our own claim: a newer run may have taken over a lock that went stale.
     await prisma.dealerOrder.updateMany({ where: { id: orderId, bookingStartedAt: claim }, data: { bookingStartedAt: null } });
@@ -1125,6 +1172,7 @@ async function advanceBookingStatus(
 async function bookClaimedOrder(
   order: {
     id: string;
+    reference: string;
     depotId: string | null;
     odooQuotationNumber?: string | null;
     station: { code: string | null };
@@ -1136,7 +1184,8 @@ async function bookClaimedOrder(
   },
   saleOrderId: number,
   actorId: string,
-  odoo: OdooClient
+  odoo: OdooClient,
+  noteAuthorId: string | null
 ) {
   const orderId = order.id;
 
@@ -1210,6 +1259,23 @@ async function bookClaimedOrder(
     await prisma.dealerOrder.update({ where: { id: orderId }, data: { fulfillmentError: message.slice(0, 500) } });
     return;
   }
+  const bookedBy =
+    noteAuthorId ??
+    (
+      await prisma.paymentRecord.findFirst({
+        where: { orderId, status: "CONFIRMED", reviewedById: { not: null } },
+        orderBy: { reviewedAt: "desc" },
+        select: { reviewedById: true },
+      })
+    )?.reviewedById;
+  await queueOdooNote({
+    orderId,
+    model: "sale.order",
+    resId: saleOrderId,
+    actorId: bookedBy,
+    text: (name) => `Order booked in Odoo from the dealer portal by ${name} (${order.reference}).`,
+    dedupeKey: `booked:${orderId}`,
+  });
 
   const savedKinds = new Set<string>(alreadyKinds);
   const saveProblems: string[] = [];
