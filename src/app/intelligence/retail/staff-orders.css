@@ -1213,6 +1213,20 @@
   background: rgba(53, 81, 165, 0.1);
 }
 .sod-action__copy { flex: 1; min-width: 0; }
+.sod-action__running {
+  flex: 0 0 9.5rem;
+  margin: 0;
+  display: grid;
+  justify-items: end;
+  gap: 0.1rem;
+  text-align: right;
+  font-size: var(--tri-font-xs, 0.75rem);
+  color: var(--so-muted, #5b6b86);
+}
+.sod-action__running strong {
+  color: var(--so-blue);
+  font-size: var(--tri-font-sm, 0.84rem);
+}
 .sod-action__title {
   font-weight: 750;
   font-size: var(--tri-font-sm, 0.84rem);

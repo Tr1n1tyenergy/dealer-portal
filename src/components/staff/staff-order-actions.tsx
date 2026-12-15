@@ -28,6 +28,8 @@ export type StaffOrderActionsProps = {
   showLockedBook: boolean;
   bookingReady: boolean;
   bookingError: string | null;
+  /** Kenya time a booking run started, while it may still be running; hides the Book order button. */
+  bookingStartedLabel: string | null;
   showSync: boolean;
   syncError: string | null;
   pfiAction: "generate" | "finish" | null;
@@ -42,6 +44,7 @@ export function StaffOrderActions({
   showLockedBook,
   bookingReady,
   bookingError,
+  bookingStartedLabel,
   showSync,
   syncError,
   pfiAction,
@@ -174,14 +177,23 @@ export function StaffOrderActions({
               </span>
             </span>
           </div>
-          {bookingError ? <p className="sod-paycard__alert">{bookingError}</p> : null}
-          <form action={internalOrderAction}>
-            <input type="hidden" name="orderId" value={orderId} />
-            <input type="hidden" name="action" value="continue-booking" />
-            <PendingSubmit className="so-btn so-btn--blue" pendingLabel="Booking in Odoo…">
-              Book order
-            </PendingSubmit>
-          </form>
+          {bookingStartedLabel ? (
+            <p className="sod-action__running" role="status">
+              <strong>Booking in Odoo…</strong>
+              <span>Started {bookingStartedLabel}. Refresh in a minute.</span>
+            </p>
+          ) : (
+            <>
+              {bookingError ? <p className="sod-paycard__alert">{bookingError}</p> : null}
+              <form action={internalOrderAction}>
+                <input type="hidden" name="orderId" value={orderId} />
+                <input type="hidden" name="action" value="continue-booking" />
+                <PendingSubmit className="so-btn so-btn--blue" pendingLabel="Booking in Odoo…">
+                  Book order
+                </PendingSubmit>
+              </form>
+            </>
+          )}
         </div>
       ) : null}
 

@@ -23,6 +23,7 @@ import { stageOf, statusLabel } from "@/lib/orders/stages";
 import { paymentSummary, stepCompletionTimes } from "@/lib/orders/staff-views";
 import { dealerTrackerSteps, trackerStepSecondary } from "@/lib/orders/state-machine";
 import { scheduleBookingResume } from "@/lib/orders/internal-order-actions";
+import { bookingRunning } from "@/lib/orders/booking-lock";
 import { StaffOrderDetailGrid } from "@/components/staff/staff-order-bottom-row";
 import { StaffOrderActions, type StaffWaitingPayment } from "@/components/staff/staff-order-actions";
 import { OrderTransportPanel } from "@/components/orders/order-transport";
@@ -121,6 +122,9 @@ export default async function StaffOrderDetailsPage({
   const bookingReady = ["PAYMENT_CONFIRMED", "ORDER_BOOKED", "WAITING_KRA_INVOICE", "KRA_INVOICE_RECEIVED"].includes(
     order.status
   );
+  const bookingStartedLabel = bookingRunning(order.bookingStartedAt)
+    ? order.bookingStartedAt!.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Africa/Nairobi" })
+    : null;
   const depotNoteStatuses = ["DEPOT_DOCS_RECEIVED", "RELEASED_TO_DEPOT", "LOADING", "LOADED", "DISPATCHED", "IN_TRANSIT"];
   const actorName = (actor: { firstName: string | null; lastName: string | null } | null) =>
     actor ? [actor.firstName, actor.lastName].filter(Boolean).join(" ") || "Staff" : "System";
@@ -251,6 +255,7 @@ export default async function StaffOrderDetailsPage({
                 showLockedBook={mayAct && !tracker.stopped && stageNumber <= 3}
                 bookingReady={mayAct && bookingReady}
                 bookingError={order.fulfillmentError}
+                bookingStartedLabel={bookingStartedLabel}
                 showSync={mayAct && (order.status === "ODOO_SYNC_FAILED" || order.status === "ODOO_SYNC_PENDING")}
                 syncError={order.odooSyncError}
                 pfiAction={
