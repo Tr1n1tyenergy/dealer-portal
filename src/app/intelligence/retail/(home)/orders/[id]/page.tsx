@@ -23,6 +23,7 @@ import { stageOf, statusLabel } from "@/lib/orders/stages";
 import { paymentSummary, stepCompletionTimes } from "@/lib/orders/staff-views";
 import { dealerTrackerSteps, trackerStepSecondary } from "@/lib/orders/state-machine";
 import { scheduleBookingResume } from "@/lib/orders/internal-order-actions";
+import { scheduleOdooNoteDrain } from "@/lib/orders/odoo-notes";
 import { bookingRunning } from "@/lib/orders/booking-lock";
 import { StaffOrderDetailGrid } from "@/components/staff/staff-order-bottom-row";
 import { StaffOrderActions, type StaffWaitingPayment } from "@/components/staff/staff-order-actions";
@@ -133,6 +134,8 @@ export default async function StaffOrderDetailsPage({
   if (mayAct && bookingReady) {
     scheduleBookingResume(order.id, session.user.id);
   }
+  // Odoo notes waiting on an earlier Odoo problem get another try (only notes already due).
+  scheduleOdooNoteDrain();
 
   return (
     <div className="so">
