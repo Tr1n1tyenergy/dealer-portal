@@ -937,13 +937,13 @@ async function reviewClaimedPayment(
   const paidRef = payment.bankReference ?? payment.mpesaCode ?? "no reference";
   const paymentNote = (name: string) =>
     accept
-      ? `Payment confirmed in the dealer portal by ${name}: ${amountText}, ${how}, ref ${paidRef} (${noted?.order.reference}).`
-      : `Payment rejected in the dealer portal by ${name}: ${amountText}, ref ${paidRef} (${noted?.order.reference}).${reason ? ` Reason: ${reason}` : ""}`;
+      ? `Payment confirmed in the dealer portal by ${name}: ${amountText}, ${how}, ref ${paidRef} (${noted?.order?.reference ?? "no order"}).`
+      : `Payment rejected in the dealer portal by ${name}: ${amountText}, ref ${paidRef} (${noted?.order?.reference ?? "no order"}).${reason ? ` Reason: ${reason}` : ""}`;
   const reviewKind = accept ? "confirmed" : "rejected";
   await queueOdooNote({
     orderId: payment.orderId,
     model: "sale.order",
-    resId: noted?.order.odooQuotationId ? Number(noted.order.odooQuotationId) : null,
+    resId: noted?.order?.odooQuotationId ? Number(noted.order.odooQuotationId) : null,
     actorId,
     text: paymentNote,
     dedupeKey: `payment-${reviewKind}:${paymentId}:sale.order`,
@@ -1045,9 +1045,9 @@ async function reviewClaimedPayment(
     entityId: payment.orderId,
     meta: {
       paymentId,
-      dealer: recorded?.order.dealerOrganization.name ?? null,
-      order: recorded?.order.reference ?? null,
-      pfi: recorded?.order.proforma?.number ?? null,
+      dealer: recorded?.order?.dealerOrganization?.name ?? null,
+      order: recorded?.order?.reference ?? null,
+      pfi: recorded?.order?.proforma?.number ?? null,
       amount: recorded?.amount ?? payment.amount,
       currency: "KES",
       method: recorded?.method ?? payment.method,

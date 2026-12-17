@@ -303,6 +303,8 @@ export default async function StaffHomePage() {
   const feed: FeedItem[] = [];
 
   for (const p of recentPayments) {
+    // A payment can be stored without an order. Skip it instead of taking down Retail.
+    if (!p.order) continue;
     feed.push({
       id: `pay-${p.id}`,
       at: p.createdAt,
