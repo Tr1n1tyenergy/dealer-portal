@@ -69,6 +69,7 @@ export default async function StaffHomePage() {
     prisma.paymentRecord.findMany({
       where: {
         status: "CONFIRMED",
+        orderId: { not: null },
         OR: [
           { paymentDate: { gte: todayStart, lt: tomorrowStart } },
           {
@@ -134,7 +135,7 @@ export default async function StaffHomePage() {
       },
     }),
     prisma.paymentRecord.findMany({
-      where: { status: "CONFIRMED" },
+      where: { status: "CONFIRMED", orderId: { not: null } },
       take: 8,
       orderBy: { createdAt: "desc" },
       include: {
