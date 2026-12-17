@@ -66,20 +66,17 @@ export default async function StaffHomePage() {
         updatedAt: { lt: todayStart },
       },
     }),
-    prisma.paymentRecord.findMany({
-      where: {
-        status: "CONFIRMED",
-        orderId: { not: null },
-        OR: [
-          { paymentDate: { gte: todayStart, lt: tomorrowStart } },
-          {
-            paymentDate: null,
-            createdAt: { gte: todayStart, lt: tomorrowStart },
-          },
-        ],
-      },
-      select: { status: true, amount: true, paymentDate: true, createdAt: true },
-    }),
+    // Raw SQL on purpose. The live client still treats orderId as required, so a
+    // payment with a null order id crashes findMany before any JavaScript guard.
+    prisma.$queryRaw<Array<{ status: "CONFIRMED"; amount: string; paymentDate: Date | null; createdAt: Date }>>`
+      SELECT status::text AS status, amount, "paymentDate", "createdAt"
+      FROM "PaymentRecord"
+      WHERE status = 'CONFIRMED'::"PaymentState"
+        AND (
+          ("paymentDate" >= ${todayStart} AND "paymentDate" < ${tomorrowStart})
+          OR ("paymentDate" IS NULL AND "createdAt" >= ${todayStart} AND "createdAt" < ${tomorrowStart})
+        )
+    `,
     prisma.dealerOrder.count({ where: { status: { in: IN_TRANSIT_STATUSES } } }),
     prisma.dealerOrderLine.groupBy({
       by: ["product"],
@@ -134,20 +131,15 @@ export default async function StaffHomePage() {
         },
       },
     }),
-    prisma.paymentRecord.findMany({
-      where: { status: "CONFIRMED", orderId: { not: null } },
-      take: 8,
-      orderBy: { createdAt: "desc" },
-      include: {
-        order: {
-          select: {
-            id: true,
-            reference: true,
-            dealerOrganization: { select: { name: true } },
-          },
-        },
-      },
-    }),
+    prisma.$queryRaw<Array<{ id: string; createdAt: Date; reference: string; dealerName: string }>>`
+      SELECT p.id, p."createdAt", o.reference, org.name AS "dealerName"
+      FROM "PaymentRecord" p
+      INNER JOIN "DealerOrder" o ON o.id = p."orderId"
+      INNER JOIN "DealerOrganization" org ON org.id = o."dealerOrganizationId"
+      WHERE p.status = 'CONFIRMED'::"PaymentState"
+      ORDER BY p."createdAt" DESC
+      LIMIT 8
+    `,
     prisma.stockSaleReport.findMany({
       where: { status: "CLOSED" },
       take: 8,
@@ -304,14 +296,12 @@ export default async function StaffHomePage() {
   const feed: FeedItem[] = [];
 
   for (const p of recentPayments) {
-    // A payment can be stored without an order. Skip it instead of taking down Retail.
-    if (!p.order) continue;
     feed.push({
       id: `pay-${p.id}`,
       at: p.createdAt,
-      text: `${p.order.dealerOrganization.name} has just paid for ${p.order.reference}`,
+      text: `${p.dealerName} has just paid for ${p.reference}`,
       timeLabel: relativeTimeLabel(p.createdAt, now),
-      href: `/intelligence/retail/orders?q=${encodeURIComponent(p.order.reference)}`,
+      href: `/intelligence/retail/orders?q=${encodeURIComponent(p.reference)}`,
       tone: "ok",
       icon: "check",
     });
