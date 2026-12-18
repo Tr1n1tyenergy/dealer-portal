@@ -1,4 +1,5 @@
 import { emailDeliveryConfigured, sendEmail } from "@/lib/email";
+import { runAfterResponse } from "@/lib/after-response";
 import { prisma as defaultPrisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity";
 import { renderLifecycleEmail } from "./templates";
@@ -6,6 +7,10 @@ import type { LifecyclePayload, OrderLifecycleEventType, RecipientKind } from ".
 import type { PrismaClient } from "@prisma/client";
 
 const MAX_ATTEMPTS = 6;
+/** A status email this old is news nobody needs any more: mark it EXPIRED instead of sending it. */
+const STALE_AFTER_MS = 6 * 60 * 60_000;
+/** A PROCESSING row untouched this long lost its sender (cut off); keep it above every route's maxDuration (300 s). */
+const STUCK_AFTER_MS = 10 * 60_000;
 
 /** Exported for tests — 1m → 5m → 15m → 1h → 3h. */
 export function backoffMs(attempts: number): number {
@@ -13,20 +18,8 @@ export function backoffMs(attempts: number): number {
   return steps[Math.min(Math.max(attempts - 1, 0), steps.length - 1)] ?? 60 * 60_000;
 }
 
-function schedule(run: () => Promise<void>) {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { after } = require("next/server") as typeof import("next/server");
-    after(() => {
-      void run();
-    });
-  } catch {
-    void run();
-  }
-}
-
 export function scheduleOrderNotificationDrain(): void {
-  schedule(async () => {
+  runAfterResponse(async () => {
     try {
       await drainOrderNotificationOutbox({ limit: 40 });
     } catch (error) {
@@ -64,11 +57,18 @@ export async function drainOrderNotificationOutbox(
     return { processed, accepted, failed, dead };
   }
 
+  await prisma.orderNotificationDelivery.updateMany({
+    where: { status: { in: ["QUEUED", "FAILED", "PROCESSING"] }, createdAt: { lt: new Date(now.getTime() - STALE_AFTER_MS) } },
+    data: { status: "EXPIRED", nextAttemptAt: null, lastError: "Not sent: still waiting 6 hours after the order event." },
+  });
+  const stuck = { status: "PROCESSING", updatedAt: { lt: new Date(now.getTime() - STUCK_AFTER_MS) } };
+
   const due = await prisma.orderNotificationDelivery.findMany({
     where: {
       OR: [
         { status: "QUEUED", nextAttemptAt: { lte: now } },
         { status: "FAILED", nextAttemptAt: { lte: now } },
+        stuck,
       ],
     },
     orderBy: { createdAt: "asc" },
@@ -81,8 +81,10 @@ export async function drainOrderNotificationOutbox(
     const claimed = await prisma.orderNotificationDelivery.updateMany({
       where: {
         id: row.id,
-        status: { in: ["QUEUED", "FAILED"] },
-        OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
+        OR: [
+          { status: { in: ["QUEUED", "FAILED"] }, OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }] },
+          stuck,
+        ],
       },
       data: { status: "PROCESSING", attempts: { increment: 1 } },
     });

@@ -1144,9 +1144,10 @@ async function reviewClaimedPayment(
   if (payment.kind === "ADVANCE" || payment.orderId == null) {
     return finalizeAdvanceReview(payment, actorId, accept, reason, odoo, release, useOdoo);
   }
+  const orderId = payment.orderId;
   // Status transition under lock first; lifecycle emails after commit (recipient fan-out is slow).
   const reviewed = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "DealerOrder" WHERE id = ${payment.orderId} FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM "DealerOrder" WHERE id = ${orderId} FOR UPDATE`;
     await tx.paymentRecord.update({
       where: { id: paymentId },
       data: accept
@@ -1154,7 +1155,7 @@ async function reviewClaimedPayment(
         : { status: "REJECTED", reviewNote: reason, claimKey: null },
     });
     const order = await tx.dealerOrder.findUniqueOrThrow({
-      where: { id: payment.orderId },
+      where: { id: orderId },
       include: { ...lifecycleOrderInclude, proforma: true, payments: true },
     });
     const totals = paymentTotals(order.proforma?.amount ?? order.amountDue, order.payments);

@@ -635,7 +635,7 @@ export async function runAmendmentProcess(processId: string) {
     } else if (actorId) {
       // Attempt booking only when funded; never auto HOD-approve.
       const beforeStatus = (await prisma.dealerOrder.findUnique({ where: { id: order.id } }))?.status;
-      await resumeBookingIfNeeded(order.id, actorId, { force: true });
+      await resumeBookingIfNeeded(order.id, actorId);
       const after = await prisma.dealerOrder.findUnique({
         where: { id: order.id },
         select: { status: true, fulfillmentError: true },

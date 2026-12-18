@@ -209,7 +209,7 @@ export async function listAdvancePayments(input: {
 
   const q = (input.q ?? "").trim().toLowerCase();
   const status = input.status ?? "all";
-  let rows = payments.filter((payment) => {
+  const rows = payments.filter((payment) => {
     if (status === "pending" && !PENDING.includes(payment.status)) return false;
     if (status === "receipted" && payment.status !== "CONFIRMED") return false;
     if (status === "rejected" && payment.status !== "REJECTED") return false;

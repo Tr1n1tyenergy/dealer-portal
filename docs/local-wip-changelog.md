@@ -199,6 +199,11 @@ Other product.template candidates kept for reference only.
 
 ## Entry log
 
+### 2026-12-18 — Make PR #131 mergeable (not merged)
+- Merged `origin/main` (#126–#130) into `feature/phase-2a-customer-credit`. Conflicts in `live-client.ts`, `types.ts` and Retail home `page.tsx` kept the branch side: it already carries the no-auto-HOD change and nullable `PaymentRecord.orderId` covers the orderless-payment fixes.
+- Build fixes: `advance-payments.ts` (`prefer-const`, failed the Vercel build), `service.ts` review path (narrowed `orderId` inside the transaction), `amendment/process.ts` (dropped unsupported `force` option).
+- `tsc`, lint and `next build` pass. 5 unit tests (messaging, station Odoo IDs, depot document access) fail identically on `main`.
+
 ### 2026-12-17 — Approve and book ABC DO-2026-000065
 - S01563 was HOD-approved, then booking continued. The order is with the depot. Delivery is KPCKS/OUT/00096.
 
