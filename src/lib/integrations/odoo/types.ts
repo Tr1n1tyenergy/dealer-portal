@@ -72,6 +72,18 @@ export type OdooQuotation = {
   model?: string;
 };
 
+/** Thrown when booking is attempted before HOD quotation approval. */
+export class QuotationApprovalRequiredError extends Error {
+  readonly approvalStatus: string;
+  constructor(orderName: string, approvalStatus: string) {
+    super(
+      `Quotation ${orderName} is “${approvalStatus}” and still needs HOD approval before booking. The order is funded; approve the quotation in Odoo (or via TRI once manual approval ships), then book.`
+    );
+    this.name = "QuotationApprovalRequiredError";
+    this.approvalStatus = approvalStatus;
+  }
+}
+
 /** A dealer's manual bank payment, as Accounts would type it into an Odoo account.payment draft. */
 export type PaymentDraftInput = {
   /** Stable key (payment:<PaymentRecord id>); the mock uses it, the live client matches on the fields. */
