@@ -14,6 +14,7 @@ import type {
   ProcessKpcDeliveryInput,
   OdooNoteInput,
 } from "./types";
+import { QuotationApprovalRequiredError } from "./types";
 import {
   odooEnv,
   odooPaymentsEnabled,
@@ -293,7 +294,6 @@ export class LiveOdooClient implements OdooClient {
     const validityDate = nairobiDatePlusMonth(input.orderedAt ? new Date(input.orderedAt) : new Date());
     if (existingIds[0]) {
       if (input.trucks?.length) await this.attachTruckLines(existingIds[0], input.trucks);
-      await this.approveFuelQuotation(existingIds[0], validityDate);
       const existing = await this.getQuotation(String(existingIds[0]));
       if (existing) return existing;
     }
@@ -374,7 +374,8 @@ export class LiveOdooClient implements OdooClient {
         ...(input.trucks?.length ? { truck_line_ids: this.truckLineCommands(input.trucks) } : {}),
       },
     ]);
-    await this.approveFuelQuotation(orderId, validityDate);
+    // Draft only — automatic HOD approval removed.
+    // approveFuelQuotation remains for the future manual-approval phase.
 
     const rows = await this.execute<
       Array<{ id: number; name: string; amount_total: number; state: string; currency_id: [number, string] }>
@@ -483,7 +484,17 @@ export class LiveOdooClient implements OdooClient {
   }
 
   /**
+   * Submit + HOD-approve a fuel quotation. Kept for the future TRI manual-approval phase.
+   * Must not be called from createQuotation, amendment, PFI, receipting, or booking.
+   */
+  async approveFuelQuotationForStaff(saleOrderId: number, validityDate?: string) {
+    const date = validityDate ?? nairobiDatePlusMonth(new Date());
+    return this.approveFuelQuotation(saleOrderId, date);
+  }
+
+  /**
    * A cancelled quotation is not reopened here.
+   * @deprecated Auto paths must not call this — use approveFuelQuotationForStaff from a future manual UI only.
    */
   private async approveFuelQuotation(saleOrderId: number, validityDate: string) {
     const read = async () => {
@@ -942,10 +953,17 @@ export class LiveOdooClient implements OdooClient {
       }
       if (order.approval_status === "approved" && (order.state === "sale" || order.state === "done")) return order;
       const before = `${order.state}:${order.approval_status}`;
+      // Do not auto-submit or HOD-approve during booking.
+      if (
+        order.approval_status === "draft" ||
+        order.approval_status === "pending_hod" ||
+        order.approval_status === "cancelled" ||
+        order.approval_status === "rejected"
+      ) {
+        throw new QuotationApprovalRequiredError(order.name, order.approval_status);
+      }
       let method: string | null = null;
-      if (order.approval_status === "draft") method = "action_submit_for_approval";
-      else if (order.approval_status === "pending_hod") method = "action_hod_approve_quotation";
-      else if (order.approval_status === "hod_approved" || order.approval_status === "hold") method = "action_book_order";
+      if (order.approval_status === "hod_approved" || order.approval_status === "hold") method = "action_book_order";
       else if (order.approval_status === "order_booking" || order.approval_status === "cs_review") {
         method = "action_submit_to_hod_marketing";
       } else if (order.approval_status === "pending_hod_marketing") method = "action_hod_marketing_approve";
