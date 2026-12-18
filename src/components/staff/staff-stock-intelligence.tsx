@@ -124,18 +124,22 @@ function NumInput({
   placeholder?: string;
 }) {
   const [text, setText] = useState<string | null>(null);
+  // Blank when zero/null so a leading 0 can be erased (same rule as order litre fields).
   const shown =
     text ??
-    (value == null && (display == null || display === undefined)
-      ? ""
-      : sanitizeNumericText(String(value ?? display ?? ""), true));
+    (value == null || value === 0
+      ? display != null && display !== 0
+        ? sanitizeNumericText(String(display), true)
+        : ""
+      : sanitizeNumericText(String(value), true));
   return (
     <input
       inputMode="decimal"
       className={emphasized ? "is-period-focus" : undefined}
       aria-label={ariaLabel}
-      placeholder={placeholder}
+      placeholder={placeholder ?? "0"}
       value={shown}
+      onFocus={(e) => e.target.select()}
       onChange={onGroupedInput(true, (raw) => {
         setText(raw);
         const digits = raw.replace(/,/g, "");

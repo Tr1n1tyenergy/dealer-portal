@@ -9,9 +9,13 @@ import type {
   OdooPaymentState,
   OdooQuotation,
   PaidOrderFulfillment,
+  PartnerPrepaymentCredit,
   PaymentDraftInput,
   ProcessKpcDeliveryInput,
+  SettleInvoicedReceiptsInput,
+  SettleInvoicedReceiptsResult,
   OdooNoteInput,
+  UpdateDraftQuotationInput,
 } from "./types";
 import { odooConfigured, odooEnv } from "./config";
 import { LiveOdooClient } from "./live-client";
@@ -57,6 +61,7 @@ function mockQuotation(idempotencyKey: string, amountTotal: string, lines: Creat
     currency: "KES",
     amountTotal,
     status: "draft",
+    approvalStatus: "draft",
     lines,
     model: "sale.order",
   };
@@ -103,6 +108,92 @@ export class MockOdooClient implements OdooClient {
     return null;
   }
 
+  async updateDraftQuotation(input: UpdateDraftQuotationInput): Promise<OdooQuotation> {
+    const key = [...memory.entries()].find(([, v]) => v.quotation.id === String(input.saleOrderId) || v.quotation.id.includes(String(input.saleOrderId)));
+    // Mock stores string ids; match by scanning amount keys and numeric-looking ids.
+    for (const [idem, entry] of memory.entries()) {
+      const q = entry.quotation;
+      if (q.id === String(input.saleOrderId) || q.number.endsWith(String(input.saleOrderId))) {
+        const lines = input.lines
+          .filter((l) => l.quantityLitres > 0)
+          .map((l) => ({
+            product: l.product,
+            odooProductId: l.odooProductId,
+            quantityLitres: l.quantityLitres,
+            unitPrice: l.unitPrice,
+          }));
+        const amountTotal = mockAmountTotal(lines);
+        const updated = { ...q, amountTotal, lines, approvalStatus: q.approvalStatus ?? "draft", status: "draft" as const };
+        memory.set(idem, { quotation: updated });
+        return updated;
+      }
+    }
+    void key;
+    // Create a mock entry when tests pass a numeric id that wasn't in memory.
+    const lines = input.lines
+      .filter((l) => l.quantityLitres > 0)
+      .map((l) => ({
+        product: l.product,
+        odooProductId: l.odooProductId,
+        quantityLitres: l.quantityLitres,
+        unitPrice: l.unitPrice,
+      }));
+    const amountTotal = mockAmountTotal(lines);
+    const quotation = mockQuotation(`mock-amend:${input.saleOrderId}`, amountTotal, lines);
+    quotation.id = String(input.saleOrderId);
+    memory.set(`mock-amend:${input.saleOrderId}`, { quotation });
+    return quotation;
+  }
+
+  async getPartnersPrepaymentCredit(partnerIds: number[]): Promise<Map<number, PartnerPrepaymentCredit>> {
+    const out = new Map<number, PartnerPrepaymentCredit>();
+    const verifiedAt = new Date().toISOString();
+    for (const partnerId of partnerIds) {
+      if (!partnerId) continue;
+      out.set(partnerId, {
+        partnerId,
+        prepaymentAvailable: "0.00",
+        prepaymentReserved: "0.00",
+        creditAvailable: "0.00",
+        verifiedAt,
+        allocationSupported: true,
+      });
+    }
+    return out;
+  }
+
+  async getPartnerPrepaymentCredit(partnerId: number): Promise<PartnerPrepaymentCredit | null> {
+    if (!partnerId) return null;
+    const map = await this.getPartnersPrepaymentCredit([partnerId]);
+    return map.get(partnerId) ?? null;
+  }
+
+  async createPrepaymentReservation(input: {
+    partnerId: number;
+    amount: number;
+    saleOrderId: number;
+    sourceRef: string;
+    notes?: string;
+  }): Promise<{ ledgerId: number }> {
+    void input;
+    return { ledgerId: 900_000 + Math.floor(Math.random() * 1000) };
+  }
+
+  async releasePrepaymentReservation(input: {
+    partnerId: number;
+    amount: number;
+    saleOrderId?: number | null;
+    sourceRef: string;
+    notes?: string;
+  }): Promise<{ ledgerId: number }> {
+    void input;
+    return { ledgerId: 901_000 + Math.floor(Math.random() * 1000) };
+  }
+
+  async listPartnerPrepaymentLedger(_partnerId: number, _limit = 50) {
+    return [];
+  }
+
   async createPaymentDraft(input: PaymentDraftInput): Promise<OdooPaymentState> {
     const existing = mockPayments.get(input.idempotencyKey);
     if (existing) return { ...existing };
@@ -133,6 +224,9 @@ export class MockOdooClient implements OdooClient {
 
   async processKpcDelivery(_input: ProcessKpcDeliveryInput): Promise<never> {
     throw new Error("Mock Odoo does not process KPC deliveries.");
+  }
+  async settleInvoicedReceipts(_input: SettleInvoicedReceiptsInput): Promise<SettleInvoicedReceiptsResult> {
+    return { matched: 0, consumed: 0, invoiceResidual: 0, walletAvailable: 0 };
   }
 
   async fetchGatePassPdf(_pickingId: number, orderName: string): Promise<OdooOrderDocument | null> {
@@ -191,6 +285,15 @@ export class UnconfiguredOdooClient implements OdooClient {
   async getQuotation(): Promise<OdooQuotation | null> {
     this.fail();
   }
+  async updateDraftQuotation(_input: UpdateDraftQuotationInput): Promise<OdooQuotation> {
+    this.fail();
+  }
+  async getPartnerPrepaymentCredit(_partnerId: number): Promise<PartnerPrepaymentCredit | null> {
+    this.fail();
+  }
+  async getPartnersPrepaymentCredit(_partnerIds: number[]): Promise<Map<number, PartnerPrepaymentCredit>> {
+    this.fail();
+  }
   async createPaymentDraft(): Promise<OdooPaymentState> {
     this.fail();
   }
@@ -213,6 +316,9 @@ export class UnconfiguredOdooClient implements OdooClient {
     this.fail();
   }
   async processKpcDelivery(_input: ProcessKpcDeliveryInput): Promise<PaidOrderFulfillment> {
+    this.fail();
+  }
+  async settleInvoicedReceipts(_input: SettleInvoicedReceiptsInput): Promise<SettleInvoicedReceiptsResult> {
     this.fail();
   }
   async fetchGatePassPdf(_pickingId: number, _orderName: string): Promise<OdooOrderDocument | null> {

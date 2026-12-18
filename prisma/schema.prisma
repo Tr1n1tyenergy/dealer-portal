@@ -277,6 +277,10 @@ model DealerOrganization {
   supportTickets    SupportTicket[]
   stockSaleReports  StockSaleReport[]
   fleetTrucks       FleetTruck[]
+  creditSnapshots   CreditVerificationSnapshot[]
+  creditTransactions CustomerCreditTransaction[]
+  creditAllocations CreditAllocation[]
+  payments          PaymentRecord[]
 
   @@index([name])
   @@index([odooPartnerId])
@@ -317,6 +321,7 @@ model Station {
   stockIntelligenceConfigs StationStockIntelligenceConfig[]
   fleetTrucks      FleetTruck[]
   fuelPrices       StationFuelPrice[]
+  payments         PaymentRecord[]
 
   @@index([dealerOrganizationId])
   @@index([odooPartnerId])
@@ -583,6 +588,17 @@ model OrderSequence {
   lastNumber Int @default(0)
 }
 
+/** Yearly counter for standalone advance payment references (AP-YYYY-NNNNNN). */
+model AdvancePaymentSequence {
+  year       Int @id
+  lastNumber Int @default(0)
+}
+
+enum PaymentKind {
+  ORDER
+  ADVANCE
+}
+
 model DealerOrder {
   id                   String            @id @default(cuid())
   reference            String            @unique
@@ -619,6 +635,8 @@ model DealerOrder {
   /// When the quotation was saved; the PFI's "SO DATE"
   quotedAt             DateTime?
   odooSyncError        String?
+  /// Optimistic concurrency for staff amendments.
+  version              Int               @default(0)
   truckRegistration    String?
   driverName           String?
   transporter          String?
@@ -646,6 +664,10 @@ model DealerOrder {
   kpcDeliveryDraft OrderKpcDeliveryDraft?
   deliveryProcesses OrderDeliveryProcess[]
   odooNotes OdooNote[]
+  amendments OrderAmendment[]
+  amendmentProcesses OrderAmendmentProcess[]
+  creditTransactions CustomerCreditTransaction[]
+  creditAllocations CreditAllocation[]
 
   @@index([dealerOrganizationId])
   @@index([stationId])
@@ -653,6 +675,151 @@ model DealerOrder {
   @@index([status])
   @@index([createdAt])
   @@index([odooQuotationId])
+}
+
+enum CreditVerificationStatus {
+  VERIFIED
+  UNAVAILABLE
+  STALE
+}
+
+enum CustomerCreditTxnType {
+  AMENDMENT_SURPLUS
+  OVERPAYMENT_SURPLUS
+  ALLOCATION
+  RELEASE
+  REVERSAL
+  OPENING_SNAPSHOT
+  DEPOSIT_SYNC
+}
+
+enum CreditAllocationStatus {
+  PENDING
+  COMMITTED
+  RELEASED
+  FAILED
+}
+
+/** Last successful (or failed) Odoo credit verification for a dealer/partner. */
+model CreditVerificationSnapshot {
+  id                     String                   @id @default(cuid())
+  dealerOrganizationId   String
+  dealerOrganization     DealerOrganization       @relation(fields: [dealerOrganizationId], references: [id], onDelete: Cascade)
+  odooPartnerId          Int
+  status                 CreditVerificationStatus @default(UNAVAILABLE)
+  availableCents         Int                      @default(0)
+  reservedCents          Int                      @default(0)
+  creditAvailableCents   Int                      @default(0)
+  currency               String                   @default("KES")
+  message                String?
+  verifiedAt             DateTime?
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
+
+  @@unique([dealerOrganizationId, odooPartnerId])
+  @@index([odooPartnerId])
+  @@index([status])
+}
+
+/** Audit trail of credit movements (TRI + Odoo refs). Odoo remains source of truth for balances. */
+model CustomerCreditTransaction {
+  id                     String               @id @default(cuid())
+  dealerOrganizationId   String
+  dealerOrganization     DealerOrganization   @relation(fields: [dealerOrganizationId], references: [id], onDelete: Cascade)
+  odooPartnerId          Int
+  type                   CustomerCreditTxnType
+  /** Positive increases available credit; negative decreases. */
+  amountCents            Int
+  orderId                String?
+  order                  DealerOrder?         @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  paymentId              String?
+  odooPaymentId          Int?
+  odooLedgerId           Int?
+  odooSaleOrderId        Int?
+  odooSourceRef          String?
+  note                   String?
+  idempotencyKey         String               @unique
+  createdAt              DateTime             @default(now())
+
+  @@index([dealerOrganizationId, createdAt])
+  @@index([odooPartnerId, createdAt])
+  @@index([orderId])
+  @@index([type])
+}
+
+/** Credit committed to a specific order (maps to Odoo ledger reservation when supported). */
+model CreditAllocation {
+  id                     String                 @id @default(cuid())
+  dealerOrganizationId   String
+  dealerOrganization     DealerOrganization     @relation(fields: [dealerOrganizationId], references: [id], onDelete: Cascade)
+  orderId                String
+  order                  DealerOrder            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  odooPartnerId          Int
+  amountCents            Int
+  status                 CreditAllocationStatus @default(PENDING)
+  odooLedgerId           Int?
+  odooSaleOrderId        Int?
+  failureMessage         String?
+  idempotencyKey         String                 @unique
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+  committedAt            DateTime?
+
+  @@index([orderId, status])
+  @@index([dealerOrganizationId, status])
+  @@index([odooPartnerId, status])
+}
+
+/**
+ * Immutable record of a successfully committed staff order amendment (Mockups 01–05).
+ */
+model OrderAmendment {
+  id                   String   @id @default(cuid())
+  orderId              String
+  order                DealerOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  reference            String
+  fromVersion          Int
+  toVersion            Int
+  reason               String
+  actorId              String?
+  beforeJson           String
+  afterJson            String
+  settlementJson       String?
+  odooQuotationNumber  String?
+  pfiNumber            String?
+  pfiRevision          Int?
+  bookingOutcome       String?
+  financialOutcome     String?
+  createdAt            DateTime @default(now())
+
+  @@unique([orderId, toVersion])
+  @@index([orderId, createdAt])
+}
+
+/**
+ * Durable orchestration for staff order amendment (mirrors OrderDeliveryProcess).
+ */
+model OrderAmendmentProcess {
+  id              String   @id @default(cuid())
+  orderId         String
+  order           DealerOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  idempotencyKey  String   @unique
+  /** DRAFT | QUEUED | RUNNING | FAILED | COMPLETED */
+  status          String   @default("QUEUED")
+  stage           String   @default("QUEUED")
+  stageJson       String   @default("{}")
+  submissionJson  String
+  amendmentId     String?
+  resultJson      String?
+  requestedById   String?
+  completedAt     DateTime?
+  lastError       String?
+  attempts        Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([orderId, status])
+  @@index([status, updatedAt])
 }
 
 /**
@@ -712,8 +879,9 @@ model OrderDeliveryProcess {
  */
 model OrderLifecycleEvent {
   id              String   @id @default(cuid())
-  orderId         String
-  order           DealerOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  /// Null for standalone advance-payment notices, which are not tied to an order.
+  orderId         String?
+  order           DealerOrder? @relation(fields: [orderId], references: [id], onDelete: Cascade)
   type            String
   idempotencyKey  String   @unique
   fromStatus      String?
@@ -815,15 +983,52 @@ model ProFormaInvoice {
   vatRate         String?
   preparedByName  String?
   approvedByName  String?
+  /// Starts at 1; increments on each amendment regeneration.
+  revision        Int         @default(1)
+
+  revisions       ProFormaInvoiceRevision[]
 
   @@index([number])
 }
 
+/** Archived PFI snapshot before a revision overwrites the current ProFormaInvoice. */
+model ProFormaInvoiceRevision {
+  id              String   @id @default(cuid())
+  proformaId      String
+  proforma        ProFormaInvoice @relation(fields: [proformaId], references: [id], onDelete: Cascade)
+  revision        Int
+  number          String
+  amount          String
+  currency        String   @default("KES")
+  subtotal        String?
+  vatAmount       String?
+  vatRate         String?
+  documentPath    String?
+  issuedAt        DateTime
+  archivedAt      DateTime @default(now())
+  amendmentId     String?
+
+  @@unique([proformaId, revision])
+  @@index([proformaId])
+}
+
 model PaymentRecord {
   id                   String       @id @default(cuid())
-  orderId              String
-  order                DealerOrder  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  kind                 PaymentKind  @default(ORDER)
+  /// Human reference for a standalone advance (AP-YYYY-NNNNNN). Null on order payments.
+  reference            String?      @unique
+  /// Required for order payments. Null on standalone advances.
+  orderId              String?
+  order                DealerOrder? @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  dealerOrganizationId String?
+  dealerOrganization   DealerOrganization? @relation(fields: [dealerOrganizationId], references: [id], onDelete: Restrict)
+  /// Set when the advance belongs to one station. Left null when the customer covers several stations.
+  stationId            String?
+  station              Station?     @relation(fields: [stationId], references: [id], onDelete: SetNull)
+  /// Amount that will be receipted. Staff may correct this before posting.
   amount               String
+  /// Amount the dealer originally submitted. Never overwritten by a staff correction.
+  submittedAmount      String?
   bankReference        String?
   transactionReference String?
   paymentDate          DateTime?
@@ -848,7 +1053,10 @@ model PaymentRecord {
   reviewedAt           DateTime?
 
   @@index([orderId])
+  @@index([dealerOrganizationId])
   @@index([status])
+  @@index([kind, status])
+  @@index([stationId])
 }
 
 model OrderStatusHistory {

@@ -10,6 +10,7 @@ import { getOdooClient } from "@/lib/integrations/odoo/client";
 import { putStoredFile } from "@/lib/files/stored-files";
 import { odooPaymentsEnabled } from "@/lib/integrations/odoo/config";
 import type { OdooClient, OdooDriverRecord } from "@/lib/integrations/odoo/types";
+import { warehouseKeyForDepotCode } from "@/lib/depots/catalog";
 import { fulfillmentForStation, LOADING_WAREHOUSES } from "@/lib/integrations/odoo/quotation-contract";
 import { dealerUnitPriceForStation } from "@/lib/integrations/odoo/dealer-prices";
 import { assertFuelAvailableForDealerOrder } from "@/lib/integrations/odoo/warehouse-stock";
@@ -548,6 +549,17 @@ export async function generatePfi(orderId: string, actorId: string | null) {
     entityId: orderId,
     meta: { number, total: totals.total },
   });
+  // Scenario B: if available customer credit alone covers V, allocate (same Phase 2A gates).
+  try {
+    const { evaluateOrderCreditSettlement } = await import("@/lib/credit/service");
+    const { resumeBookingIfNeeded } = await import("@/lib/orders/internal-order-actions");
+    const evalResult = await evaluateOrderCreditSettlement(orderId);
+    if (evalResult.allocated) {
+      await resumeBookingIfNeeded(orderId, actorId ?? "system").catch(() => undefined);
+    }
+  } catch (err) {
+    console.error("[credit] post-PFI evaluate failed; PFI kept", err);
+  }
   return saved;
 }
 
@@ -635,8 +647,16 @@ export async function submitPayment(
       if (!PAYABLE.includes(current.status)) throw new InvalidOrderTransition(current.status, "PAYMENT_SUBMITTED");
       const totals = paymentTotals(current.proforma?.amount ?? current.amountDue, current.payments);
       if (totals.balanceCents == null) throw new OrderInputError("This order has no PFI to pay yet.");
-      if ((toCents(amount) ?? 0) > totals.balanceCents) {
-        throw new OrderInputError(`This is more than the balance of KES ${kes(totals.balanceCents)}.`);
+      if (totals.balanceCents <= 0) {
+        throw new OrderInputError("This order is already fully paid.");
+      }
+      // Genuine overpayment is allowed (Phase 2A surplus → customer credit). Cap runaway typos at 2× outstanding.
+      const payCents = toCents(amount) ?? 0;
+      if (payCents <= 0) throw new OrderInputError("Enter a payment amount.");
+      if (payCents > totals.balanceCents * 2) {
+        throw new OrderInputError(
+          `Amount is far above the outstanding balance of KES ${kes(totals.balanceCents)}. Check the figure and try again.`
+        );
       }
 
       const moving = current.status !== "PAYMENT_VERIFICATION";
@@ -651,8 +671,11 @@ export async function submitPayment(
       }
       const payment = await tx.paymentRecord.create({
         data: {
+          kind: "ORDER",
           orderId: order.id,
+          dealerOrganizationId: params.dealerOrganizationId,
           amount,
+          submittedAmount: amount,
           method: params.method,
           bankReference,
           bankAccountNumber,
@@ -722,6 +745,42 @@ export async function submitPayment(
   return { paymentId };
 }
 
+const paymentPartyInclude = {
+  order: { include: { station: true, dealerOrganization: true } },
+  dealerOrganization: true,
+  station: true,
+} satisfies Prisma.PaymentRecordInclude;
+
+type PaymentWithParty = Prisma.PaymentRecordGetPayload<{ include: typeof paymentPartyInclude }>;
+
+/** Customer and optional sale order for an Odoo receipt. Advances never invent a sale order. */
+function partyForPayment(payment: PaymentWithParty) {
+  if (payment.order) {
+    const saleOrderId = Number(payment.order.odooQuotationId);
+    return {
+      dealerCode: payment.order.dealerOrganization.code,
+      dealerName: payment.order.dealerOrganization.name,
+      dealerOrganizationId: payment.order.dealerOrganizationId,
+      odooPartnerExternalId:
+        payment.order.station.odooPartnerExternalId ?? payment.order.dealerOrganization.odooPartnerExternalId ?? null,
+      odooPartnerId: resolveOdooPartnerId(payment.order.station.odooPartnerId, payment.order.dealerOrganization.odooPartnerId),
+      saleOrderId: Number.isFinite(saleOrderId) && saleOrderId > 0 ? saleOrderId : null,
+    };
+  }
+  if (payment.kind === "ADVANCE" && payment.dealerOrganization) {
+    return {
+      dealerCode: payment.dealerOrganization.code,
+      dealerName: payment.dealerOrganization.name,
+      dealerOrganizationId: payment.dealerOrganization.id,
+      odooPartnerExternalId:
+        payment.station?.odooPartnerExternalId ?? payment.dealerOrganization.odooPartnerExternalId ?? null,
+      odooPartnerId: resolveOdooPartnerId(payment.station?.odooPartnerId, payment.dealerOrganization.odooPartnerId),
+      saleOrderId: null as number | null,
+    };
+  }
+  return null;
+}
+
 /**
  * Creates the Odoo account.payment draft for a manual payment (staff confirm path, or retry after a failed receipt).
  * Never throws: failures land in odooError.
@@ -734,7 +793,7 @@ export async function pushPaymentToOdoo(
   if (!odooPaymentsEnabled()) return;
   const payment = await prisma.paymentRecord.findUnique({
     where: { id: paymentId },
-    include: { order: { include: { station: true, dealerOrganization: true } } },
+    include: paymentPartyInclude,
   });
   // Only a payment still waiting for staff: a reviewed one must never get a (stray) Odoo draft.
   if (
@@ -747,15 +806,17 @@ export async function pushPaymentToOdoo(
   }
   const account = bankAccountByNumber(payment.bankAccountNumber);
   try {
+    const party = partyForPayment(payment);
     if (!account || !payment.bankReference) throw new Error("This payment has no Trinity account or bank reference.");
-    const { order } = payment;
-    const saleOrderId = Number(order.odooQuotationId);
+    if (!party?.odooPartnerId && !party?.odooPartnerExternalId) {
+      throw new Error("This payment is not linked to an Odoo customer.");
+    }
     const draft = await odoo.createPaymentDraft({
       idempotencyKey: `payment:${payment.id}`,
-      dealerCode: order.dealerOrganization.code,
-      dealerName: order.dealerOrganization.name,
-      odooPartnerExternalId: order.station.odooPartnerExternalId ?? order.dealerOrganization.odooPartnerExternalId ?? null,
-      odooPartnerId: resolveOdooPartnerId(order.station.odooPartnerId, order.dealerOrganization.odooPartnerId),
+      dealerCode: party.dealerCode,
+      dealerName: party.dealerName,
+      odooPartnerExternalId: party.odooPartnerExternalId,
+      odooPartnerId: party.odooPartnerId,
       amount: payment.amount,
       date: nairobiToday(),
       reference: payment.bankReference,
@@ -763,7 +824,7 @@ export async function pushPaymentToOdoo(
       paymentMethodLineId: account.odoo.paymentMethodLineId,
       partnerBankId: account.odoo.partnerBankId,
       currencyId,
-      saleOrderId: Number.isFinite(saleOrderId) && saleOrderId > 0 ? saleOrderId : null,
+      saleOrderId: party.saleOrderId,
     });
     // Only the first writer records its draft (a retry racing the dealer's own push).
     await prisma.paymentRecord.updateMany({
@@ -780,20 +841,19 @@ export async function pushPaymentToOdoo(
 async function writeReviewedDraft(paymentId: string, odoo: OdooClient, currencyId?: number) {
   const payment = await prisma.paymentRecord.findUnique({
     where: { id: paymentId },
-    include: { order: { include: { station: true, dealerOrganization: true } } },
+    include: paymentPartyInclude,
   });
   const account = bankAccountByNumber(payment?.bankAccountNumber);
-  if (!payment?.odooPaymentId || !account || !payment.bankReference) {
+  const party = payment ? partyForPayment(payment) : null;
+  if (!payment?.odooPaymentId || !account || !payment.bankReference || !party) {
     throw new Error("This payment has no Odoo draft, Trinity account, or bank reference.");
   }
-  const { order } = payment;
-  const saleOrderId = Number(order.odooQuotationId);
   await odoo.writePaymentDraft(payment.odooPaymentId, {
     idempotencyKey: `payment:${payment.id}`,
-    dealerCode: order.dealerOrganization.code,
-    dealerName: order.dealerOrganization.name,
-    odooPartnerExternalId: order.station.odooPartnerExternalId ?? order.dealerOrganization.odooPartnerExternalId ?? null,
-    odooPartnerId: resolveOdooPartnerId(order.station.odooPartnerId, order.dealerOrganization.odooPartnerId),
+    dealerCode: party.dealerCode,
+    dealerName: party.dealerName,
+    odooPartnerExternalId: party.odooPartnerExternalId,
+    odooPartnerId: party.odooPartnerId,
     amount: payment.amount,
     date: nairobiToday(),
     reference: payment.bankReference,
@@ -801,7 +861,7 @@ async function writeReviewedDraft(paymentId: string, odoo: OdooClient, currencyI
     paymentMethodLineId: account.odoo.paymentMethodLineId,
     partnerBankId: account.odoo.partnerBankId,
     currencyId,
-    saleOrderId: Number.isFinite(saleOrderId) && saleOrderId > 0 ? saleOrderId : null,
+    saleOrderId: party.saleOrderId,
   });
 }
 
@@ -811,10 +871,175 @@ export async function retryPaymentOdoo(paymentId: string, actorId: string, odoo:
 }
 
 /**
+ * Standalone advance receipt. Posts through the same claim as an order payment, then stops.
+ * Does not lock an order, allocate credit, or book.
+ */
+async function finalizeAdvanceReview(
+  payment: {
+    id: string;
+    orderId: string | null;
+    kind: string;
+    amount: string;
+    method: string;
+    bankReference: string | null;
+    mpesaCode: string | null;
+    bankAccountNumber: string | null;
+    odooPaymentId: number | null;
+  },
+  actorId: string,
+  accept: boolean,
+  reason: string | null,
+  odoo: OdooClient,
+  release: (data?: Prisma.PaymentRecordUpdateInput) => Promise<unknown>,
+  useOdoo: boolean
+): Promise<"done" | "odoo-failed"> {
+  if (payment.kind !== "ADVANCE" || payment.orderId != null) {
+    await release({ odooError: "This payment is not a standalone advance." });
+    return "odoo-failed";
+  }
+  if (accept && !useOdoo) {
+    await release({ odooError: "Odoo receipting is off. This advance payment was not receipted." });
+    return "odoo-failed";
+  }
+
+  const full = await prisma.paymentRecord.findUniqueOrThrow({
+    where: { id: payment.id },
+    include: paymentPartyInclude,
+  });
+  const party = partyForPayment(full);
+  const amountText = `KES ${kes(toCents(payment.amount) ?? 0)}`;
+  const creditOutstanding = "Receipt posted in Odoo. Available credit verification is still outstanding.";
+
+  await prisma.paymentRecord.update({
+    where: { id: payment.id },
+    data: accept
+      ? { status: "CONFIRMED", reviewNote: reason, odooError: null }
+      : { status: "REJECTED", reviewNote: reason, claimKey: null },
+  });
+
+  if (accept && party?.odooPartnerId && party.dealerOrganizationId) {
+    try {
+      const { getVerifiedPartnerCredit } = await import("@/lib/credit/service");
+      const credit = await getVerifiedPartnerCredit(party.dealerOrganizationId, { refresh: true });
+      if (!credit || credit.status !== "VERIFIED") {
+        await prisma.paymentRecord.update({
+          where: { id: payment.id },
+          data: { reviewNote: [reason, creditOutstanding].filter(Boolean).join(" — ") },
+        });
+      }
+      try {
+        await prisma.customerCreditTransaction.create({
+          data: {
+            dealerOrganizationId: party.dealerOrganizationId,
+            odooPartnerId: party.odooPartnerId,
+            type: "DEPOSIT_SYNC",
+            amountCents: 0,
+            paymentId: payment.id,
+            odooPaymentId: full.odooPaymentId,
+            odooSourceRef: full.reference,
+            note: `Advance ${full.reference ?? payment.id} receipted in Odoo. The prepayment wallet is the balance.`,
+            idempotencyKey: `advance-receipt:${payment.id}`,
+          },
+        });
+      } catch (error) {
+        if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) throw error;
+      }
+    } catch (error) {
+      console.error("[advance] credit verification after receipt failed", error);
+      await prisma.paymentRecord
+        .update({
+          where: { id: payment.id },
+          data: { reviewNote: [reason, creditOutstanding].filter(Boolean).join(" — "), odooError: null },
+        })
+        .catch(() => undefined);
+    }
+  }
+
+  if (!accept && useOdoo && payment.method === "MANUAL" && payment.odooPaymentId != null) {
+    try {
+      const cancelled = await odoo.cancelPayment(payment.odooPaymentId);
+      await prisma.paymentRecord.update({
+        where: { id: payment.id },
+        data: {
+          odooState: cancelled.state,
+          odooError:
+            cancelled.state === "cancel"
+              ? null
+              : `Posted in Odoo, not cancelled: check with Accounts (Odoo state "${cancelled.state}").`,
+        },
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await prisma.paymentRecord.update({
+        where: { id: payment.id },
+        data: { odooError: `Cancel the draft in Odoo by hand: ${message}`.slice(0, 300) },
+      });
+    }
+  }
+
+  const noted = await prisma.paymentRecord.findUnique({
+    where: { id: payment.id },
+    select: { odooPaymentId: true, reference: true },
+  });
+  const how = payment.method === "MPESA_CODE" ? "M-PESA" : bankAccountByNumber(payment.bankAccountNumber)?.bank ?? "bank transfer";
+  const paidRef = payment.bankReference ?? payment.mpesaCode ?? "no reference";
+  const refLabel = noted?.reference ?? full.reference ?? payment.id;
+  if (noted?.odooPaymentId) {
+    await queueOdooNote({
+      orderId: null,
+      model: "account.payment",
+      resId: noted.odooPaymentId,
+      actorId,
+      text: (name) =>
+        accept
+          ? `Advance payment ${refLabel} receipted in the dealer portal by ${name}: ${amountText}, ${how}, ref ${paidRef}. No sale order.`
+          : `Advance payment ${refLabel} flagged in the dealer portal by ${name}: ${amountText}, ref ${paidRef}.${reason ? ` Reason: ${reason}` : ""}`,
+      dedupeKey: `advance-${accept ? "receipt" : "flag"}:${payment.id}:account.payment`,
+    });
+  }
+
+  if (party?.dealerOrganizationId) {
+    try {
+      const { emitAdvancePaymentEvent } = await import("@/lib/orders/lifecycle-notify/emit");
+      const { stationDisplayName } = await import("@/lib/stations/display");
+      await emitAdvancePaymentEvent({
+        dealerOrganizationId: party.dealerOrganizationId,
+        type: accept ? "ADVANCE_PAYMENT_RECEIPTED" : "ADVANCE_PAYMENT_REJECTED",
+        idempotencyKey: `advance.reviewed:${payment.id}:${accept ? "RECEIPTED" : "REJECTED"}`,
+        reference: refLabel,
+        dealerName: party.dealerName,
+        stationName: full.station ? stationDisplayName(full.station) : "Customer account",
+        amount: payment.amount,
+        bankReference: payment.bankReference,
+        note: reason,
+      });
+    } catch (notifyError) {
+      console.error("[advance] notify failed", notifyError);
+    }
+  }
+
+  await logActivity({
+    actorId,
+    action: accept ? "ADVANCE_PAYMENT_RECEIPTED" : "ADVANCE_PAYMENT_REJECTED",
+    entity: "PaymentRecord",
+    entityId: payment.id,
+    meta: {
+      reference: refLabel,
+      dealerOrganizationId: party?.dealerOrganizationId ?? null,
+      amount: payment.amount,
+      outcome: accept ? "receipted" : "flagged",
+      odooPaymentId: noted?.odooPaymentId ?? null,
+    },
+  });
+  return "done";
+}
+
+/**
  * Staff confirm or flag one payment. With Odoo payments on, Confirm creates the manual payment's
  * account.payment draft (if missing) then posts it — dealers never create the draft on submit —
  * or re-checks an M-PESA payment Odoo already posted. Flag cancels a draft only if one exists.
  * Older payments (no account recorded) and the switch off: portal-only.
+ * Advance payments share the receipt, then stop: no order settlement and no booking.
  */
 export async function reviewPayment(
   paymentId: string,
@@ -847,6 +1072,28 @@ export async function reviewPayment(
 }
 
 const CLAIM_EXPIRES_MS = 2 * 60_000;
+
+/**
+ * Receipted payments plus committed credit already cover the PFI, but the review
+ * step left the order on Awaiting payment because the receipt alone was short.
+ * Move it to Payment confirmed so booking can resume. No-op if it is already there.
+ */
+export async function markOrderPaymentConfirmed(orderId: string, actorId: string, note: string): Promise<boolean> {
+  const order = await prisma.dealerOrder.findUnique({ where: { id: orderId }, select: { status: true } });
+  if (!order) return false;
+  if (order.status === "PAYMENT_CONFIRMED") return true;
+  if (order.status !== "AWAITING_PAYMENT") return false;
+  await prisma.$transaction((tx) =>
+    recordTransition(tx, {
+      orderId,
+      from: "AWAITING_PAYMENT",
+      to: "PAYMENT_CONFIRMED",
+      actorId,
+      note,
+    })
+  );
+  return true;
+}
 
 async function reviewClaimedPayment(
   paymentId: string,
@@ -894,9 +1141,13 @@ async function reviewClaimedPayment(
 
   const amountText = `KES ${kes(toCents(payment.amount) ?? 0)}`;
   const reason = note?.trim() || null;
+  if (payment.kind === "ADVANCE" || payment.orderId == null) {
+    return finalizeAdvanceReview(payment, actorId, accept, reason, odoo, release, useOdoo);
+  }
+  const orderId = payment.orderId;
   // Status transition under lock first; lifecycle emails after commit (recipient fan-out is slow).
   const reviewed = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM "DealerOrder" WHERE id = ${payment.orderId} FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM "DealerOrder" WHERE id = ${orderId} FOR UPDATE`;
     await tx.paymentRecord.update({
       where: { id: paymentId },
       data: accept
@@ -904,7 +1155,7 @@ async function reviewClaimedPayment(
         : { status: "REJECTED", reviewNote: reason, claimKey: null },
     });
     const order = await tx.dealerOrder.findUniqueOrThrow({
-      where: { id: payment.orderId },
+      where: { id: orderId },
       include: { ...lifecycleOrderInclude, proforma: true, payments: true },
     });
     const totals = paymentTotals(order.proforma?.amount ?? order.amountDue, order.payments);
@@ -1232,13 +1483,23 @@ async function bookClaimedOrder(
   }
 
   // Recheck unreserved stock at booking; credit back any reservation already on this SO.
+  // Prefer the order's depot warehouse (may differ from station map after amendment).
   try {
     const lines = await prisma.dealerOrderLine.findMany({
       where: { orderId, product: { in: ["PMS", "AGO"] } },
       select: { product: true, quantityLitres: true },
     });
+    let warehouseKey: string | null = null;
+    if (order.depotId) {
+      const depot = await prisma.depot.findUnique({
+        where: { id: order.depotId },
+        select: { code: true },
+      });
+      warehouseKey = depot ? warehouseKeyForDepotCode(depot.code) : null;
+    }
     await assertFuelAvailableForDealerOrder({
       stationCode: order.station.code,
+      warehouseKey,
       lines: lines.map((l) => ({ product: l.product as "PMS" | "AGO", quantityLitres: l.quantityLitres })),
       odooSaleOrderName: order.odooQuotationNumber,
     });
@@ -1256,9 +1517,16 @@ async function bookClaimedOrder(
   let result;
   try {
     // Book + operational docs only — do not validate delivery or generate eTIMS here.
+    // Does not auto HOD-approve; QuotationApprovalRequiredError leaves funds intact.
     result = await odoo.bookFuelOrder(saleOrderId);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const { QuotationApprovalRequiredError } = await import("@/lib/integrations/odoo/types");
+    const message =
+      error instanceof QuotationApprovalRequiredError
+        ? error.message
+        : error instanceof Error
+          ? error.message
+          : String(error);
     await prisma.dealerOrder.update({ where: { id: orderId }, data: { fulfillmentError: message.slice(0, 500) } });
     return;
   }

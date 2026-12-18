@@ -46,4 +46,30 @@ describe("payPfiForOrder (the Pay button on one order's page)", () => {
     assert.equal(payPfiForOrder({ ...order([]), status: "PAYMENT_CONFIRMED" }), null);
     assert.equal(payPfiForOrder({ ...order([]), status: "DELIVERED" }), null);
   });
+
+  it("hides pay when committed credit settles the balance", () => {
+    assert.equal(
+      toPayPfiProps(order([{ amount: "400.00", status: "CONFIRMED" }]), { allocatedCreditCents: 60_000 }),
+      null
+    );
+  });
+
+  it("hides pay while awaiting quotation approval", () => {
+    assert.equal(
+      payPfiForOrder({ ...order([]), status: "AWAITING_PAYMENT" }, { awaitingQuotationApproval: true }),
+      null
+    );
+  });
+
+  it("keeps full PFI as totalAmount and passes available credit separately", () => {
+    const props = toPayPfiProps(order([]), {
+      availableCreditLabel: "KES 2,500,000.00",
+      availableCreditStatus: "Verified",
+      availableCreditKnown: true,
+    });
+    assert.equal(props?.totalAmount, "1000.00");
+    assert.equal(props?.availableCreditLabel, "KES 2,500,000.00");
+    assert.equal(props?.availableCreditKnown, true);
+    assert.equal(props?.balance, "1000.00");
+  });
 });

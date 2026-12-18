@@ -9,10 +9,14 @@ import type {
   OdooPaymentState,
   OdooQuotation,
   PaidOrderFulfillment,
+  PartnerPrepaymentCredit,
   PaymentDraftInput,
   KpcDeliveryProgressStage,
   ProcessKpcDeliveryInput,
+  SettleInvoicedReceiptsInput,
+  SettleInvoicedReceiptsResult,
   OdooNoteInput,
+  UpdateDraftQuotationInput,
 } from "./types";
 import { QuotationApprovalRequiredError } from "./types";
 import {
@@ -29,11 +33,14 @@ import {
   ACTIVE_SOURCE_LOCATION_EXTERNAL_IDS,
   fulfillmentForStation,
   LOADING_WAREHOUSES,
+  resolveSourceLocationExternalId,
+  type LoadingWarehouseKey,
 } from "./quotation-contract";
 import { dealerUnitPriceForStation, type DealerFuelProduct } from "./dealer-prices";
 import { parseOdooExternalId } from "./external-ids";
 import { odooAnswerText } from "./odoo-answer";
 import { nairobiDatePlusMonth } from "@/lib/time/nairobi";
+import { walletConsumptionDue } from "@/lib/orders/wallet-consumption";
 
 type JsonRpcResult<T> = { jsonrpc: string; id: number | null; result?: T; error?: { message: string; data?: unknown } };
 
@@ -294,6 +301,8 @@ export class LiveOdooClient implements OdooClient {
     const validityDate = nairobiDatePlusMonth(input.orderedAt ? new Date(input.orderedAt) : new Date());
     if (existingIds[0]) {
       if (input.trucks?.length) await this.attachTruckLines(existingIds[0], input.trucks);
+      // Keep draft — do not auto HOD-approve (Phase 1 Decision 3).
+      await this.execute(M.saleOrder, "write", [[existingIds[0]], { validity_date: validityDate }]).catch(() => undefined);
       const existing = await this.getQuotation(String(existingIds[0]));
       if (existing) return existing;
     }
@@ -374,30 +383,15 @@ export class LiveOdooClient implements OdooClient {
         ...(input.trucks?.length ? { truck_line_ids: this.truckLineCommands(input.trucks) } : {}),
       },
     ]);
-    // Draft only — automatic HOD approval removed.
+    // Draft only — automatic HOD approval removed (Phase 1 Decision 3).
     // approveFuelQuotation remains for the future manual-approval phase.
 
-    const rows = await this.execute<
-      Array<{ id: number; name: string; amount_total: number; state: string; currency_id: [number, string] }>
-    >(M.saleOrder, "read", [[orderId], ["name", "amount_total", "state", "currency_id"]]);
-
-    const row = rows[0];
-    if (!row) throw new Error("Odoo created a quotation but read-back failed.");
-
-    return {
-      id: String(row.id),
-      number: row.name,
-      currency: row.currency_id?.[1] || "KES",
-      amountTotal: Number(row.amount_total || 0).toFixed(2),
-      status: row.state === "sent" || row.state === "sale" ? "sent" : "draft",
-      lines: input.lines,
-      model: M.saleOrder,
-    };
+    const created = await this.getQuotation(String(orderId));
+    if (!created) throw new Error("Odoo created a quotation but read-back failed.");
+    return { ...created, lines: input.lines };
   }
 
   /**
-   * A new fuel quotation is created as a draft. Submit it and approve it as HOD so it is ready
-   * to book once the dealer has paid. A quotation that is already past that step is left as it is.
    * Driver - Truck Details lines. Related plate and EPRA fields are read from truck.driver
    * and are not writable. Capacity and the linked contact are stored on the line.
    * This does not create a delivery order.
@@ -531,19 +525,490 @@ export class LiveOdooClient implements OdooClient {
     const id = Number(quotationId);
     if (!Number.isFinite(id)) return null;
     const rows = await this.execute<
-      Array<{ id: number; name: string; amount_total: number; state: string; currency_id: [number, string] }>
-    >(M.saleOrder, "read", [[id], ["name", "amount_total", "state", "currency_id"]]);
+      Array<{
+        id: number;
+        name: string;
+        amount_total: number;
+        state: string;
+        approval_status?: string;
+        currency_id: [number, string];
+        order_line?: number[];
+      }>
+    >(M.saleOrder, "read", [[id], ["name", "amount_total", "state", "approval_status", "currency_id", "order_line"]]);
     const row = rows[0];
     if (!row) return null;
+    let lines: OdooQuotation["lines"] = [];
+    if (row.order_line?.length) {
+      const lineRows = await this.execute<
+        Array<{
+          id: number;
+          product_id: [number, string] | false;
+          product_uom_qty: number;
+          price_unit: number;
+          name: string;
+        }>
+      >("sale.order.line", "read", [row.order_line, ["product_id", "product_uom_qty", "price_unit", "name"]]);
+      lines = lineRows.map((line) => {
+        const label = String(line.name || (Array.isArray(line.product_id) ? line.product_id[1] : "")).toUpperCase();
+        const product = label.includes("PMS") ? ("PMS" as const) : label.includes("AGO") ? ("AGO" as const) : ("AGO" as const);
+        return {
+          product,
+          odooProductId: Array.isArray(line.product_id) ? line.product_id[0] : null,
+          quantityLitres: Number(line.product_uom_qty) || 0,
+          unitPrice: Number(line.price_unit) || null,
+        };
+      });
+    }
     return {
       id: String(row.id),
       number: row.name,
       currency: row.currency_id?.[1] || "KES",
       amountTotal: Number(row.amount_total || 0).toFixed(2),
       status: row.state === "sent" || row.state === "sale" ? "sent" : "draft",
-      lines: [],
+      approvalStatus: row.approval_status ?? null,
+      lines,
       model: M.saleOrder,
     };
+  }
+
+  /**
+   * Amend an editable draft fuel quotation in place. Rejects HOD-approved / booked quotes.
+   * Does not submit for approval or HOD-approve.
+   */
+  async updateDraftQuotation(input: UpdateDraftQuotationInput): Promise<OdooQuotation> {
+    const order = await this.readSale(input.saleOrderId);
+    if (order.state === "cancel") {
+      throw new Error(`Odoo quotation ${order.name} is cancelled and cannot be amended.`);
+    }
+    const editable =
+      order.approval_status === "draft" ||
+      order.approval_status === "pending_hod" ||
+      order.approval_status === "cs_review";
+    if (!editable || order.state === "sale" || order.state === "done") {
+      throw new Error(
+        `Odoo quotation ${order.name} is “${order.approval_status}” and cannot be amended in TRI until it is returned to an editable draft state.`
+      );
+    }
+
+    const existingLines = await this.execute<
+      Array<{ id: number; product_id: [number, string] | false; product_uom_qty: number }>
+    >("sale.order.line", "search_read", [[["order_id", "=", input.saleOrderId]]], {
+      fields: ["product_id", "product_uom_qty"],
+    });
+
+    const productIdByKind = new Map<string, number>();
+    for (const line of input.lines) {
+      const pid = await this.productId(line.product, line.odooProductId);
+      productIdByKind.set(line.product, pid);
+    }
+
+    const commands: Array<[number, number, Record<string, unknown>?] | [number, number]> = [];
+    const matchedExisting = new Set<number>();
+
+    for (const line of input.lines) {
+      if (line.quantityLitres <= 0) continue;
+      const productId = productIdByKind.get(line.product)!;
+      const existing = existingLines.find(
+        (row) => Array.isArray(row.product_id) && row.product_id[0] === productId && !matchedExisting.has(row.id)
+      );
+      if (existing) {
+        matchedExisting.add(existing.id);
+        commands.push([
+          1,
+          existing.id,
+          {
+            product_uom_qty: line.quantityLitres,
+            price_unit: line.unitPrice,
+            name: `${line.product} — ${line.quantityLitres.toLocaleString()} L`,
+          },
+        ]);
+      } else {
+        commands.push([
+          0,
+          0,
+          {
+            product_id: productId,
+            product_uom_qty: line.quantityLitres,
+            price_unit: line.unitPrice,
+            name: `${line.product} — ${line.quantityLitres.toLocaleString()} L`,
+          },
+        ]);
+      }
+    }
+    for (const row of existingLines) {
+      if (!matchedExisting.has(row.id)) commands.push([2, row.id]);
+    }
+
+    const writePayload: Record<string, unknown> = {};
+    if (commands.length) writePayload.order_line = commands;
+    if (input.trucks) {
+      const truckRows = await this.execute<Array<{ id: number }>>("sale.order.truck", "search_read", [
+        [["order_id", "=", input.saleOrderId]],
+      ], { fields: ["id"] });
+      const truckCommands: Array<[number, number, Record<string, unknown>?] | [number, number]> = truckRows.map(
+        (row) => [2, row.id] as [number, number]
+      );
+      for (const truck of input.trucks) {
+        truckCommands.push([
+          0,
+          0,
+          {
+            truck_details_id: truck.odooDriverRecordId,
+            capacity: truck.capacityLitres,
+            ...(truck.odooContactId ? { driver_id: truck.odooContactId } : {}),
+          },
+        ]);
+      }
+      writePayload.truck_line_ids = truckCommands;
+    }
+
+    const warehouseKey =
+      input.warehouseKey && LOADING_WAREHOUSES[input.warehouseKey]
+        ? (input.warehouseKey as LoadingWarehouseKey)
+        : null;
+    if (warehouseKey) {
+      const wh = LOADING_WAREHOUSES[warehouseKey];
+      const sourceExternalId =
+        resolveSourceLocationExternalId(warehouseKey) || wh.sourceLocation.odooLocationExternalId;
+      const [warehouseId, sourceLocationId] = await Promise.all([
+        this.resolveExternalId(wh.odooWarehouseExternalId, "stock.warehouse"),
+        sourceExternalId
+          ? this.resolveSourceLocationId(sourceExternalId)
+          : Promise.resolve(undefined as number | undefined),
+      ]);
+      if (warehouseId != null) writePayload.warehouse_id = warehouseId;
+      if (sourceLocationId != null) writePayload.source_location_id = sourceLocationId;
+    }
+
+    if (Object.keys(writePayload).length) {
+      await this.execute(M.saleOrder, "write", [[input.saleOrderId], writePayload]);
+    }
+
+    const updated = await this.getQuotation(String(input.saleOrderId));
+    if (!updated) throw new Error(`Odoo quotation ${input.saleOrderId} was not found after amendment.`);
+    return updated;
+  }
+
+  async getPartnersPrepaymentCredit(partnerIds: number[]): Promise<Map<number, PartnerPrepaymentCredit>> {
+    const unique = [
+      ...new Set(partnerIds.filter((id) => Number.isFinite(id) && id > 0).map((id) => Math.trunc(id))),
+    ];
+    const out = new Map<number, PartnerPrepaymentCredit>();
+    if (unique.length === 0) return out;
+    const rows = await this.execute<
+      Array<{
+        id: number;
+        prepayment_available_balance?: number;
+        prepayment_reserved_balance?: number;
+        credit_available_balance?: number;
+      }>
+    >(
+      "res.partner",
+      "read",
+      [
+        unique,
+        [
+          "prepayment_available_balance",
+          "prepayment_reserved_balance",
+          "credit_available_balance",
+        ],
+      ]
+    );
+    const money = (n: number | undefined) => Number(n || 0).toFixed(2);
+    const verifiedAt = new Date().toISOString();
+    for (const row of rows ?? []) {
+      if (!row?.id) continue;
+      out.set(row.id, {
+        partnerId: row.id,
+        prepaymentAvailable: money(row.prepayment_available_balance),
+        prepaymentReserved: money(row.prepayment_reserved_balance),
+        creditAvailable: money(row.credit_available_balance),
+        verifiedAt,
+        // Gate 0 (2026-12-15): API user has create on credit.prepayment.ledger (reservation/consumption).
+        allocationSupported: true,
+      });
+    }
+    return out;
+  }
+
+  async getPartnerPrepaymentCredit(partnerId: number): Promise<PartnerPrepaymentCredit | null> {
+    if (!Number.isFinite(partnerId) || partnerId <= 0) return null;
+    const map = await this.getPartnersPrepaymentCredit([partnerId]);
+    return map.get(Math.trunc(partnerId)) ?? null;
+  }
+
+  /**
+   * Reserve customer prepayment wallet funds against a sales order (cross-order credit).
+   * Creates a posted credit.prepayment.ledger reservation row.
+   */
+  async createPrepaymentReservation(input: {
+    partnerId: number;
+    amount: number;
+    saleOrderId: number;
+    sourceRef: string;
+    notes?: string;
+  }): Promise<{ ledgerId: number }> {
+    if (!(input.amount > 0) || !Number.isFinite(input.amount)) {
+      throw new Error("Reservation amount must be a positive number.");
+    }
+    const id = await this.execute<number>("credit.prepayment.ledger", "create", [
+      {
+        partner_id: input.partnerId,
+        transaction_type: "reservation",
+        amount: input.amount,
+        sale_order_id: input.saleOrderId,
+        allocation_scope: "parent",
+        source_ref: input.sourceRef.slice(0, 200),
+        notes: (input.notes || "TRI customer credit reservation").slice(0, 500),
+        state: "posted",
+        date: new Date().toISOString().slice(0, 10),
+      },
+    ]);
+    if (!Number.isFinite(id)) throw new Error("Odoo did not return a prepayment ledger id.");
+    return { ledgerId: id };
+  }
+
+  /** Release a prior reservation (reservation_release) when allocation must be undone. */
+  async releasePrepaymentReservation(input: {
+    partnerId: number;
+    amount: number;
+    saleOrderId?: number | null;
+    sourceRef: string;
+    notes?: string;
+  }): Promise<{ ledgerId: number }> {
+    if (!(input.amount > 0) || !Number.isFinite(input.amount)) {
+      throw new Error("Release amount must be a positive number.");
+    }
+    const id = await this.execute<number>("credit.prepayment.ledger", "create", [
+      {
+        partner_id: input.partnerId,
+        transaction_type: "reservation_release",
+        amount: input.amount,
+        ...(input.saleOrderId ? { sale_order_id: input.saleOrderId } : {}),
+        allocation_scope: "parent",
+        source_ref: input.sourceRef.slice(0, 200),
+        notes: (input.notes || "TRI customer credit reservation release").slice(0, 500),
+        state: "posted",
+        date: new Date().toISOString().slice(0, 10),
+      },
+    ]);
+    if (!Number.isFinite(id)) throw new Error("Odoo did not return a prepayment ledger id.");
+    return { ledgerId: id };
+  }
+
+  async listPartnerPrepaymentLedger(
+    partnerId: number,
+    limit = 50
+  ): Promise<
+    Array<{
+      id: number;
+      name: string;
+      transactionType: string;
+      amount: number;
+      signedAmount: number;
+      balanceAfter: number;
+      saleOrderId: number | null;
+      paymentId: number | null;
+      sourceRef: string | null;
+      date: string | null;
+      state: string;
+    }>
+  > {
+    const rows = await this.execute<
+      Array<{
+        id: number;
+        name: string;
+        transaction_type: string;
+        amount: number;
+        signed_amount: number;
+        balance_after: number;
+        sale_order_id: [number, string] | false;
+        payment_id: [number, string] | false;
+        source_ref: string | false;
+        date: string | false;
+        state: string;
+      }>
+    >(
+      "credit.prepayment.ledger",
+      "search_read",
+      [[["partner_id", "=", partnerId], ["state", "=", "posted"]]],
+      {
+        fields: [
+          "name",
+          "transaction_type",
+          "amount",
+          "signed_amount",
+          "balance_after",
+          "sale_order_id",
+          "payment_id",
+          "source_ref",
+          "date",
+          "state",
+        ],
+        limit,
+        order: "date desc, id desc",
+      }
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      transactionType: r.transaction_type,
+      amount: Number(r.amount || 0),
+      signedAmount: Number(r.signed_amount || 0),
+      balanceAfter: Number(r.balance_after || 0),
+      saleOrderId: Array.isArray(r.sale_order_id) ? r.sale_order_id[0] : null,
+      paymentId: Array.isArray(r.payment_id) ? r.payment_id[0] : null,
+      sourceRef: r.source_ref || null,
+      date: r.date || null,
+      state: r.state,
+    }));
+  }
+
+  /**
+   * Apply this order's receipts to its posted invoice, then consume that amount
+   * from the prepayment wallet. Safe to call again: an invoice already matched
+   * is left alone, and a consumption already posted is not repeated.
+   */
+  async settleInvoicedReceipts(input: SettleInvoicedReceiptsInput): Promise<SettleInvoicedReceiptsResult> {
+    const round = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+    const paymentIds = [...new Set(input.paymentIds.filter((id) => Number.isFinite(id) && id > 0))];
+    if (paymentIds.length === 0) {
+      const invoice = await this.readInvoiceResidual(input.invoiceId);
+      const credit = await this.getPartnerPrepaymentCredit(invoice.partnerId);
+      return {
+        matched: 0,
+        consumed: 0,
+        invoiceResidual: invoice.residual,
+        walletAvailable: Number(credit?.prepaymentAvailable ?? 0),
+      };
+    }
+
+    const invoiceLines = await this.receivableLines([["move_id", "=", input.invoiceId], ["debit", ">", 0]]);
+    const paymentLines = await this.receivableLines([
+      ["payment_id", "in", paymentIds],
+      ["credit", ">", 0],
+    ]);
+    if (invoiceLines.length === 0) {
+      throw new Error(`Invoice ${input.invoiceId} has no debtor line to match.`);
+    }
+
+    let guard = 0;
+    while (guard < 12) {
+      guard += 1;
+      const invoiceLine = invoiceLines.find((line) => line.residual > 0.009);
+      const paymentLine = paymentLines.find((line) => line.residual < -0.009);
+      if (!invoiceLine || !paymentLine) break;
+      await this.execute("account.move.line", "reconcile", [[invoiceLine.id, paymentLine.id]]);
+      const refreshed = await this.receivableLines([["id", "in", [invoiceLine.id, paymentLine.id]]]);
+      for (const line of refreshed) {
+        const target = line.id === invoiceLine.id ? invoiceLine : paymentLine;
+        target.residual = line.residual;
+      }
+    }
+
+    const matched = round(
+      paymentLines.reduce((sum, line) => sum + Math.max(0, line.credit + line.residual), 0),
+    );
+    const invoice = await this.readInvoiceResidual(input.invoiceId);
+    const deposits = await this.depositTotal(paymentIds);
+    const sourceRef = `TRI-INVOICE-APPLY:${input.invoiceId}`;
+    const already = await this.consumptionTotal(sourceRef);
+    const due = walletConsumptionDue(matched, deposits, already);
+    let consumed = 0;
+    if (due > 0.009) {
+      const before = Number((await this.getPartnerPrepaymentCredit(invoice.partnerId))?.prepaymentAvailable ?? 0);
+      const ledgerId = await this.execute<number>("credit.prepayment.ledger", "create", [
+        {
+          partner_id: invoice.partnerId,
+          transaction_type: "consumption",
+          amount: due,
+          sale_order_id: input.saleOrderId,
+          invoice_id: input.invoiceId,
+          ...(paymentIds.length === 1 ? { payment_id: paymentIds[0] } : {}),
+          source_model: "account.move",
+          source_res_id: input.invoiceId,
+          source_ref: sourceRef,
+          notes: `Applied KES ${due.toFixed(2)} of customer prepayment to ${invoice.name}.`,
+          state: "posted",
+          date: this.nairobiDate(),
+        },
+      ]);
+      const [row] = await this.execute<Array<{ signed_amount: number; state: string }>>("credit.prepayment.ledger", "read", [
+        [ledgerId],
+        ["signed_amount", "state"],
+      ]);
+      const after = Number((await this.getPartnerPrepaymentCredit(invoice.partnerId))?.prepaymentAvailable ?? 0);
+      const dropped = round(before - after);
+      if (!row || row.state !== "posted" || row.signed_amount >= -0.009 || dropped + 0.02 < due) {
+        if (row?.state === "posted") {
+          await this.execute("credit.prepayment.ledger", "write", [[ledgerId], { state: "cancelled" }]).catch(() => undefined);
+        }
+        throw new Error(
+          `Wallet consumption of KES ${due.toFixed(2)} for ${invoice.name} did not reduce available credit (before ${before.toFixed(2)}, after ${after.toFixed(2)}).`,
+        );
+      }
+      consumed = due;
+    }
+
+    const credit = await this.getPartnerPrepaymentCredit(invoice.partnerId);
+    return {
+      matched,
+      consumed,
+      invoiceResidual: invoice.residual,
+      walletAvailable: Number(credit?.prepaymentAvailable ?? 0),
+    };
+  }
+
+  private nairobiDate(at: Date = new Date()): string {
+    const local = new Date(at.getTime() + 3 * 60 * 60 * 1000);
+    const y = local.getUTCFullYear();
+    const m = String(local.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(local.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  private async readInvoiceResidual(invoiceId: number): Promise<{ name: string; partnerId: number; residual: number }> {
+    const [row] = await this.execute<
+      Array<{ name: string; partner_id: [number, string] | false; amount_residual: number }>
+    >("account.move", "read", [[invoiceId], ["name", "partner_id", "amount_residual"]]);
+    if (!row || !Array.isArray(row.partner_id)) throw new Error(`Invoice ${invoiceId} was not found.`);
+    return { name: row.name, partnerId: row.partner_id[0], residual: Number(row.amount_residual || 0) };
+  }
+
+  private async receivableLines(domain: unknown[]): Promise<Array<{ id: number; residual: number; credit: number }>> {
+    const rows = await this.execute<Array<{ id: number; amount_residual: number; credit: number }>>(
+      "account.move.line",
+      "search_read",
+      [[...domain, ["account_id.account_type", "=", "asset_receivable"]]],
+      { fields: ["amount_residual", "credit"], limit: 20 },
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      residual: Number(row.amount_residual || 0),
+      credit: Number(row.credit || 0),
+    }));
+  }
+
+  private async depositTotal(paymentIds: number[]): Promise<number> {
+    const rows = await this.execute<Array<{ amount: number }>>("credit.prepayment.ledger", "search_read", [
+      [
+        ["payment_id", "in", paymentIds],
+        ["transaction_type", "=", "deposit"],
+        ["state", "=", "posted"],
+      ],
+    ], { fields: ["amount"], limit: 20 });
+    return rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  }
+
+  private async consumptionTotal(sourceRef: string): Promise<number> {
+    const rows = await this.execute<Array<{ amount: number }>>("credit.prepayment.ledger", "search_read", [
+      [
+        ["source_ref", "=", sourceRef],
+        ["transaction_type", "=", "consumption"],
+        ["state", "=", "posted"],
+      ],
+    ], { fields: ["amount"], limit: 10 });
+    return rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
   }
 
   private assertPaymentsEnabled() {
@@ -953,7 +1418,7 @@ export class LiveOdooClient implements OdooClient {
       }
       if (order.approval_status === "approved" && (order.state === "sale" || order.state === "done")) return order;
       const before = `${order.state}:${order.approval_status}`;
-      // Do not auto-submit or HOD-approve during booking.
+      // Do not auto-submit or HOD-approve during booking (Phase 1 Decision 3).
       if (
         order.approval_status === "draft" ||
         order.approval_status === "pending_hod" ||

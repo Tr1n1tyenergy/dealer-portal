@@ -145,13 +145,23 @@ export async function assertFuelAvailableForDealerOrder(params: {
   lines: { product: "PMS" | "AGO"; quantityLitres: number }[];
   /** When rechecking at booking, ignore litres already reserved for this SO. */
   odooSaleOrderName?: string | null;
+  /** Override station→warehouse mapping (staff amendment warehouse change). */
+  warehouseKey?: LoadingWarehouseKey | string | null;
 }): Promise<void> {
   if (!odooConfigured()) return;
   const client = getOdooClient();
   if (client.mode === "mock" || !(client instanceof LiveOdooClient)) return;
 
+  const overrideKey =
+    params.warehouseKey && LOADING_WAREHOUSES[params.warehouseKey]
+      ? (params.warehouseKey as LoadingWarehouseKey)
+      : null;
   const fulfillment = params.stationCode ? fulfillmentForStation(params.stationCode) : null;
-  if (!fulfillment) {
+  const warehouseKey = overrideKey ?? fulfillment?.warehouseKey ?? null;
+  const warehouseName = overrideKey
+    ? LOADING_WAREHOUSES[overrideKey].name
+    : fulfillment?.warehouseName ?? null;
+  if (!warehouseKey || !warehouseName) {
     throw new OrderInputError(
       "This station has no loading warehouse mapping, so fuel availability cannot be checked.",
     );
@@ -165,7 +175,7 @@ export async function assertFuelAvailableForDealerOrder(params: {
   }
   if (needed.PMS <= 0 && needed.AGO <= 0) return;
 
-  const stock = await client.getFuelOnHandAtWarehouse(fulfillment.warehouseKey);
+  const stock = await client.getFuelOnHandAtWarehouse(warehouseKey);
   let pmsAvailable = stock.pmsAvailableLitres;
   let agoAvailable = stock.agoAvailableLitres;
 
@@ -178,12 +188,12 @@ export async function assertFuelAvailableForDealerOrder(params: {
   const shortages: string[] = [];
   if (needed.PMS > 0 && needed.PMS > pmsAvailable + 1e-6) {
     shortages.push(
-      `PMS: need ${formatLitresShort(needed.PMS)}, only ${formatLitresShort(pmsAvailable)} available (unreserved) at ${fulfillment.warehouseName}`,
+      `PMS: need ${formatLitresShort(needed.PMS)}, only ${formatLitresShort(pmsAvailable)} available (unreserved) at ${warehouseName}`,
     );
   }
   if (needed.AGO > 0 && needed.AGO > agoAvailable + 1e-6) {
     shortages.push(
-      `AGO: need ${formatLitresShort(needed.AGO)}, only ${formatLitresShort(agoAvailable)} available (unreserved) at ${fulfillment.warehouseName}`,
+      `AGO: need ${formatLitresShort(needed.AGO)}, only ${formatLitresShort(agoAvailable)} available (unreserved) at ${warehouseName}`,
     );
   }
   if (shortages.length) {

@@ -2,10 +2,13 @@ import { after } from "next/server";
 import { canUser, type StaffUser } from "@/lib/permissions";
 import { logActivity } from "@/lib/activity";
 import { prisma } from "@/lib/prisma";
+import { Prisma } from "@prisma/client";
 import { parseReceiptEdits } from "@/lib/orders/receipt-preview";
-import { continuePaidOrder, generatePfi, retryPaymentOdoo, reviewPayment, syncQuotation } from "@/lib/orders/service";
+import { paymentClaimKey } from "@/lib/orders/payments";
+import { continuePaidOrder, generatePfi, markOrderPaymentConfirmed, retryPaymentOdoo, reviewPayment, syncQuotation } from "@/lib/orders/service";
 import { ignoreStaleTransition } from "@/lib/orders/state-machine";
-import { paymentTotals } from "@/lib/orders/payments";
+import { computeOrderSettlement } from "@/lib/orders/financial-settlement";
+import { getCommittedAllocationCents } from "@/lib/credit/allocations";
 
 /** After reviewing a payment, staff go back to that order. Only that order's page is accepted. */
 export function reviewReturnPath(value: FormDataEntryValue | null, orderId: string): string | null {
@@ -39,9 +42,27 @@ export async function resumeBookingIfNeeded(orderId: string, actorId: string, op
       where: { id: orderId },
       include: { proforma: true, payments: true },
     });
-    if (!paid || !BOOKING_RESUME.has(paid.status)) return;
-    const totals = paymentTotals(paid.proforma?.amount ?? paid.amountDue, paid.payments);
-    if (totals.balanceCents !== 0) return;
+    if (!paid) return;
+    const allocatedCreditCents = await getCommittedAllocationCents(orderId);
+    const settlement = computeOrderSettlement({
+      pfiAmount: paid.proforma?.amount ?? paid.amountDue,
+      payments: paid.payments,
+      allocatedCreditCents,
+    });
+    if (!settlement.financiallyEligibleForBooking) return;
+    // A short receipt plus wallet credit can already cover the PFI while the
+    // review step has put the order back on Awaiting payment. Promote it, then book.
+    let status = paid.status;
+    if (status === "AWAITING_PAYMENT") {
+      const moved = await markOrderPaymentConfirmed(
+        orderId,
+        actorId,
+        "Receipted payments and customer credit cover the order"
+      );
+      if (!moved) return;
+      status = "PAYMENT_CONFIRMED";
+    }
+    if (!BOOKING_RESUME.has(status)) return;
     // A page view only finishes a booking someone else started; the Odoo note must not name the viewer.
     await continuePaidOrder(orderId, actorId, undefined, opts?.pageView ? null : actorId);
   } catch (error) {
@@ -104,6 +125,11 @@ export async function applyInternalOrderAction(
   if (action === "confirm-payment" || action === "reject-payment") {
     const note = String(formData.get("note") || "").slice(0, 300);
     const paymentId = String(formData.get("paymentId") || "");
+    const existing = await prisma.paymentRecord.findUnique({
+      where: { id: paymentId },
+      select: { kind: true },
+    });
+    if (existing?.kind === "ADVANCE") return "refused";
     let forceReceipt = false;
     let currencyId: number | undefined;
     if (action === "confirm-payment" && formData.get("receiptEdit") === "1") {
@@ -114,15 +140,25 @@ export async function applyInternalOrderAction(
         currencyId: Number(formData.get("currencyId")),
       });
       if (!edited.ok) return "invalid";
-      const saved = await prisma.paymentRecord.updateMany({
-        where: { id: paymentId, status: { in: ["SUBMITTED", "VERIFICATION"] } },
-        data: {
-          amount: edited.amount,
-          bankReference: edited.reference,
-          bankAccountNumber: edited.journal.accountNumber,
-        },
-      });
-      if (saved.count === 0) return "stale";
+      try {
+        const saved = await prisma.paymentRecord.updateMany({
+          where: { id: paymentId, kind: "ORDER", status: { in: ["SUBMITTED", "VERIFICATION"] } },
+          data: {
+            amount: edited.amount,
+            bankReference: edited.reference,
+            bankAccountNumber: edited.journal.accountNumber,
+            claimKey: paymentClaimKey({
+              method: "MANUAL",
+              bankAccountNumber: edited.journal.accountNumber,
+              bankReference: edited.reference,
+            }),
+          },
+        });
+        if (saved.count === 0) return "stale";
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return "invalid";
+        throw error;
+      }
       forceReceipt = true;
       currencyId = edited.currencyId;
     }
@@ -131,13 +167,47 @@ export async function applyInternalOrderAction(
     );
     if (result === "odoo-failed") return "odoo-failed";
     if (result === "stale" || result == null) return "stale";
-    // Receipting = post payment in Odoo. Booking (allocation + depot PDFs) continues in after()
-    // so Confirm & Receipt is no longer blocked on the old all-in-one fulfill path.
+    // Receipting = post payment in Odoo. Then credit allocate (if fully fundable) → book.
+    // Partial success: receipt kept even if credit fails; retry credit only (no second receipt).
     if (action === "confirm-payment" && result === "done") {
+      const runCreditThenBook = async () => {
+        try {
+          const { settlementForOrder, releaseOrderSurplusIfSupported, allocateCreditToOrder } =
+            await import("@/lib/credit/service");
+          const settlement = await settlementForOrder(orderId);
+          if (settlement.orderSurplusCents > 0) {
+            await releaseOrderSurplusIfSupported({
+              orderId,
+              type: "OVERPAYMENT_SURPLUS",
+              surplusCents: settlement.orderSurplusCents,
+              paymentId,
+            }).catch(() => undefined);
+          }
+          const need = Math.max(
+            0,
+            (settlement.pfiValueCents ?? 0) - settlement.receiptedCents - settlement.allocatedCreditCents
+          );
+          const allocAmount = Math.min(settlement.additionalCreditCents, need);
+          if (allocAmount > 0 && settlement.receiptedCents + settlement.allocatedCreditCents + allocAmount >= (settlement.pfiValueCents ?? Infinity)) {
+            await allocateCreditToOrder({
+              orderId,
+              amountCents: allocAmount,
+              idempotencyKey: `alloc:after-receipt:${paymentId}:${allocAmount}`,
+            });
+          }
+        } catch (err) {
+          console.error("[credit] post-receipt allocate failed; receipt kept", err);
+        }
+        await resumeBookingIfNeeded(orderId, actor.id);
+        const { revalidatePath } = await import("next/cache");
+        revalidatePath("/dealer/dashboard");
+        revalidatePath("/dealer/credit");
+        revalidatePath(`/dealer/orders/${orderId}`);
+      };
       try {
-        after(() => resumeBookingIfNeeded(orderId, actor.id));
+        after(() => runCreditThenBook());
       } catch {
-        void resumeBookingIfNeeded(orderId, actor.id);
+        void runCreditThenBook();
       }
     }
   }

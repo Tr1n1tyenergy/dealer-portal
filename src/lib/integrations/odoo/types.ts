@@ -68,8 +68,40 @@ export type OdooQuotation = {
   currency: string;
   amountTotal: string;
   status: "draft" | "sent";
+  /** Trinity custom sale.order.approval_status when available. */
+  approvalStatus?: string | null;
   lines: OdooOrderLineInput[];
   model?: string;
+};
+
+/** Draft quotation line update — preserves frozen unit prices from TRI. */
+export type UpdateDraftQuotationInput = {
+  saleOrderId: number;
+  lines: Array<{
+    product: FuelProductKind;
+    odooProductId?: number | null;
+    quantityLitres: number;
+    unitPrice: number;
+  }>;
+  trucks?: QuotationTruckInput[];
+  /**
+   * Optional loading-warehouse override (LOADING_WAREHOUSES key).
+   * When set, writes sale.order warehouse_id + source_location_id so booking
+   * / depot routing use the new terminal.
+   */
+  warehouseKey?: string | null;
+};
+
+export type PartnerPrepaymentCredit = {
+  partnerId: number;
+  /** res.partner.prepayment_available_balance — verified read from Odoo. */
+  prepaymentAvailable: string;
+  prepaymentReserved: string;
+  creditAvailable: string;
+  verifiedAt: string;
+  /** Cross-order allocation/reservation API is not yet verified for TRI writes. */
+  /** True when TRI may create credit.prepayment.ledger reservation rows. */
+  allocationSupported: boolean;
 };
 
 /** Thrown when booking is attempted before HOD quotation approval. */
@@ -168,6 +200,21 @@ export type KpcDeliveryProgressStage =
   | "INVOICE_ETIMS"
   | "PUBLISH";
 
+export type SettleInvoicedReceiptsInput = {
+  invoiceId: number;
+  paymentIds: number[];
+  saleOrderId: number;
+};
+
+export type SettleInvoicedReceiptsResult = {
+  /** How much of these receipts is now matched to the invoice. */
+  matched: number;
+  /** Wallet consumption written on this call. */
+  consumed: number;
+  invoiceResidual: number;
+  walletAvailable: number;
+};
+
 export type ProcessKpcDeliveryInput = {
   saleOrderId: number;
   pickingId?: number | null;
@@ -182,6 +229,45 @@ export interface OdooClient {
   readonly mode: "mock" | "live";
   createQuotation(input: CreateQuotationInput): Promise<OdooQuotation>;
   getQuotation(quotationId: string): Promise<OdooQuotation | null>;
+  /** Update quantities/prices/trucks on an editable draft quotation. Does not HOD-approve. */
+  updateDraftQuotation(input: UpdateDraftQuotationInput): Promise<OdooQuotation>;
+  /** Read partner prepayment/credit balances. */
+  getPartnerPrepaymentCredit(partnerId: number): Promise<PartnerPrepaymentCredit | null>;
+  /** Batch-read partner prepayment/credit balances (one Odoo round-trip). */
+  getPartnersPrepaymentCredit(partnerIds: number[]): Promise<Map<number, PartnerPrepaymentCredit>>;
+  /** Create a posted prepayment ledger reservation (cross-order credit). Optional on older mocks. */
+  createPrepaymentReservation?(input: {
+    partnerId: number;
+    amount: number;
+    saleOrderId: number;
+    sourceRef: string;
+    notes?: string;
+  }): Promise<{ ledgerId: number }>;
+  releasePrepaymentReservation?(input: {
+    partnerId: number;
+    amount: number;
+    saleOrderId?: number | null;
+    sourceRef: string;
+    notes?: string;
+  }): Promise<{ ledgerId: number }>;
+  listPartnerPrepaymentLedger?(
+    partnerId: number,
+    limit?: number
+  ): Promise<
+    Array<{
+      id: number;
+      name: string;
+      transactionType: string;
+      amount: number;
+      signedAmount: number;
+      balanceAfter: number;
+      saleOrderId: number | null;
+      paymentId: number | null;
+      sourceRef: string | null;
+      date: string | null;
+      state: string;
+    }>
+  >;
   createPaymentDraft(input: PaymentDraftInput): Promise<OdooPaymentState>;
   /** truck.driver rows (optionally filtered by id), with capacity from the assigned delivery.truck. */
   listDriverRecords(ids?: number[]): Promise<OdooDriverRecord[]>;
@@ -195,6 +281,7 @@ export interface OdooClient {
   /**
    * Confirm/book the fuel SO and pull loading order + sale order PDFs for the depot.
    * Does not print gate pass, validate the delivery, or generate invoices.
+   * Does not auto HOD-approve — quotation must already be hod_approved+.
    */
   bookFuelOrder(saleOrderId: number): Promise<BookedFuelOrder>;
   /**
@@ -202,6 +289,11 @@ export interface OdooClient {
    * gate pass, invoice, eTIMS.
    */
   processKpcDelivery(input: ProcessKpcDeliveryInput): Promise<PaidOrderFulfillment>;
+  /**
+   * Match this order's posted receipts to its invoice on Debtors, then consume
+   * that matched amount from the prepayment wallet. Idempotent.
+   */
+  settleInvoicedReceipts(input: SettleInvoicedReceiptsInput): Promise<SettleInvoicedReceiptsResult>;
   /** Gate pass PDF for a validated (done) OUT picking — used to backfill portal docs. */
   fetchGatePassPdf(pickingId: number, orderName: string): Promise<OdooOrderDocument | null>;
   /**

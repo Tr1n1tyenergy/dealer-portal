@@ -5,6 +5,7 @@ import { activeDealerNav, activePrimaryNav, DEALER_PRIMARY_NAV } from "./nav";
 describe("activeDealerNav", () => {
   const cases: [string, string | null, string | null][] = [
     ["/dealer/dashboard", null, "dashboard"],
+    ["/dealer/credit", null, "dashboard"],
     ["/dealer/orders/new", null, "place-order"],
     ["/dealer/orders", null, "orders"],
     ["/dealer/orders", "foo", "orders"],

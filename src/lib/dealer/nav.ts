@@ -24,6 +24,8 @@ export const DEALER_PRIMARY_NAV = [
 /** Which dealer nav item to highlight for a page (and the My Orders `?view=` tab). */
 export function activeDealerNav(pathname: string, view: string | null): DealerNavKey | null {
   if (pathname === "/dealer/dashboard") return "dashboard";
+  // Credit history is reached from the dashboard card — keep Dashboard highlighted.
+  if (pathname.startsWith("/dealer/credit")) return "dashboard";
   if (pathname.startsWith("/dealer/orders/new")) return "place-order";
   if (pathname === "/dealer/orders") {
     // documents / payment / deliveries are Orders sub-tabs — keep Orders highlighted

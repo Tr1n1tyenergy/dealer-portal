@@ -66,6 +66,9 @@ export function subjectForEvent(type: OrderLifecycleEventType, orderReference: s
     ORDER_AMENDED: "Order Updated",
     STOCK_EXCEPTION: "Stock Exception",
     DELIVERY_EXCEPTION: "Delivery Exception",
+    ADVANCE_PAYMENT_SUBMITTED: "Advance Payment Submitted",
+    ADVANCE_PAYMENT_RECEIPTED: "Advance Payment Receipted",
+    ADVANCE_PAYMENT_REJECTED: "Advance Payment Needs Review",
   };
   return `TRI | ${titles[type]} | ${orderReference}`;
 }

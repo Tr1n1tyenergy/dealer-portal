@@ -240,14 +240,17 @@ a.ot__crumb:hover {
 .ot__progress-step {
   display: block;
   flex: 1 1 0;
+  align-self: flex-start;
   min-width: 96px;
+  position: relative;
 }
 
 .ot__progress-rail {
   display: flex;
-  flex-direction: row;
-  align-items: flex-start;
+  flex-direction: column;
+  align-items: center;
   width: 100%;
+  position: relative;
 }
 
 .ot__progress-node {
@@ -256,8 +259,8 @@ a.ot__crumb:hover {
   align-items: center;
   text-align: center;
   gap: 0.4rem;
-  width: 96px;
-  flex: 0 0 96px;
+  width: 100%;
+  flex: none;
 }
 
 .ot__progress-dot {
@@ -275,16 +278,19 @@ a.ot__crumb:hover {
   border: 2px solid #d7e0ec;
   position: relative;
   z-index: 2;
+  box-sizing: border-box;
 }
 
 .ot__progress-line {
+  --ot-dot: 34px;
+  --ot-line: 3px;
   display: block;
-  flex: 1 1 auto;
-  height: 3px;
-  min-width: 8px;
-  margin-top: 15.5px;
-  margin-left: 0.5rem;
-  margin-right: 0.5rem;
+  position: absolute;
+  top: calc((var(--ot-dot) - var(--ot-line)) / 2);
+  left: calc(50% + (var(--ot-dot) / 2) - 1px);
+  width: calc(100% - var(--ot-dot) + 2px);
+  height: var(--ot-line);
+  margin: 0;
   background: #d7e0ec;
   border-radius: 999px;
   z-index: 1;
@@ -361,8 +367,14 @@ a.ot__crumb:hover {
   display: grid;
   grid-template-columns: minmax(0, 1.38fr) minmax(280px, 1fr);
   gap: 1.15rem;
-  align-items: start;
+  align-items: stretch;
   margin-top: 1.15rem;
+}
+
+.ot__docs-card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
 }
 
 .ot__side {
@@ -620,15 +632,25 @@ a.ot__crumb:hover {
   gap: 0.55rem;
 }
 
-.ot__doc {
+.ot .ot__doc {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 0.7rem;
-  align-items: center;
-  padding: 0.75rem 0.85rem;
+  align-items: start;
+  padding: 0.62rem 0.8rem;
   border: 1px solid var(--ot-line);
   border-radius: 12px;
   background: #f8fafc;
+}
+
+.ot__doc-icon,
+.ot .ot__doc-action {
+  margin-top: 0.15rem;
+}
+
+.ot__doc-copy {
+  min-width: 0;
+  text-align: left;
 }
 
 .ot__doc-icon {
@@ -675,10 +697,13 @@ a.ot__crumb:hover {
   color: #15803d;
 }
 
-.ot__doc-action {
+.ot .ot__doc-action {
   display: inline-flex;
   align-items: center;
+  justify-self: end;
   gap: 0.35rem;
+  width: auto;
+  min-height: 0;
   border: 0;
   background: transparent;
   color: var(--ot-blue);
@@ -688,7 +713,8 @@ a.ot__crumb:hover {
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
-  padding: 0.2rem 0;
+  padding: 0;
+  border-radius: 0;
 }
 
 .ot__doc-action:hover:not(.is-disabled) {
@@ -863,8 +889,8 @@ a.ot__crumb:hover {
   }
 
   .ot__progress-node {
-    width: 88px;
-    flex-basis: 88px;
+    width: 100%;
+    flex: none;
   }
 
   .ot__facts li {
@@ -875,15 +901,6 @@ a.ot__crumb:hover {
     grid-column: 2;
     text-align: left;
     max-width: none;
-  }
-
-  .ot__doc {
-    grid-template-columns: auto 1fr;
-  }
-
-  .ot__doc-action {
-    grid-column: 2;
-    justify-self: start;
   }
 }
 
@@ -939,7 +956,8 @@ a.ot__crumb:hover {
   gap: 0.65rem;
 }
 
-.ot__pay {
+.ot__pay,
+.ot__txn {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.85rem 1rem;
@@ -948,6 +966,7 @@ a.ot__crumb:hover {
   border: 1px solid var(--ot-line);
   border-radius: 12px;
   background: #f8fafc;
+  box-shadow: none;
 }
 
 .ot__pay-main {
@@ -1032,7 +1051,8 @@ a.ot__crumb:hover {
     min-height: 0;
   }
 
-  .ot__pay {
+  .ot__pay,
+  .ot__txn {
     grid-template-columns: 1fr;
     gap: 0.7rem;
   }
@@ -1043,6 +1063,318 @@ a.ot__crumb:hover {
     align-items: center;
     text-align: left;
     gap: 0.5rem 0.75rem;
+  }
+}
+
+/* Phase 2B — payment & credit summary (bottom). Amendment history sits on the PFI row. */
+.ot__funded-note {
+  margin: 0.65rem 0 0;
+  font-size: 0.86rem;
+  font-weight: 650;
+  color: #fff;
+  opacity: 0.92;
+}
+
+.ot__amend-inline {
+  margin: 0.28rem 0 0;
+  padding: 0;
+}
+
+.ot__amend-inline summary {
+  cursor: pointer;
+  color: var(--ot-blue);
+  font-size: 0.75rem;
+  font-weight: 700;
+  width: fit-content;
+}
+
+.ot__amend-detail {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.55rem 1rem;
+  margin: 0.55rem 0 0;
+  padding-top: 0.55rem;
+  border-top: 1px solid rgba(10, 35, 91, 0.08);
+}
+
+.ot__amend-detail div {
+  margin: 0;
+}
+
+.ot__amend-detail dt {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #64748b;
+}
+
+.ot__amend-detail dd {
+  margin: 0.15rem 0 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #0a235b;
+}
+
+.ot__settle {
+  margin-top: 1.15rem;
+}
+
+.ot__settle-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.22rem 0.65rem;
+  border-radius: 999px;
+  background: #eef2f7;
+  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 750;
+}
+
+.ot__settle-pill.is-partial {
+  background: rgba(255, 204, 0, 0.22);
+  color: #92650a;
+}
+
+.ot__settle-pill.is-ok {
+  background: rgba(22, 163, 74, 0.14);
+  color: #15803d;
+}
+
+.ot__settle-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.ot .ot__settle-cell {
+  display: grid;
+  grid-template-columns: 2.4rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.75rem;
+  min-width: 0;
+  min-height: 4.35rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid #e2eaf6;
+}
+
+.ot__settle-cell.is-blue {
+  background: #e8f0fb;
+  border-color: #d5e0f4;
+}
+
+.ot__settle-cell.is-green {
+  background: #e7f8ee;
+  border-color: #c9ebd6;
+}
+
+.ot__settle-cell.is-gold {
+  background: #fff4cc;
+  border-color: rgba(255, 204, 0, 0.7);
+}
+
+.ot__settle-ico {
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #e7eefb;
+  color: var(--ot-blue);
+}
+
+.ot__settle-cell.is-green .ot__settle-ico {
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.ot__settle-cell.is-gold .ot__settle-ico {
+  background: #fff3cc;
+  color: #c9a227;
+}
+
+.ot .ot__settle-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+  row-gap: 0.16rem;
+  min-width: 0;
+}
+
+.ot__settle-label {
+  font-size: 0.72rem;
+  font-weight: 650;
+  color: #64748b;
+  line-height: 1.2;
+}
+
+.ot__settle-amount {
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: var(--ot-ink);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.ot__settle-cell.is-green .ot__settle-amount {
+  color: #15803d;
+}
+
+.ot__settle-progress {
+  margin-top: 0.95rem;
+}
+
+.ot .ot__settle-progress-head {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.ot__settle-progress-head h3 {
+  margin: 0;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  font-size: 0.9rem;
+  font-weight: 750;
+  color: var(--ot-ink);
+  line-height: 1.2;
+}
+
+.ot__settle-pct {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: 0.9rem;
+  font-weight: 750;
+  color: var(--ot-ink);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.ot__settle-bar {
+  height: 0.45rem;
+  border-radius: 999px;
+  background: #e8eef7;
+  overflow: hidden;
+}
+
+.ot__settle-bar > span {
+  display: flex;
+  height: 100%;
+  max-width: 100%;
+}
+
+.ot__settle-bar i {
+  display: block;
+  height: 100%;
+  background: #3551a5;
+}
+
+.ot__settle-bar b {
+  display: block;
+  height: 100%;
+  background: #ffcc00;
+}
+
+.ot__settle-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1rem;
+  margin-top: 0.45rem;
+  font-size: 0.74rem;
+  color: #64748b;
+}
+
+.ot__settle-legend i {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 2px;
+  margin-right: 0.3rem;
+  vertical-align: middle;
+}
+
+.ot__settle-legend i.is-r {
+  background: #3551a5;
+}
+
+.ot__settle-legend i.is-a {
+  background: #ffcc00;
+}
+
+.ot__settle-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  margin: 0.85rem 0 0;
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  background: rgba(53, 81, 165, 0.07);
+  border: 1px solid rgba(53, 81, 165, 0.12);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--ot-ink);
+}
+
+.ot__settle-note svg {
+  flex-shrink: 0;
+  margin-top: 0.08rem;
+  color: var(--ot-blue);
+}
+
+.ot__settle-txns {
+  margin-top: 0.85rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--ot-line);
+}
+
+.ot__settle-txns summary {
+  cursor: pointer;
+  width: fit-content;
+  color: var(--ot-blue);
+  font-size: 0.82rem;
+  font-weight: 750;
+}
+
+.ot__settle-txns .ot__pays {
+  margin-top: 0.65rem;
+}
+
+/* Tracking page only: let the truck table use the card width so Capacity stays visible. */
+.ot .po-tx__table {
+  min-width: 0;
+}
+
+.ot .po-tx__table th,
+.ot .po-tx__table td {
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+.ot .po-tx__driver {
+  white-space: normal;
+}
+
+@media (max-width: 900px) {
+  .ot__settle-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .ot__settle-grid {
+    grid-template-columns: 1fr;
   }
 }
 

@@ -67,6 +67,7 @@ export const APP_MODULES: AppModuleDef[] = [
     tabs: [
       { key: "retailHome", label: "Home", levels: ["view", "act"] },
       { key: "orders", label: "Orders", levels: ["view", "act"] },
+      { key: "customerCredit", label: "Customer Credit", levels: ["view", "act"] },
       { key: "analytics", label: "Analytics", levels: ["view", "act"] },
       { key: "messaging", label: "Messages", levels: ["view", "act"] },
       { key: "support", label: "Support", levels: ["view", "act"] },

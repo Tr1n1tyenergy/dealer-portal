@@ -1,7 +1,8 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
-import { resolveOrderNotifyRecipients } from "./recipients";
+import { prisma } from "@/lib/prisma";
+import { resolveDealerNotifyRecipients, resolveOrderNotifyRecipients } from "./recipients";
 import { renderLifecycleEmail } from "./templates";
-import type { EmitOrderLifecycleInput } from "./types";
+import type { EmitOrderLifecycleInput, LifecyclePayload, OrderLifecycleEventType } from "./types";
 import { scheduleOrderNotificationDrain } from "./drain";
 
 type Tx = Prisma.TransactionClient;
@@ -100,5 +101,75 @@ export async function emitOrderLifecycleEvent(
       }
     }
     throw error;
+  }
+}
+
+/** Advance-payment notices use the same outbox, with no order attached. */
+export async function emitAdvancePaymentEvent(input: {
+  dealerOrganizationId: string;
+  type: Extract<
+    OrderLifecycleEventType,
+    "ADVANCE_PAYMENT_SUBMITTED" | "ADVANCE_PAYMENT_RECEIPTED" | "ADVANCE_PAYMENT_REJECTED"
+  >;
+  idempotencyKey: string;
+  reference: string;
+  dealerName: string;
+  stationName: string;
+  amount: string;
+  bankReference?: string | null;
+  note?: string | null;
+  paymentId?: string | null;
+}): Promise<void> {
+  const payload: LifecyclePayload = {
+    orderReference: input.reference,
+    dealerName: input.dealerName,
+    stationName: input.stationName,
+    paymentAmount: input.amount,
+    bankReference: input.bankReference ?? null,
+    paymentMethod: "Manual",
+    note: input.note ?? null,
+    occurredAt: new Date().toISOString(),
+  };
+  const existing = await prisma.orderLifecycleEvent.findUnique({
+    where: { idempotencyKey: input.idempotencyKey },
+    select: { id: true },
+  });
+  if (existing) return;
+
+  const { recipients } = await resolveDealerNotifyRecipients(prisma, input.dealerOrganizationId);
+  try {
+    await prisma.orderLifecycleEvent.create({
+      data: {
+        orderId: null,
+        type: input.type,
+        idempotencyKey: input.idempotencyKey,
+        paymentId: input.paymentId ?? null,
+        source: "advance-payment",
+        payloadJson: JSON.stringify(payload),
+        deliveries: {
+          create: recipients.map((r) => {
+            const rendered = renderLifecycleEmail({
+              type: input.type,
+              orderId: null,
+              payload,
+              kind: r.kind,
+            });
+            return {
+              recipientEmail: r.email,
+              recipientKind: r.kind,
+              templateKey: rendered.templateKey,
+              subject: rendered.subject,
+              status: "QUEUED",
+              attempts: 0,
+              nextAttemptAt: new Date(),
+            };
+          }),
+        },
+      },
+    });
+    scheduleOrderNotificationDrain();
+  } catch (error) {
+    if ((error as { code?: string }).code === "P2002") return;
+    console.error("[advance] could not queue notice", input.idempotencyKey, error);
   }
 }

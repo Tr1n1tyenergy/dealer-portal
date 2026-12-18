@@ -826,9 +826,9 @@
 /* Detail page: full-width rail, nodes centered in equal columns (not left-clustered) */
 .so-progress--detail {
   margin: 0 !important;
-  padding: 0.55rem 0.35rem 0.65rem !important;
+  padding: 0.35rem 0.25rem 0.4rem !important;
   flex: 1 1 auto;
-  align-items: center;
+  align-items: flex-start !important;
   width: 100%;
   box-sizing: border-box;
   min-height: 0;
@@ -849,29 +849,29 @@
   width: 100% !important;
   flex: none !important;
   max-width: none !important;
-  gap: 0.35rem !important;
+  gap: 0.22rem !important;
   position: relative;
   z-index: 2;
 }
 .so-progress--detail .so-progress__dot {
-  width: 2rem !important;
-  height: 2rem !important;
-  font-size: var(--tri-font-xs, 0.74rem) !important;
+  width: 1.7rem !important;
+  height: 1.7rem !important;
+  font-size: var(--tri-font-xs, 0.68rem) !important;
   font-weight: 750;
   border-width: 1.5px;
 }
 .so-progress--detail .so-progress__dot svg {
-  width: 0.95rem;
-  height: 0.95rem;
+  width: 0.85rem;
+  height: 0.85rem;
 }
 .so-progress--detail .so-progress__label {
-  font-size: var(--tri-font-xs, 0.7rem) !important;
-  max-width: 4.85rem !important;
+  font-size: var(--tri-font-xs, 0.66rem) !important;
+  max-width: 4.6rem !important;
   font-weight: 650 !important;
-  line-height: 1.2 !important;
+  line-height: 1.15 !important;
 }
 .so-progress--detail .so-progress__note {
-  font-size: var(--tri-font-xs, 0.62rem) !important;
+  font-size: var(--tri-font-xs, 0.58rem) !important;
   font-weight: 600;
 }
 .so-progress--detail .so-progress__step.is-pending .so-progress__label,
@@ -889,33 +889,36 @@
   font-weight: 750 !important;
 }
 .so-progress--detail .so-progress__line {
-  /* Span center→center of next step, but stop short of each circle (premium gap). */
-  --so-dot-r: 1rem;
-  --so-line-gap: 0.42rem;
+  /* Same horizontal center as the 1.7rem circle, tucked under both rims. */
+  --so-dot: 1.7rem;
+  --so-line: 0.14rem;
   position: absolute !important;
-  top: calc(1rem - 0.09rem);
-  left: calc(50% + var(--so-dot-r) + var(--so-line-gap));
-  right: auto;
-  width: calc(100% - (2 * var(--so-dot-r)) - (2 * var(--so-line-gap))) !important;
+  top: calc((var(--so-dot) - var(--so-line)) / 2) !important;
+  left: calc(50% + (var(--so-dot) / 2) - 1px) !important;
+  right: auto !important;
+  width: calc(100% - var(--so-dot) + 2px) !important;
   margin: 0 !important;
   flex: none !important;
   min-width: 0 !important;
-  height: 0.16rem !important;
+  height: var(--so-line) !important;
   z-index: 1;
 }
 .so-progress.is-stopped { opacity: 0.45; }
 .so-progress__step {
   display: block;
   flex: 1 1 0;
+  align-self: flex-start;
   min-width: 4.6rem;
   margin: 0;
   padding: 0;
+  position: relative;
 }
 .so-progress__rail {
   display: flex;
-  flex-direction: row;
-  align-items: flex-start;
+  flex-direction: column;
+  align-items: center;
   width: 100%;
+  position: relative;
 }
 .so-progress__node {
   display: flex;
@@ -923,8 +926,8 @@
   align-items: center;
   text-align: center;
   gap: 0.3rem;
-  width: 4.6rem;
-  flex: 0 0 4.6rem;
+  width: 100%;
+  flex: none;
 }
 .so-progress__dot {
   width: 1.9rem;
@@ -944,13 +947,15 @@
   box-sizing: border-box;
 }
 .so-progress__line {
+  --so-dot: 1.9rem;
+  --so-line: 0.16rem;
   display: block;
-  flex: 1 1 auto;
-  height: 0.1875rem;
-  min-width: 0.25rem;
-  margin-top: 0.85rem;
-  margin-left: 0.45rem;
-  margin-right: 0.45rem;
+  position: absolute;
+  top: calc((var(--so-dot) - var(--so-line)) / 2);
+  left: calc(50% + (var(--so-dot) / 2) - 1px);
+  width: calc(100% - var(--so-dot) + 2px);
+  height: var(--so-line);
+  margin: 0;
   background: #d7e0ec;
   border-radius: 999px;
   z-index: 1;
@@ -1121,24 +1126,57 @@
 }
 .sod-track-card,
 .sod-actions-card {
-  border-radius: 1.05rem;
-  box-shadow: 0 0.55rem 1.45rem rgba(22, 41, 78, 0.07);
+  border-radius: 0.95rem;
+  box-shadow: 0 0.4rem 1.1rem rgba(22, 41, 78, 0.06);
   border: 1px solid rgba(221, 229, 241, 0.95);
 }
+/* Tracker stays one line and sits in the vertical middle of the card beside Staff Actions. */
+.sod-track-card > .so-progress--detail {
+  flex: 0 0 auto !important;
+  margin-top: auto !important;
+  margin-bottom: auto !important;
+  align-items: flex-start !important;
+  padding: 0.7rem 0.4rem 0.85rem !important;
+}
+.sod-track-card .so-progress--detail .so-progress__node {
+  gap: 0.34rem !important;
+}
+.sod-track-card .so-progress--detail .so-progress__dot {
+  width: 2.15rem !important;
+  height: 2.15rem !important;
+  font-size: var(--tri-font-sm, 0.82rem) !important;
+}
+.sod-track-card .so-progress--detail .so-progress__dot svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+.sod-track-card .so-progress--detail .so-progress__label {
+  font-size: var(--tri-font-sm, 0.82rem) !important;
+  max-width: 5.6rem !important;
+  line-height: 1.2 !important;
+}
+.sod-track-card .so-progress--detail .so-progress__note {
+  font-size: var(--tri-font-xs, 0.72rem) !important;
+}
+.sod-track-card .so-progress--detail .so-progress__line {
+  --so-dot: 2.15rem;
+  --so-line: 0.16rem;
+}
+
 .sod-track-card > .so-card__head,
 .sod-actions-card > .so-card__head {
-  padding: 0.8rem 1.05rem !important;
-  font-size: var(--tri-font-body, 0.95rem) !important;
+  padding: 0.55rem 0.8rem !important;
+  font-size: var(--tri-font-sm, 0.88rem) !important;
   font-weight: 750;
-  gap: 0.55rem;
+  gap: 0.45rem;
   flex: none;
   color: var(--so-navy);
 }
 .sod-track-card > .so-card__head .so-ico,
 .sod-actions-card > .so-card__head .so-ico {
-  width: 1.85rem;
-  height: 1.85rem;
-  border-radius: 0.5rem;
+  width: 1.55rem;
+  height: 1.55rem;
+  border-radius: 0.45rem;
   background: rgba(53, 81, 165, 0.1);
   color: var(--so-blue);
 }
@@ -1148,17 +1186,17 @@
   border: 1px solid #f3e3a2;
   color: #8a6d00 !important;
   border-radius: 999px;
-  font-size: var(--tri-font-xs, 0.68rem) !important;
+  font-size: var(--tri-font-xs, 0.62rem) !important;
   font-weight: 750;
-  padding: 0.22rem 0.65rem !important;
+  padding: 0.16rem 0.55rem !important;
   text-decoration: none;
   cursor: default;
 }
 
 .sod-actions {
   display: grid;
-  gap: 0.55rem;
-  padding: 0.65rem 0.7rem 0.7rem !important;
+  gap: 0.4rem;
+  padding: 0.4rem 0.5rem 0.5rem !important;
   flex: 1 1 auto;
   align-content: start;
   min-height: 0;
@@ -1170,16 +1208,16 @@
 }
 .sod-action {
   border: 1px solid var(--so-line);
-  border-radius: 0.625rem;
-  padding: 0.5rem 0.6rem;
+  border-radius: 0.65rem;
+  padding: 0.45rem 0.55rem;
   display: flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.5rem;
   background: #fff;
   box-sizing: border-box;
 }
 .sod-action--ready {
-  border-color: #f1dd9a;
+  border-color: #f0d56a;
   background: #fff8df;
 }
 .sod-action--locked {
@@ -1194,15 +1232,15 @@
   min-width: 0;
 }
 .sod-action__ico {
-  width: 1.85rem;
-  height: 1.85rem;
-  border-radius: 0.5rem;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
   color: #8a6d00;
-  background: rgba(255, 204, 0, 0.28);
+  background: rgba(255, 204, 0, 0.42);
 }
 .sod-action--locked .sod-action__ico {
   color: #7d90a8;
@@ -1212,7 +1250,97 @@
   color: var(--so-blue);
   background: rgba(53, 81, 165, 0.1);
 }
+.sod-action--gated {
+  border-color: #f0d56a;
+  background: #fffdf6;
+}
 .sod-action__copy { flex: 1; min-width: 0; }
+
+/* Compact HOD / booking gate — pale yellow, single tight block. */
+.sod-book-gate {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  width: 100%;
+  margin: 0;
+  padding: 0.45rem 0.55rem;
+  border-radius: 0.55rem;
+  border: 1px solid rgba(255, 204, 0, 0.5);
+  background: #fff8df;
+  color: #31445f;
+  box-sizing: border-box;
+}
+.sod-book-gate--error {
+  border-color: #f5c2c2;
+  background: #fef2f2;
+  color: #7f1d1d;
+}
+.sod-book-gate__mark {
+  flex: none;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 0.4rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffcc00;
+  color: #0a235b;
+  margin-top: 0.05rem;
+}
+.sod-book-gate--error .sod-book-gate__mark {
+  background: #fecaca;
+  color: #9b1c1c;
+}
+.sod-book-gate__body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.15rem;
+}
+.sod-book-gate__topline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.55rem;
+}
+.sod-book-gate__title {
+  font-size: var(--tri-font-xs, 0.78rem);
+  font-weight: 750;
+  color: #0a235b;
+  letter-spacing: -0.01em;
+}
+.sod-book-gate--error .sod-book-gate__title {
+  color: #9b1c1c;
+}
+.sod-book-gate__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: var(--tri-font-xs, 0.68rem);
+  font-weight: 700;
+  color: #3551a5;
+  font-variant-numeric: tabular-nums;
+}
+.sod-book-gate__detail {
+  margin: 0;
+  font-size: var(--tri-font-xs, 0.68rem);
+  line-height: 1.3;
+  font-weight: 500;
+  color: #445572;
+}
+.sod-book-gate--error .sod-book-gate__detail {
+  color: #7f1d1d;
+}
+.sod-book-gate__status {
+  text-transform: capitalize;
+}
+.so-btn--compact {
+  padding: 0.38rem 0.75rem;
+  font-size: var(--tri-font-xs, 0.78rem);
+  border-radius: 0.5rem;
+  width: 100%;
+  justify-content: center;
+}
 .sod-action__running {
   flex: 0 0 9.5rem;
   margin: 0;
@@ -1228,24 +1356,26 @@
   font-size: var(--tri-font-sm, 0.84rem);
 }
 .sod-action__title {
-  font-weight: 750;
-  font-size: var(--tri-font-sm, 0.84rem);
+  font-weight: 700;
+  font-size: var(--tri-font-sm, 0.9rem);
   display: block;
   color: var(--so-navy);
-  line-height: 1.2;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
 }
 .sod-action--locked .sod-action__title { color: #31445f; }
 .sod-action__go {
   margin-left: 0;
   flex: none;
-  width: 1.55rem;
-  height: 1.55rem;
+  width: 1.75rem;
+  height: 1.75rem;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: var(--so-gold);
-  color: #231a00;
+  color: #0a235b;
+  box-shadow: 0 1px 2px rgba(10, 35, 91, 0.12);
   box-sizing: border-box;
 }
 .sod-action--locked .sod-action__go {
@@ -1255,7 +1385,14 @@
   background: #e4ebf3;
   color: #8aa0b8;
 }
-.sod-action__sub { display: block; font-size: var(--tri-font-xs, 0.7rem); color: var(--so-muted); line-height: 1.3; margin-top: 0.12rem; }
+.sod-action__sub {
+  display: block;
+  font-size: var(--tri-font-xs, 0.72rem);
+  font-weight: 500;
+  color: var(--so-muted);
+  line-height: 1.35;
+  margin-top: 0.15rem;
+}
 .sod-action--locked .sod-action__sub { color: #6d7f96; }
 /* Placeholder cards that lead somewhere (this order's payment summary, the depot queue). */
 .sod-action--link {
@@ -1277,7 +1414,13 @@
 .sod-action:has(form) {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 0.4rem;
+  gap: 0.35rem;
+}
+.sod-action--release .sod-action__lead {
+  align-items: center;
+}
+.sod-action--release .sod-action__title {
+  font-size: var(--tri-font-sm, 0.84rem);
 }
 .sod-action:has(form) .sod-action__title {
   display: flex;
@@ -1693,35 +1836,49 @@ a.sod-paycard__review { text-decoration: none; color: #1c1600; }
   box-sizing: border-box;
 }
 
-.sod-pay-card .sod-summary {
+.sod-pay-card .sod-summary,
+.sod-pay-card .sod-summary--row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   width: 100%;
   box-sizing: border-box;
-  align-items: stretch;
+  align-items: start;
   gap: 0;
-  padding: var(--tri-space-sm, 0.875rem) 0;
+  padding: var(--tri-space-sm, 0.875rem) 0 var(--tri-space-xs, 0.5rem);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 .sod-pay-card .sod-summary__cell {
-  min-width: 0;
+  min-width: 7.5rem;
   width: 100%;
   box-sizing: border-box;
-  padding: 0 var(--tri-space-md, 1.25rem);
+  padding: 0 var(--tri-space-md, 1.1rem);
   border-left: 1px solid var(--so-line);
+  text-align: left;
 }
-.sod-pay-card .sod-summary__cell:first-of-type { border-left: 0; }
+.sod-pay-card .sod-summary__cell:first-of-type {
+  border-left: 0;
+  padding-left: var(--tri-space-md, 1.1rem);
+}
 .sod-pay-card .sod-summary__label {
-  font-size: var(--tri-font-xs, 0.74rem);
+  font-size: var(--tri-font-xs, 0.68rem);
   color: var(--so-muted);
   font-weight: 650;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  text-align: left;
 }
 .sod-pay-card .sod-summary__value {
-  font-size: var(--tri-font-lg, 1.25rem);
+  margin-top: 0.2rem;
+  font-size: var(--tri-font-md, 1.05rem);
   font-weight: 750;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
+  color: var(--so-navy);
+  line-height: 1.25;
+  text-align: left;
+  overflow-wrap: anywhere;
 }
 
 .sod-activity-card .so-card__head { flex: none; }
@@ -1767,13 +1924,10 @@ a.sod-paycard__review { text-decoration: none; color: #1c1600; }
   .so-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: -36px; }
   .so-track__label { font-size: var(--tri-font-xs, 0.55rem); }
   .so-track--big .so-track__label { font-size: var(--tri-font-xs, 0.64rem); }
-  .sod-pay-card .sod-summary { grid-template-columns: 1fr; }
-  .sod-pay-card .sod-summary__cell {
-    border-left: 0;
-    border-top: 1px solid var(--so-line);
-    padding: 0.65rem 0.75rem;
+  .sod-pay-card .sod-summary,
+  .sod-pay-card .sod-summary--row {
+    grid-template-columns: repeat(6, minmax(7.5rem, 1fr));
   }
-  .sod-pay-card .sod-summary__cell:first-of-type { border-top: 0; }
   .so-preview__actions { grid-template-columns: 1fr; }
   .sod-paycard__facts { grid-template-columns: 1fr; gap: 0.45rem; }
   .sod-paycard__fact { padding: 0; }
@@ -1840,6 +1994,24 @@ a.sod-paycard__review { text-decoration: none; color: #1c1600; }
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.7rem;
+}
+.spr-pay-amount {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 0.75rem;
+  align-items: center;
+  width: 100%;
+  border: 1px solid #e6edf6;
+  border-radius: 0.85rem;
+  background: #fff;
+  padding: 0.85rem 1rem;
+}
+.spr-pay-amount .spr-kpi__ico { grid-row: 1 / span 2; }
+.spr-pay-amount strong {
+  font-size: var(--tri-font-title, 1.25rem);
+  font-weight: 800;
+  color: var(--so-navy, #0a235b);
 }
 .spr-kpi {
   display: grid;

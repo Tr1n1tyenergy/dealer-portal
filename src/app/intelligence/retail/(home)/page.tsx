@@ -20,6 +20,7 @@ import {
   nextEpraEffectiveAt,
   nairobiTodayStart,
   paymentTasks,
+  confirmedPaymentActivity,
   nairobiYesterdayStart,
   pctChange,
   relativeTimeLabel,
@@ -52,6 +53,7 @@ export default async function StaffHomePage() {
     transitByProduct,
     waitingOrders,
     waitingPaymentOrders,
+    waitingAdvances,
     stationCount,
     closedYesterdayGroups,
     recentHistory,
@@ -66,17 +68,19 @@ export default async function StaffHomePage() {
         updatedAt: { lt: todayStart },
       },
     }),
-    // Raw SQL on purpose. The live client still treats orderId as required, so a
-    // payment with a null order id crashes findMany before any JavaScript guard.
-    prisma.$queryRaw<Array<{ status: "CONFIRMED"; amount: string; paymentDate: Date | null; createdAt: Date }>>`
-      SELECT status::text AS status, amount, "paymentDate", "createdAt"
-      FROM "PaymentRecord"
-      WHERE status = 'CONFIRMED'::"PaymentState"
-        AND (
-          ("paymentDate" >= ${todayStart} AND "paymentDate" < ${tomorrowStart})
-          OR ("paymentDate" IS NULL AND "createdAt" >= ${todayStart} AND "createdAt" < ${tomorrowStart})
-        )
-    `,
+    prisma.paymentRecord.findMany({
+      where: {
+        status: "CONFIRMED",
+        OR: [
+          { paymentDate: { gte: todayStart, lt: tomorrowStart } },
+          {
+            paymentDate: null,
+            createdAt: { gte: todayStart, lt: tomorrowStart },
+          },
+        ],
+      },
+      select: { status: true, amount: true, paymentDate: true, createdAt: true },
+    }),
     prisma.dealerOrder.count({ where: { status: { in: IN_TRANSIT_STATUSES } } }),
     prisma.dealerOrderLine.groupBy({
       by: ["product"],
@@ -94,16 +98,30 @@ export default async function StaffHomePage() {
       orderBy: { updatedAt: "asc" },
     }),
     prisma.dealerOrder.findMany({
-      where: { payments: { some: { status: { in: ["SUBMITTED", "VERIFICATION"] } } } },
+      where: { payments: { some: { status: { in: ["SUBMITTED", "VERIFICATION"] }, kind: "ORDER" } } },
       select: {
         id: true,
         reference: true,
         dealerOrganization: { select: { name: true } },
         payments: {
-          where: { status: { in: ["SUBMITTED", "VERIFICATION"] } },
+          where: { status: { in: ["SUBMITTED", "VERIFICATION"] }, kind: "ORDER" },
           orderBy: { createdAt: "asc" },
           select: { amount: true, method: true, bankAccountNumber: true, odooState: true, odooError: true, createdAt: true },
         },
+      },
+    }),
+    prisma.paymentRecord.findMany({
+      where: { kind: "ADVANCE", orderId: null, status: { in: ["SUBMITTED", "VERIFICATION"] } },
+      select: {
+        id: true,
+        reference: true,
+        amount: true,
+        method: true,
+        bankAccountNumber: true,
+        odooState: true,
+        odooError: true,
+        createdAt: true,
+        dealerOrganization: { select: { name: true } },
       },
     }),
     prisma.station.count(),
@@ -131,15 +149,21 @@ export default async function StaffHomePage() {
         },
       },
     }),
-    prisma.$queryRaw<Array<{ id: string; createdAt: Date; reference: string; dealerName: string }>>`
-      SELECT p.id, p."createdAt", o.reference, org.name AS "dealerName"
-      FROM "PaymentRecord" p
-      INNER JOIN "DealerOrder" o ON o.id = p."orderId"
-      INNER JOIN "DealerOrganization" org ON org.id = o."dealerOrganizationId"
-      WHERE p.status = 'CONFIRMED'::"PaymentState"
-      ORDER BY p."createdAt" DESC
-      LIMIT 8
-    `,
+    prisma.paymentRecord.findMany({
+      where: { status: "CONFIRMED" },
+      take: 8,
+      orderBy: { createdAt: "desc" },
+      include: {
+        order: {
+          select: {
+            id: true,
+            reference: true,
+            dealerOrganization: { select: { name: true } },
+          },
+        },
+        dealerOrganization: { select: { name: true } },
+      },
+    }),
     prisma.stockSaleReport.findMany({
       where: { status: "CLOSED" },
       take: 8,
@@ -255,10 +279,21 @@ export default async function StaffHomePage() {
 
   // Only surface tasks that have real outstanding work — never pad with mockup rows.
   const tasks: StaffHomeTask[] = [];
-  // One Needs Action row per order with payments waiting, linking straight to that order.
+  // One Needs Action row per order payment and per advance, each opening its receipt page.
   tasks.push(
     ...paymentTasks(
-      waitingPaymentOrders.map((o) => ({ id: o.id, reference: o.reference, dealerName: o.dealerOrganization.name, payments: o.payments }))
+      waitingPaymentOrders.map((o) => ({ id: o.id, reference: o.reference, dealerName: o.dealerOrganization.name, payments: o.payments })),
+      waitingAdvances.map((p) => ({
+        id: p.id,
+        reference: p.reference ?? "Advance payment",
+        dealerName: p.dealerOrganization?.name ?? "Dealer",
+        amount: p.amount,
+        method: p.method,
+        bankAccountNumber: p.bankAccountNumber,
+        odooState: p.odooState,
+        odooError: p.odooError,
+        createdAt: p.createdAt,
+      }))
     )
   );
   if (missingCount > 0) {
@@ -296,12 +331,10 @@ export default async function StaffHomePage() {
   const feed: FeedItem[] = [];
 
   for (const p of recentPayments) {
+    const activity = confirmedPaymentActivity(p);
     feed.push({
-      id: `pay-${p.id}`,
-      at: p.createdAt,
-      text: `${p.dealerName} has just paid for ${p.reference}`,
-      timeLabel: relativeTimeLabel(p.createdAt, now),
-      href: `/intelligence/retail/orders?q=${encodeURIComponent(p.reference)}`,
+      ...activity,
+      timeLabel: relativeTimeLabel(activity.at, now),
       tone: "ok",
       icon: "check",
     });

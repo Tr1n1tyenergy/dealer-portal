@@ -11,6 +11,8 @@
   min-height: 100dvh;
   background: var(--sp-bg);
   color: var(--sp-navy);
+  /* Skeleton/short pages must not widen the header when the scrollbar vanishes. */
+  scrollbar-gutter: stable;
 }
 
 .sp-header {

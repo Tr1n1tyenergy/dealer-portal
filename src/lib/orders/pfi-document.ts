@@ -1,9 +1,23 @@
 import { prisma } from "@/lib/prisma";
 import { PFI_SIGNATORIES } from "@/lib/company/pfi-settings";
+import { warehouseKeyForDepotCode } from "@/lib/depots/catalog";
 import { dealerUnitPriceForStation } from "@/lib/integrations/odoo/dealer-prices";
-import { fulfillmentForStation } from "@/lib/integrations/odoo/quotation-contract";
+import { fulfillmentForStation, LOADING_WAREHOUSES } from "@/lib/integrations/odoo/quotation-contract";
 import { pfiTotals, PFI_VAT_RATE, type PfiLineInput } from "@/lib/orders/pfi-totals";
 import type { PfiDocument } from "@/lib/orders/pfi-pdf";
+
+/** Prefer the order's assigned depot warehouse (e.g. after amendment); else station map. */
+function sourceLocationForOrder(order: {
+  depot: { code: string } | null;
+  station: { code: string | null };
+}): string {
+  const fromDepot = order.depot?.code ? warehouseKeyForDepotCode(order.depot.code) : null;
+  if (fromDepot && LOADING_WAREHOUSES[fromDepot]) {
+    return LOADING_WAREHOUSES[fromDepot].sourceLocation.name;
+  }
+  const stationCode = order.station.code ?? null;
+  return (stationCode && fulfillmentForStation(stationCode)?.sourceLocationName) || "—";
+}
 
 /**
  * Gather what the PFI PDF prints, from the frozen PFI and its order. A PFI issued before prices
@@ -14,7 +28,7 @@ export async function loadPfiDocument(
 ): Promise<{ document: PfiDocument; dealerOrganizationId: string } | null> {
   const order = await prisma.dealerOrder.findUnique({
     where: { id: orderId },
-    include: { proforma: true, lines: true, station: true, dealerOrganization: true },
+    include: { proforma: true, lines: true, station: true, dealerOrganization: true, depot: true },
   });
   if (!order?.proforma) return null;
   const pfi = order.proforma;
@@ -45,7 +59,7 @@ export async function loadPfiDocument(
       customerName: order.dealerOrganization.name,
       customerId: partnerId != null ? String(partnerId) : order.dealerOrganization.code,
       addressLines: [order.station.name, "Kenya"],
-      sourceLocation: (stationCode && fulfillmentForStation(stationCode)?.sourceLocationName) || "—",
+      sourceLocation: sourceLocationForOrder(order),
       // The frozen figures win; lines are recomputed only to list them.
       totals: pfi.subtotal && pfi.vatAmount
         ? { ...totals, subtotal: pfi.subtotal, vat: pfi.vatAmount, total: pfi.amount }

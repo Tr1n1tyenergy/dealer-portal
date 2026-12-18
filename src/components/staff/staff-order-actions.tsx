@@ -1,7 +1,10 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, FileText, Landmark, Lock, RefreshCw, Truck } from "lucide-react";
+import { ArrowRight, FileText, Landmark, Lock, RefreshCw, ShieldAlert, Truck } from "lucide-react";
 import { internalOrderAction } from "@/lib/orders/actions";
+import { parseBookingBlocker } from "@/lib/orders/booking-blocker";
 import { PendingSubmit } from "@/components/staff/pending-submit";
+import "@/app/intelligence/retail/staff-payment-confirm.css";
 
 export type StaffWaitingPayment = {
   id: string;
@@ -34,6 +37,8 @@ export type StaffOrderActionsProps = {
   syncError: string | null;
   pfiAction: "generate" | "finish" | null;
   showDepotNote: boolean;
+  /** Mockup 01 — Edit Order action (client panel). */
+  editOrder?: ReactNode;
 };
 
 export function StaffOrderActions({
@@ -49,10 +54,15 @@ export function StaffOrderActions({
   syncError,
   pfiAction,
   showDepotNote,
+  editOrder,
 }: StaffOrderActionsProps) {
+  const bookingBlocker = parseBookingBlocker(bookingError);
+
   return (
     <div className="sod-actions">
       {!mayAct ? <p className="so-preview__hint">Your role can view this order but not act on it.</p> : null}
+
+      {editOrder}
 
       {showSync ? (
         <div className="sod-action sod-action--ready">
@@ -118,7 +128,7 @@ export function StaffOrderActions({
                 <Link
                   href={`/intelligence/retail/orders/${orderId}/payment?payment=${payment.id}`}
                   className="sod-paycard__review"
-                  aria-label={`Review payment of ${payment.amountLabel}`}
+                  aria-label={payment.amountLabel ? `Review payment of ${payment.amountLabel}` : "Review payment"}
                 >
                   Review payment
                   <ArrowRight size={14} strokeWidth={2.4} aria-hidden />
@@ -165,16 +175,17 @@ export function StaffOrderActions({
       ) : null}
 
       {bookingReady ? (
-        <div className="sod-action sod-action--ready sod-action--release">
+        <div
+          className={`sod-action sod-action--ready sod-action--release${
+            bookingBlocker?.kind === "hod" ? " sod-action--gated" : ""
+          }`}
+        >
           <div className="sod-action__lead">
             <span className="sod-action__ico" aria-hidden>
-              <Truck size={16} strokeWidth={1.75} />
+              <Truck size={15} strokeWidth={1.75} />
             </span>
             <span className="sod-action__copy">
               <span className="sod-action__title">Book order</span>
-              <span className="sod-action__sub">
-                Books the paid order in Odoo and sends the loading order and sales order to the depot. Gate pass, invoice and eTIMS follow after the depot validates delivery.
-              </span>
             </span>
           </div>
           {bookingStartedLabel ? (
@@ -184,12 +195,46 @@ export function StaffOrderActions({
             </p>
           ) : (
             <>
-              {bookingError ? <p className="sod-paycard__alert">{bookingError}</p> : null}
+              {bookingBlocker?.kind === "hod" ? (
+                <aside className="sod-book-gate" role="status">
+                  <span className="sod-book-gate__mark" aria-hidden>
+                    <ShieldAlert size={13} strokeWidth={2.2} />
+                  </span>
+                  <div className="sod-book-gate__body">
+                    <div className="sod-book-gate__topline">
+                      <strong className="sod-book-gate__title">HOD approval required</strong>
+                      {bookingBlocker.quotation ? (
+                        <span className="sod-book-gate__meta">
+                          {bookingBlocker.quotation}
+                          <span aria-hidden>·</span>
+                          <span className="sod-book-gate__status">{bookingBlocker.status || "draft"}</span>
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="sod-book-gate__detail">
+                      Approve the quotation in Odoo, then retry booking. Receipted funds are retained.
+                    </p>
+                  </div>
+                </aside>
+              ) : bookingBlocker ? (
+                <aside className="sod-book-gate sod-book-gate--error" role="alert">
+                  <span className="sod-book-gate__mark" aria-hidden>
+                    <ShieldAlert size={13} strokeWidth={2.2} />
+                  </span>
+                  <div className="sod-book-gate__body">
+                    <strong className="sod-book-gate__title">{bookingBlocker.title}</strong>
+                    <p className="sod-book-gate__detail">{bookingBlocker.detail}</p>
+                  </div>
+                </aside>
+              ) : null}
               <form action={internalOrderAction}>
                 <input type="hidden" name="orderId" value={orderId} />
                 <input type="hidden" name="action" value="continue-booking" />
-                <PendingSubmit className="so-btn so-btn--blue" pendingLabel="Booking in Odoo…">
-                  Book order
+                <PendingSubmit
+                  className={`so-btn so-btn--compact ${bookingBlocker ? "so-btn--gold" : "so-btn--blue"}`}
+                  pendingLabel="Booking in Odoo…"
+                >
+                  {bookingBlocker ? "Retry booking" : "Book order"}
                 </PendingSubmit>
               </form>
             </>

@@ -23,10 +23,22 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { PendingSubmit } from "@/components/staff/pending-submit";
+import { advancePaymentReviewAction } from "@/lib/orders/advance-actions";
 import { internalOrderAction } from "@/lib/orders/actions";
 import { parseReceiptEdits, type ReceiptJournal } from "@/lib/orders/receipt-preview";
 
 export type ReceiptCurrency = { id: number; code: string };
+
+export type PaymentReviewCreditProps = {
+  status: "verified" | "unavailable" | "unverified";
+  availableLabel: string;
+  reservedLabel: string;
+  allocatedLabel: string;
+  outstandingLabel: string;
+  suggestedAllocationLabel: string;
+  fullyFundableWithCredit: boolean;
+  message: string | null;
+};
 
 const ICONS: Record<string, LucideIcon> = {
   "Internal Transfer": ArrowLeftRight,
@@ -79,6 +91,10 @@ export function PaymentReviewEditor({
   issues,
   dateNote,
   mappingNote,
+  credit = null,
+  embed = false,
+  context = "order",
+  submittedAmount = null,
 }: {
   orderId: string;
   paymentId: string;
@@ -106,7 +122,16 @@ export function PaymentReviewEditor({
   issues: string[];
   dateNote: string;
   mappingNote: string;
+  credit?: PaymentReviewCreditProps | null;
+  embed?: boolean;
+  context?: "order" | "advance";
+  /** Original dealer-submitted amount, when staff have corrected the receipt amount. */
+  submittedAmount?: string | null;
 }) {
+  const advance = context === "advance";
+  const reviewAction = advance ? advancePaymentReviewAction : internalOrderAction;
+  const confirmAction = advance ? "confirm-advance-payment" : "confirm-payment";
+  const rejectAction = advance ? "reject-advance-payment" : "reject-payment";
   const [draftAmount, setDraftAmount] = useState(() => sanitizeNumericText(amount, true));
   const [draftReference, setDraftReference] = useState(bankReference);
   const [draftJournalId, setDraftJournalId] = useState(journalId);
@@ -127,22 +152,40 @@ export function PaymentReviewEditor({
   const amountLabel = money ? (currency?.code === "KES" ? `KES ${money.text}` : `${currency?.code ?? ""} ${money.text}`) : draftAmount || "—";
   const postReady = automatic && edited.ok && customerLinked;
 
+  const creditTone =
+    credit == null
+      ? "is-bad"
+      : credit.status !== "verified"
+        ? "is-bad"
+        : credit.fullyFundableWithCredit
+          ? "is-ok"
+          : "is-warn";
+
   return (
     <>
+      {advance ? (
+        <article className="spr-pay-amount">
+          <span className="spr-kpi__ico spr-kpi__ico--green" aria-hidden>
+            <CheckCircle2 size={16} strokeWidth={1.75} />
+          </span>
+          <span className="spr-kpi__label">Payment amount</span>
+          <strong>{amountLabel}</strong>
+        </article>
+      ) : (
       <div className="spr-kpis">
         <article className="spr-kpi">
           <span className="spr-kpi__ico spr-kpi__ico--blue" aria-hidden><CreditCard size={16} strokeWidth={1.75} /></span>
-          <span className="spr-kpi__label">PFI total</span>
+          <span className="spr-kpi__label">PFI Total</span>
           <strong>{totalCents == null ? "—" : kes(totalCents)}</strong>
         </article>
         <article className="spr-kpi">
           <span className="spr-kpi__ico spr-kpi__ico--green" aria-hidden><CheckCircle2 size={16} strokeWidth={1.75} /></span>
-          <span className="spr-kpi__label">Confirmed</span>
+          <span className="spr-kpi__label">Confirmed payment amount</span>
           <strong>{kes(confirmedCents)}</strong>
         </article>
         <article className="spr-kpi">
           <span className="spr-kpi__ico spr-kpi__ico--amber" aria-hidden><Clock size={16} strokeWidth={1.75} /></span>
-          <span className="spr-kpi__label">Waiting</span>
+          <span className="spr-kpi__label">Waiting payment amount</span>
           <strong>{kes(waitingCents)}</strong>
         </article>
         <article className="spr-kpi">
@@ -151,6 +194,65 @@ export function PaymentReviewEditor({
           <strong>{projected == null ? "—" : kes(projected)}</strong>
         </article>
       </div>
+      )}
+
+      {advance ? null : (
+      <section className={`spc-credit ${creditTone}`} aria-label="Odoo credit check">
+        <header className="spc-credit__head">
+          <div className="spc-credit__title">
+            <span className="spc-credit__mark" aria-hidden>
+              <Wallet size={15} strokeWidth={1.85} />
+            </span>
+            <div>
+              <h3>Odoo Credit Check</h3>
+              <p className="spc-credit__kicker">Live partner prepayment wallet</p>
+            </div>
+          </div>
+          {credit?.status === "verified" ? (
+            <span className={`spc-credit__badge ${credit.fullyFundableWithCredit ? "is-ok" : "is-partial"}`}>
+              {credit.fullyFundableWithCredit ? "Fully fundable" : "Partial funding"}
+            </span>
+          ) : (
+            <span className="spc-credit__badge is-muted">Unavailable</span>
+          )}
+        </header>
+        {credit == null || credit.status !== "verified" ? (
+          <p className="spc-credit__note">
+            {credit?.message ?? "Customer credit could not be verified against Odoo. Receipting can continue; credit will not be allocated."}
+          </p>
+        ) : (
+          <>
+            <div className="spc-credit__metrics">
+              <div className="spc-credit__cell">
+                <span>Available (C)</span>
+                <strong>{credit.availableLabel}</strong>
+              </div>
+              <div className="spc-credit__cell">
+                <span>Reserved</span>
+                <strong>{credit.reservedLabel}</strong>
+              </div>
+              <div className="spc-credit__cell">
+                <span>Allocated (A)</span>
+                <strong>{credit.allocatedLabel}</strong>
+              </div>
+              <div className="spc-credit__cell">
+                <span>Outstanding</span>
+                <strong>{credit.outstandingLabel}</strong>
+              </div>
+              <div className="spc-credit__cell">
+                <span>To allocate</span>
+                <strong>{credit.suggestedAllocationLabel}</strong>
+              </div>
+            </div>
+            <p className="spc-credit__note">
+              {credit.fullyFundableWithCredit
+                ? "This payment plus available credit fully funds the order. Confirm will receipt, then allocate credit, then attempt booking."
+                : "Credit is allocated only when the order is fully fundable (R + C ≥ V). Partial funding keeps the receipt without allocating credit."}
+            </p>
+          </>
+        )}
+      </section>
+      )}
 
       <div className="spr-cols">
         <section className="spr-card">
@@ -191,11 +293,17 @@ export function PaymentReviewEditor({
                 <dd>{submitterName}</dd>
               </div>
             ) : null}
+            {submittedAmount && submittedAmount !== amount ? (
+              <div>
+                <dt>Originally submitted</dt>
+                <dd>{submittedAmount}</dd>
+              </div>
+            ) : null}
           </dl>
           {dealerNote ? <p className="spr-dealer-note">{dealerNote}</p> : null}
           {open && mayAct ? (
-            <form action={internalOrderAction} className="spr-flag">
-              <input type="hidden" name="orderId" value={orderId} />
+            <form action={reviewAction} className="spr-flag">
+              {advance ? null : <input type="hidden" name="orderId" value={orderId} />}
               <input type="hidden" name="paymentId" value={paymentId} />
               <input type="hidden" name="returnTo" value={back} />
               <label>
@@ -203,7 +311,7 @@ export function PaymentReviewEditor({
                 <input name="note" type="text" maxLength={300} placeholder="Optional note if you flag this payment" />
               </label>
               <PendingSubmit className="spr-flag__btn" pendingLabel="Flagging…">Flag payment</PendingSubmit>
-              <input type="hidden" name="action" value="reject-payment" />
+              <input type="hidden" name="action" value={rejectAction} />
             </form>
           ) : null}
           {!open ? <p className="spr-status">This payment is already reviewed.</p> : null}
@@ -225,12 +333,12 @@ export function PaymentReviewEditor({
             </ul>
           ) : null}
           <p className="spr-date-note">{dateNote}</p>
-          <form action={internalOrderAction}>
-            <input type="hidden" name="orderId" value={orderId} />
+          <form action={reviewAction}>
+            {advance ? null : <input type="hidden" name="orderId" value={orderId} />}
             <input type="hidden" name="paymentId" value={paymentId} />
             <input type="hidden" name="returnTo" value={back} />
             <input type="hidden" name="receiptEdit" value="1" />
-            <input type="hidden" name="action" value="confirm-payment" />
+            <input type="hidden" name="action" value={confirmAction} />
             <div className="spr-map" role="table" aria-label="Odoo receipt mapping">
               <MapRow label="Internal Transfer" value="No" tone="pill" />
               <MapRow label="Payment Type" value="Receive" tone="good" />
@@ -265,7 +373,11 @@ export function PaymentReviewEditor({
             </div>
             {!edited.ok && open ? <p className="spr-date-note">{edited.error}</p> : null}
             <div className="spr-actions">
-              <Link href={back} className="spr-cancel">{open ? "Cancel" : "Back to order"}</Link>
+              {embed ? (
+                <span className="spr-cancel" aria-hidden />
+              ) : (
+                <Link href={back} className="spr-cancel">{open ? "Cancel" : advance ? "Back to advance payments" : "Back to order"}</Link>
+              )}
               {open && mayAct ? (
                 <PendingSubmit
                   className="spr-confirm"

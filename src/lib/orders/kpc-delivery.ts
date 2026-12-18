@@ -567,6 +567,14 @@ export async function runDeliveryProcess(processId: string): Promise<void> {
     } catch {
       /* best-effort */
     }
+
+    const { settleDeliveredOrderReceipts } = await import("@/lib/orders/invoice-settlement");
+    try {
+      await settleDeliveredOrderReceipts(order.id);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(`Delivery documents were issued, but the receipt was not applied to the invoice. ${message}`);
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     await setStage(

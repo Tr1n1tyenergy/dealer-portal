@@ -129,18 +129,27 @@ export function sumPaymentsToday(rows: ConfirmedPayment[], todayStart: Date, tom
   return { total, count };
 }
 
+export type WaitingPayment = {
+  amount: string;
+  method: PaymentMethod;
+  bankAccountNumber: string | null;
+  odooState: string | null;
+  odooError: string | null;
+  createdAt: Date;
+};
+
 export type WaitingPaymentOrder = {
   id: string;
   reference: string;
   dealerName: string;
-  payments: {
-    amount: string;
-    method: PaymentMethod;
-    bankAccountNumber: string | null;
-    odooState: string | null;
-    odooError: string | null;
-    createdAt: Date;
-  }[];
+  payments: WaitingPayment[];
+};
+
+/** Standalone advance waiting for the same receipt review as an order payment. */
+export type WaitingAdvancePayment = WaitingPayment & {
+  id: string;
+  reference: string;
+  dealerName: string;
 };
 
 const shortKes = (amount: string) =>
@@ -152,31 +161,96 @@ export function bankShort(accountNumber: string | null) {
   return word.length > 3 ? word[0] + word.slice(1).toLowerCase() : word;
 }
 
-/** Needs Action: one row per order with payments waiting for staff, newest first, at most five. */
-export function paymentTasks(orders: WaitingPaymentOrder[]): StaffHomeTask[] {
-  const newest = (o: WaitingPaymentOrder) => Math.max(...o.payments.map((p) => p.createdAt.getTime()));
-  return orders
-    .filter((o) => o.payments.length > 0)
-    .sort((a, b) => newest(b) - newest(a))
-    .slice(0, 5)
-    .map((o) => {
-      const parts = o.payments.map((p) =>
-        p.method === "MANUAL" ? `${shortKes(p.amount)} manual (${bankShort(p.bankAccountNumber)})` : `${shortKes(p.amount)} by M-PESA`
-      );
-      const manual = o.payments.filter((p) => p.method === "MANUAL");
-      if (manual.some((p) => p.odooState === "draft")) parts.push("Draft in Odoo");
-      else if (manual.some((p) => p.odooState == null && p.bankAccountNumber)) parts.push("Not in Odoo yet");
-      const odooError = o.payments.some((p) => p.odooError);
-      return {
-        key: `pay-${o.id}`,
-        title: `${o.reference} · ${o.dealerName}`,
+function paymentPhrase(payment: WaitingPayment) {
+  return payment.method === "MANUAL"
+    ? `${shortKes(payment.amount)} manual (${bankShort(payment.bankAccountNumber)})`
+    : `${shortKes(payment.amount)} by M-PESA`;
+}
+
+function odooFollowUp(payments: WaitingPayment[]) {
+  const manual = payments.filter((p) => p.method === "MANUAL");
+  if (manual.some((p) => p.odooState === "draft")) return "Draft in Odoo";
+  if (manual.some((p) => p.odooState == null && p.bankAccountNumber)) return "Not in Odoo yet";
+  return null;
+}
+
+/**
+ * Needs Action: one row per order with payments waiting, plus one row per
+ * standalone advance waiting for receipt. Newest first, at most five.
+ */
+export function paymentTasks(orders: WaitingPaymentOrder[], advances: WaitingAdvancePayment[] = []): StaffHomeTask[] {
+  const rows: { at: number; task: StaffHomeTask }[] = [];
+
+  for (const order of orders) {
+    if (order.payments.length === 0) continue;
+    const parts = order.payments.map(paymentPhrase);
+    const followUp = odooFollowUp(order.payments);
+    if (followUp) parts.push(followUp);
+    const odooError = order.payments.some((p) => p.odooError);
+    rows.push({
+      at: Math.max(...order.payments.map((p) => p.createdAt.getTime())),
+      task: {
+        key: `pay-${order.id}`,
+        title: `${order.reference} · ${order.dealerName}`,
         description: parts.join(" · "),
-        badge: odooError ? "Odoo error" : `${o.payments.length} waiting`,
+        badge: odooError ? "Odoo error" : `${order.payments.length} waiting`,
         badgeTone: odooError ? "overdue" : "pending",
         actionLabel: "Review →",
-        actionHref: `/intelligence/retail/orders/${o.id}/payment`,
+        actionHref: `/intelligence/retail/orders/${order.id}/payment`,
         actionVariant: "yellow",
         icon: "coins",
-      };
+      },
     });
+  }
+
+  for (const advance of advances) {
+    const parts = [paymentPhrase(advance), "Advance"];
+    const followUp = odooFollowUp([advance]);
+    if (followUp) parts.push(followUp);
+    rows.push({
+      at: advance.createdAt.getTime(),
+      task: {
+        key: `adv-${advance.id}`,
+        title: `${advance.reference} · ${advance.dealerName}`,
+        description: parts.join(" · "),
+        badge: advance.odooError ? "Odoo error" : "1 waiting",
+        badgeTone: advance.odooError ? "overdue" : "pending",
+        actionLabel: "Review →",
+        actionHref: `/intelligence/retail/customer-credit/advances/${advance.id}`,
+        actionVariant: "yellow",
+        icon: "coins",
+      },
+    });
+  }
+
+  return rows
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 5)
+    .map((row) => row.task);
+}
+
+/** Staff home activity for a confirmed payment. Advances have no order. */
+export function confirmedPaymentActivity(payment: {
+  id: string;
+  reference: string | null;
+  createdAt: Date;
+  order: { reference: string; dealerOrganization: { name: string } } | null;
+  dealerOrganization: { name: string } | null;
+}): { id: string; at: Date; text: string; href: string } {
+  const dealer = payment.order?.dealerOrganization?.name ?? payment.dealerOrganization?.name ?? "A dealer";
+  if (!payment.order) {
+    const ref = payment.reference ?? "a credit payment";
+    return {
+      id: `pay-${payment.id}`,
+      at: payment.createdAt,
+      text: `${dealer} has just paid an advance (${ref})`,
+      href: `/intelligence/retail/customer-credit/advances/${payment.id}`,
+    };
+  }
+  return {
+    id: `pay-${payment.id}`,
+    at: payment.createdAt,
+    text: `${dealer} has just paid for ${payment.order.reference}`,
+    href: `/intelligence/retail/orders?q=${encodeURIComponent(payment.order.reference)}`,
+  };
 }

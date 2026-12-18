@@ -667,7 +667,7 @@
 .dp-orders__steps::before {
   content: "";
   position: absolute;
-  top: calc(1rem + 1.05rem);
+  top: calc(1rem + (2.05rem - 2px) / 2);
   left: 10%;
   right: 10%;
   height: 0;
@@ -695,6 +695,7 @@
   z-index: 1;
   display: grid;
   place-items: center;
+  box-sizing: border-box;
   width: 2.05rem;
   height: 2.05rem;
   border-radius: 999px;

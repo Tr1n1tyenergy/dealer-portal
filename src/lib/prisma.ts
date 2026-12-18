@@ -6,7 +6,7 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 /** Bump when schema relations or client options change so HMR drops a stale singleton. */
-const PRISMA_SCHEMA_STAMP = "pool-depot-ensure-2026-12-09";
+const PRISMA_SCHEMA_STAMP = "customer-credit-phase2a-2026-12-15";
 
 /**
  * Neon round-trips are often slower than Prisma's 2s wait and 5s body limits.
@@ -65,6 +65,9 @@ const REQUIRED_DELEGATES = [
   "stationFuelPrice",
   "storedFile",
   "stockReceipt",
+  "creditVerificationSnapshot",
+  "customerCreditTransaction",
+  "creditAllocation",
 ] as const;
 
 /**
