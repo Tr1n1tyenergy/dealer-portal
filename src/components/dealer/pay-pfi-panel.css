@@ -815,8 +815,128 @@
 }
 
 /* ---- Part payments: balance, methods, M-PESA, done ---- */
-.pay-modal__amount--balance {
+.pay-modal__amount--balance,
+.pay-modal__amount--full {
   grid-template-columns: 1fr auto;
+  background: #3551a5;
+  border-color: #3551a5;
+  color: #fff;
+}
+
+.pay-modal__amount--full .pay-modal__amount-label {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.pay-modal__amount--full .pay-modal__amount-value {
+  color: #ffcc00;
+}
+
+.pay-modal__amount--full .pay-modal__breakdown-toggle {
+  color: #ffe071;
+}
+
+.pay-modal__current-credit {
+  margin: 0 0 0.9rem;
+  padding: 0.85rem 0.9rem;
+  border: 1px solid rgba(53, 81, 165, 0.16);
+  border-radius: 14px;
+  background: #f7f9fd;
+}
+
+.pay-modal__current-credit-top {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.pay-modal__current-credit .pay-modal__credit-value {
+  display: block;
+  font-size: 1.25rem;
+}
+
+.pay-modal__current-credit .pay-modal__credit-note {
+  margin: 0.7rem 0 0;
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  background: #eef3fb;
+  color: #24315c;
+}
+
+.pay-modal__amount--full .pay-modal__breakdown {
+  color: #fff;
+}
+
+.pay-modal__secondary-bal {
+  margin: 0.35rem 0 0;
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.pay-modal__secondary-bal strong {
+  color: #fff;
+}
+
+.pay-modal__credit {
+  margin: 0 0 0.85rem;
+  padding: 0.75rem 0.85rem;
+  border-radius: 12px;
+  border: 1px solid rgba(53, 81, 165, 0.16);
+  background: #fff;
+}
+
+.pay-modal__credit-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+}
+
+.pay-modal__credit-ico {
+  flex: none;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 0.55rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(53, 81, 165, 0.1);
+  color: #3551a5;
+}
+
+.pay-modal__credit-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 650;
+  color: #64748b;
+}
+
+.pay-modal__credit-value {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 1.1rem;
+  font-weight: 750;
+  color: #0a235b;
+  font-variant-numeric: tabular-nums;
+}
+
+.pay-modal__credit-status {
+  margin-left: auto;
+  flex: none;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(22, 163, 74, 0.12);
+  color: #15803d;
+}
+
+.pay-modal__credit-note {
+  margin: 0.65rem 0 0;
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.5rem;
+  background: rgba(53, 81, 165, 0.07);
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: #0a235b;
 }
 
 .pay-modal__progress {
@@ -973,34 +1093,6 @@
   white-space: nowrap;
 }
 
-.pay-modal__done {
-  display: grid;
-  justify-items: start;
-  gap: 0.75rem;
-  padding: 0.5rem 0 0.25rem;
-}
-
-.pay-modal__done-ico {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: #ecfdf3;
-  color: #0f7b4f;
-}
-
-.pay-modal__done p {
-  display: grid;
-  gap: 0.2rem;
-  margin: 0;
-  color: #0a235b;
-}
-
-.pay-modal__done p span {
-  color: var(--tri-text-muted, #475569);
-}
-
 @media (max-width: 760px) {
   .pay-modal__methods--three {
     grid-template-columns: 1fr;
@@ -1011,7 +1103,8 @@
     align-items: stretch;
   }
 
-  .pay-modal__amount--balance {
+  .pay-modal__amount--balance,
+  .pay-modal__amount--full {
     grid-template-columns: 1fr;
   }
 }

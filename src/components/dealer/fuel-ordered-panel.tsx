@@ -10,12 +10,18 @@ export type FuelMonthPoint = {
   ago: number;
 };
 
-export function FuelOrderedPanel({ points }: { points: FuelMonthPoint[] }) {
+export function FuelOrderedPanel({
+  points,
+  className,
+}: {
+  points: FuelMonthPoint[];
+  className?: string;
+}) {
   const [asTable, setAsTable] = useState(false);
   const max = Math.max(1, ...points.map((p) => p.pms + p.ago));
 
   return (
-    <article className="dd__card">
+    <article className={className ? `dd__card ${className}` : "dd__card"}>
       <div className="dd__card-head">
         <div>
           <div className="dd__card-title">

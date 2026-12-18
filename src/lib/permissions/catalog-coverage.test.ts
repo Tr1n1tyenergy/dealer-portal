@@ -16,6 +16,7 @@ import {
 const RETAIL_SHELL_KEYS: PermissionModule[] = [
   "retailHome",
   "orders",
+  "customerCredit",
   "analytics",
   "messaging",
   "support",

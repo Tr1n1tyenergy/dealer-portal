@@ -3,12 +3,19 @@ import {
   BarChart3,
   Check,
   ChevronRight,
+  Clock,
+  Coins,
   FileText,
+  Hourglass,
+  Layers,
   Mail,
   Tag,
   Truck,
   Wallet,
 } from "lucide-react";
+import { getDealerCreditCardActivity, getDealerCreditSummary } from "@/lib/credit/dealer-scope";
+import { MakeCreditPaymentButton } from "@/components/dealer/pay-pfi-panel";
+import { standalonePrepaymentSupported } from "@/lib/integrations/odoo/standalone-prepayment";
 import type { DealerOrderStatus } from "@prisma/client";
 import { requireDealer } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
@@ -170,7 +177,7 @@ export default async function DealerDashboardPage() {
   const monthStart = nairobiMonthStart(now);
   const nextMonth = nairobiMonthStart(now, 1);
 
-  const [org, orders, stations, conversations] = await Promise.all([
+  const [org, orders, stations, conversations, creditSummary, creditActivity] = await Promise.all([
     prisma.dealerOrganization.findUnique({ where: { id: orgId } }),
     prisma.dealerOrder.findMany({
       where: { dealerOrganizationId: orgId },
@@ -196,6 +203,8 @@ export default async function DealerDashboardPage() {
       orderBy: { name: "asc" },
     }),
     listConversationsForUser(session.user.id, { take: 1 }).catch(() => []),
+    getDealerCreditSummary(orgId).catch(() => null),
+    getDealerCreditCardActivity(orgId).catch(() => null),
   ]);
 
   const orgName = org?.name || session.user.firstName || "Dealer";
@@ -494,133 +503,279 @@ export default async function DealerDashboardPage() {
           )}
         </section>
 
-        <section className="dd__row">
-          <FuelOrderedPanel points={chartPoints} />
+        <section className="dd__grid" aria-label="Dashboard panels">
+            <FuelOrderedPanel className="dd__area-fuel" points={chartPoints} />
 
-          <article className="dd__card">
-            <div className="dd__card-head">
-              <div>
+            <article className="dd__card dd__area-orders">
+              <div className="dd__card-head">
                 <div className="dd__card-title">
                   <span className="dd__card-icon">
-                    <Tag size={15} />
+                    <FileText size={15} />
                   </span>
-                  Today&apos;s Prices
+                  Orders
                 </div>
-              </div>
-            </div>
-            <div className="dd__prices-meta">
-              {epra && priceStation
-                ? `${priceStation.name} · your prices, excl. VAT · valid to ${new Date(
-                    epra.periodTo + "T12:00:00Z"
-                  ).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`
-                : "Station price list unavailable"}
-            </div>
-            {pmsPrice != null && agoPrice != null ? (
-              <>
-                <div className="dd__price-row">
-                  <span>PMS per litre</span>
-                  <strong>KES {pmsPrice.toFixed(2)}</strong>
-                </div>
-                <div className="dd__price-row">
-                  <span>AGO per litre</span>
-                  <strong>KES {agoPrice.toFixed(2)}</strong>
-                </div>
-                {sampleTotal != null ? (
-                  <div className="dd__price-calc">
-                    {sampleLitres.toLocaleString("en-US")} L PMS today ≈ KES{" "}
-                    {sampleTotal.toLocaleString("en-US", {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    })}{" "}
-                    incl. 8% VAT
-                  </div>
-                ) : null}
-              </>
-            ) : (
-              <div className="dd__empty">Prices are not yet available for this station.</div>
-            )}
-          </article>
-        </section>
-
-        <section className="dd__row">
-          <article className="dd__card">
-            <div className="dd__card-head">
-              <div className="dd__card-title">
-                <span className="dd__card-icon">
-                  <FileText size={15} />
-                </span>
-                Orders
-              </div>
-              <Link href="/dealer/orders" className="dd__card-link">
-                See all →
-              </Link>
-            </div>
-            {recent.length === 0 ? (
-              <div className="dd__empty">
-                No orders yet.{" "}
-                <Link href="/dealer/orders/new" className="dd__card-link">
-                  Place an order →
+                <Link href="/dealer/orders" className="dd__card-link">
+                  See all →
                 </Link>
               </div>
-            ) : (
-              <div className="dd__orders">
-                {recent.map((order) => {
-                  const pms = order.lines.find((l) => l.product === "PMS")?.quantityLitres ?? 0;
-                  const ago = order.lines.find((l) => l.product === "AGO")?.quantityLitres ?? 0;
-                  return (
-                    <Link key={order.id} href={`/dealer/orders/${order.id}`} className="dd__order">
-                      <span className="dd__order-ref">{order.reference}</span>
-                      <span className="dd__order-products">{productLine(pms, ago)}</span>
-                      <span className="dd__order-amount">
-                        {formatKes(order.amountDue || order.proforma?.amount)}
-                      </span>
-                      <span className={cn("dd__pill", `dd__pill--${statusPillTone(order.status)}`)}>
-                        {dealerStatusLabel(order.status)}
-                      </span>
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-          </article>
+              {recent.length === 0 ? (
+                <div className="dd__empty">
+                  No orders yet.{" "}
+                  <Link href="/dealer/orders/new" className="dd__card-link">
+                    Place an order →
+                  </Link>
+                </div>
+              ) : (
+                <div className="dd__orders">
+                  {recent.map((order) => {
+                    const pms = order.lines.find((l) => l.product === "PMS")?.quantityLitres ?? 0;
+                    const ago = order.lines.find((l) => l.product === "AGO")?.quantityLitres ?? 0;
+                    return (
+                      <Link key={order.id} href={`/dealer/orders/${order.id}`} className="dd__order">
+                        <span className="dd__order-ref">{order.reference}</span>
+                        <span className="dd__order-products">{productLine(pms, ago)}</span>
+                        <span className="dd__order-amount">
+                          {formatKes(order.amountDue || order.proforma?.amount)}
+                        </span>
+                        <span className={cn("dd__pill", `dd__pill--${statusPillTone(order.status)}`)}>
+                          {dealerStatusLabel(order.status)}
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </article>
 
-          <article className="dd__card" id="stations">
-            <div className="dd__card-head">
-              <div className="dd__card-title">
-                <span className="dd__card-icon">
-                  <Mail size={15} />
-                </span>
-                Messages
-              </div>
-              <Link href="/dealer/messaging" className="dd__card-link">
-                Open →
-              </Link>
-            </div>
-            {latestChat ? (
-              <Link href="/dealer/messaging" className="dd__msg">
-                <span className="dd__msg-avatar">
-                  {(latestChat.peer?.firstName?.[0] || latestChat.displayName[0] || "T").toUpperCase()}
-                  {(latestChat.peer?.lastName?.[0] || "").toUpperCase()}
-                </span>
-                <span>
-                  <div className="dd__msg-name">{latestChat.displayName}</div>
-                  <div className="dd__msg-body">
-                    {latestChat.lastMessage?.body?.slice(0, 120) || "No messages yet"}
+            <article className="dd__card dd__area-prices">
+              <div className="dd__card-head">
+                <div>
+                  <div className="dd__card-title">
+                    <span className="dd__card-icon">
+                      <Tag size={15} />
+                    </span>
+                    Today&apos;s Prices
                   </div>
-                  {latestChat.lastMessageAt ? (
-                    <div className="dd__msg-time">{relativeAge(new Date(latestChat.lastMessageAt))} ago</div>
+                </div>
+              </div>
+              <div className="dd__prices-meta">
+                {epra && priceStation
+                  ? `${priceStation.name} · your prices, excl. VAT · valid to ${new Date(
+                      epra.periodTo + "T12:00:00Z"
+                    ).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`
+                  : "Station price list unavailable"}
+              </div>
+              {pmsPrice != null && agoPrice != null ? (
+                <>
+                  <div className="dd__price-row">
+                    <span>PMS per litre</span>
+                    <strong>KES {pmsPrice.toFixed(2)}</strong>
+                  </div>
+                  <div className="dd__price-row">
+                    <span>AGO per litre</span>
+                    <strong>KES {agoPrice.toFixed(2)}</strong>
+                  </div>
+                  {sampleTotal != null ? (
+                    <div className="dd__price-calc">
+                      {sampleLitres.toLocaleString("en-US")} L PMS today ≈ KES{" "}
+                      {sampleTotal.toLocaleString("en-US", {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}{" "}
+                      incl. 8% VAT
+                    </div>
                   ) : null}
-                </span>
-              </Link>
-            ) : (
-              <div className="dd__empty">
-                No conversations yet.{" "}
-                <Link href="/dealer/messaging" className="dd__card-link">
-                  Open messaging →
+                </>
+              ) : (
+                <div className="dd__empty">Prices are not yet available for this station.</div>
+              )}
+            </article>
+
+            <article className="dd__card dd__card--credit dd__area-credit">
+              <div className="dd__card-head">
+                <div className="dd__card-title">
+                  <span className="dd__card-icon">
+                    <Layers size={15} />
+                  </span>
+                  Customer Credit &amp; Payments
+                </div>
+                <Link href="/dealer/credit" className="dd__card-link">
+                  See all →
                 </Link>
               </div>
-            )}
-          </article>
+              <div className="dd__credit-top">
+                <div
+                  className="dd__credit-balance"
+                  title={
+                    creditSummary
+                      ? `${creditSummary.statusLabel}. ${creditSummary.hint}`
+                      : undefined
+                  }
+                >
+                  <span className="dd__credit-coin" aria-hidden>
+                    <Coins size={22} strokeWidth={1.75} />
+                  </span>
+                  <div className="dd__credit-copy">
+                    <div className="dd__credit-label">Available Customer Credit</div>
+                    <div className="dd__credit-amount">
+                      {creditSummary?.availableLabel ?? "—"}
+                    </div>
+                    {creditSummary &&
+                    creditSummary.status !== "VERIFIED" &&
+                    creditSummary.status !== "ZERO" ? (
+                      <div className={cn("dd__credit-note", creditSummary.statusClass)}>
+                        {creditSummary.statusLabel}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+                <div className="dd__credit-actions">
+                  <span className="dd__credit-pay-wrap">
+                    {standalonePrepaymentSupported() ? (
+                      <MakeCreditPaymentButton
+                        className="dd__credit-pay"
+                        availableCreditLabel={creditSummary?.availableLabel ?? "—"}
+                        availableCreditStatus={creditSummary?.statusLabel}
+                        availableCreditKnown={Boolean(creditSummary?.availableKnown)}
+                      />
+                    ) : (
+                      <button type="button" className="dd__credit-pay" disabled title="Coming soon">
+                        <Wallet size={16} strokeWidth={2} aria-hidden />
+                        Make Credit Payment
+                        <span className="dd__sr">Coming soon</span>
+                      </button>
+                    )}
+                  </span>
+                  <Link href="/dealer/credit" className="dd__credit-history">
+                    <Clock size={14} strokeWidth={2} aria-hidden />
+                    View Payment History →
+                  </Link>
+                </div>
+              </div>
+              <div className="dd__credit-stats">
+                <div className="dd__credit-stat is-total">
+                  <span className="dd__credit-stat-ico" aria-hidden>
+                    <Layers size={15} strokeWidth={2.1} />
+                  </span>
+                  <div>
+                    <div className="dd__credit-stat-label">Total Payments</div>
+                    <strong>{creditActivity?.totalPaymentsLabel ?? "—"}</strong>
+                  </div>
+                </div>
+                <div className="dd__credit-stat is-confirmed">
+                  <span className="dd__credit-stat-ico" aria-hidden>
+                    <Check size={15} strokeWidth={2.4} />
+                  </span>
+                  <div>
+                    <div className="dd__credit-stat-label">Confirmed</div>
+                    <strong>{creditActivity?.confirmedPaymentsLabel ?? "—"}</strong>
+                  </div>
+                </div>
+                <div className="dd__credit-stat is-pending">
+                  <span className="dd__credit-stat-ico" aria-hidden>
+                    <Hourglass size={15} strokeWidth={2.1} />
+                  </span>
+                  <div>
+                    <div className="dd__credit-stat-label">Pending Verification</div>
+                    <strong>{creditActivity?.pendingVerificationLabel ?? "—"}</strong>
+                  </div>
+                </div>
+              </div>
+              {creditSummary && creditSummary.pendingAdvancePaymentsCents > 0 ? (
+                <p className="dd__credit-advance-note">
+                  Pending advance verification {creditSummary.pendingAdvancePaymentsLabel}
+                </p>
+              ) : null}
+              <div className="dd__credit-activity">
+                <div className="dd__credit-activity-head">
+                  <h3>Recent Activity</h3>
+                  <Link href="/dealer/credit" className="dd__card-link">
+                    See all activity →
+                  </Link>
+                </div>
+                <ul className="dd__credit-feed">
+                  <li className="dd__credit-act">
+                    <span className="dd__credit-act-ico is-pay" aria-hidden>
+                      <Check size={14} strokeWidth={2.6} />
+                    </span>
+                    <div className="dd__credit-act-copy">
+                      <strong>Payment confirmed</strong>
+                      <span>
+                        {creditActivity?.latestPayment
+                          ? `${creditActivity.latestPayment.amountLabel} · ${creditActivity.latestPayment.whenLabel}`
+                          : "No confirmed payments yet"}
+                      </span>
+                    </div>
+                    {creditActivity?.latestPayment ? (
+                      <em className="dd__credit-badge is-confirmed">Confirmed</em>
+                    ) : null}
+                  </li>
+                  <li className="dd__credit-act">
+                    <span className="dd__credit-act-ico is-credit" aria-hidden>
+                      <Layers size={14} strokeWidth={2.1} />
+                    </span>
+                    <div className="dd__credit-act-copy">
+                      <strong>Customer credit applied</strong>
+                      <span>
+                        {creditActivity
+                          ? creditActivity.creditApplied.whenLabel
+                            ? `${creditActivity.creditApplied.amountLabel} · ${creditActivity.creditApplied.whenLabel}`
+                            : creditActivity.creditApplied.amountLabel
+                          : "—"}
+                      </span>
+                    </div>
+                    <em className="dd__credit-badge is-applied">Applied</em>
+                  </li>
+                </ul>
+              </div>
+              <p className="dd__sr">
+                {creditSummary
+                  ? `${creditSummary.statusLabel}. ${creditSummary.hint} Available ${creditSummary.availableLabel}. Total payments ${
+                      creditActivity?.totalPaymentsLabel ?? "unknown"
+                    }. Confirmed ${creditActivity?.confirmedPaymentsLabel ?? "unknown"}. Pending verification ${
+                      creditActivity?.pendingVerificationLabel ?? "unknown"
+                    }.`
+                  : "Customer credit is unavailable."}
+              </p>
+            </article>
+
+            <article className="dd__card dd__area-messages" id="stations">
+              <div className="dd__card-head">
+                <div className="dd__card-title">
+                  <span className="dd__card-icon">
+                    <Mail size={15} />
+                  </span>
+                  Messages
+                </div>
+                <Link href="/dealer/messaging" className="dd__card-link">
+                  Open →
+                </Link>
+              </div>
+              {latestChat ? (
+                <Link href="/dealer/messaging" className="dd__msg">
+                  <span className="dd__msg-avatar">
+                    {(latestChat.peer?.firstName?.[0] || latestChat.displayName[0] || "T").toUpperCase()}
+                    {(latestChat.peer?.lastName?.[0] || "").toUpperCase()}
+                  </span>
+                  <span>
+                    <div className="dd__msg-name">{latestChat.displayName}</div>
+                    <div className="dd__msg-body">
+                      {latestChat.lastMessage?.body?.slice(0, 120) || "No messages yet"}
+                    </div>
+                    {latestChat.lastMessageAt ? (
+                      <div className="dd__msg-time">{relativeAge(new Date(latestChat.lastMessageAt))} ago</div>
+                    ) : null}
+                  </span>
+                </Link>
+              ) : (
+                <div className="dd__empty">
+                  No conversations yet.{" "}
+                  <Link href="/dealer/messaging" className="dd__card-link">
+                    Open messaging →
+                  </Link>
+                </div>
+              )}
+            </article>
         </section>
 
         {/* Stations remain reachable via mobile menu / #stations anchor */}

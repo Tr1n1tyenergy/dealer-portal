@@ -1,14 +1,19 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
+  Calculator,
   Calendar,
   Check,
   ChevronRight,
+  Coins,
   Download,
   Droplets,
   ExternalLink,
   FileText,
   Fuel,
+  Hourglass,
+  Info,
+  Layers,
   MapPin,
   StickyNote,
   Tag,
@@ -32,11 +37,45 @@ import { formatKes } from "@/lib/orders/money";
 import { OrderTrackingNav } from "@/components/dealer/order-tracking-nav";
 import { DealerHeroActions } from "@/components/dealer/dealer-hero-actions";
 import { PayPfiProvider } from "@/components/dealer/pay-pfi-context";
+import { getCommittedAllocationCents } from "@/lib/credit/allocations";
+import { getDealerCreditSummary } from "@/lib/credit/dealer-scope";
+import { settlementForOrder } from "@/lib/credit/service";
 import { payPfiForOrder } from "@/lib/dealer/pay-pfi";
+import { getOdooClient } from "@/lib/integrations/odoo/client";
 import { DealerHeroMedia } from "@/components/dealer/dealer-hero-media";
 import { OrderLiveRefresh } from "@/components/orders/order-live-refresh";
+import { AmendmentNotice } from "@/components/dealer/amendment-notice";
 import "@/components/dealer/order-tracking.css";
 import "@/app/dealer/dealer-portal-hero.css";
+
+function qtyFromAmendmentJson(raw: string, product: "PMS" | "AGO"): number {
+  try {
+    const data = JSON.parse(raw) as {
+      pms?: number;
+      ago?: number;
+      lines?: Array<{ product?: string; quantityLitres?: number }>;
+    };
+    const direct = product === "PMS" ? data.pms : data.ago;
+    if (direct != null) return Math.max(0, Number(direct) || 0);
+    const line = data.lines?.find((l) => l.product === product);
+    return Math.max(0, Number(line?.quantityLitres) || 0);
+  } catch {
+    return 0;
+  }
+}
+
+function valueFromAmendmentJson(raw: string): string | null {
+  try {
+    const data = JSON.parse(raw) as {
+      amountDue?: string | null;
+      pfiAmount?: string | null;
+      total?: string | null;
+    };
+    return data.pfiAmount || data.amountDue || data.total || null;
+  } catch {
+    return null;
+  }
+}
 
 function formatLitres(n: number) {
   return `${n.toLocaleString()} L`;
@@ -233,7 +272,7 @@ export default async function DealerOrderPage({ params }: { params: Promise<{ id
   const session = await requireDealer();
   const { id } = await params;
   const orgId = session.user.dealerOrganizationId!;
-  const [order, siblings] = await Promise.all([
+  const [order, siblings, latestAmendment] = await Promise.all([
     prisma.dealerOrder.findFirst({
       where: { id, dealerOrganizationId: orgId },
       include: { station: true, dealerOrganization: { select: { name: true } }, lines: true, transports: { orderBy: { position: "asc" } }, proforma: true, payments: true, documents: true },
@@ -242,6 +281,10 @@ export default async function DealerOrderPage({ params }: { params: Promise<{ id
       where: { dealerOrganizationId: orgId },
       orderBy: { createdAt: "desc" },
       select: { id: true, reference: true, station: { select: { name: true } } },
+    }),
+    prisma.orderAmendment.findFirst({
+      where: { orderId: id },
+      orderBy: { createdAt: "desc" },
     }),
   ]);
   if (!order) notFound();
@@ -253,18 +296,50 @@ export default async function DealerOrderPage({ params }: { params: Promise<{ id
   }));
 
   const tracker = dealerTrackerSteps(order.status);
+  const [allocatedCreditCents, settlement, creditSummary] = await Promise.all([
+    getCommittedAllocationCents(order.id),
+    settlementForOrder(order.id),
+    getDealerCreditSummary(orgId).catch(() => null),
+  ]);
   const totals = paymentTotals(order.proforma?.amount ?? order.amountDue, order.payments);
+  const settledPct =
+    settlement.pfiValueCents && settlement.pfiValueCents > 0
+      ? Math.min(100, Math.round((settlement.actualSettledCents / settlement.pfiValueCents) * 10000) / 100)
+      : 0;
+  const receiptShare =
+    settlement.actualSettledCents > 0
+      ? Math.round((settlement.receiptedCents / settlement.actualSettledCents) * 100)
+      : 0;
+  const creditShare = Math.max(0, 100 - receiptShare);
+  const partiallySettled =
+    settlement.actualSettledCents > 0 && settlement.outstandingCents > 0;
+  const fullySettled = settlement.financiallyEligibleForBooking;
   const partPaid = paymentStepDetail(totals);
   const payments = [...order.payments].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   const pms = order.lines.find((l) => l.product === "PMS")?.quantityLitres ?? 0;
   const ago = order.lines.find((l) => l.product === "AGO")?.quantityLitres ?? 0;
+  let awaitingQuotationApproval = false;
+  if (order.status === "PAYMENT_CONFIRMED" && order.odooQuotationId) {
+    try {
+      const odoo = getOdooClient();
+      if (odoo.mode === "live") {
+        const q = await odoo.getQuotation(order.odooQuotationId);
+        const approval = (q?.approvalStatus || "").toLowerCase();
+        awaitingQuotationApproval = Boolean(approval && approval !== "approved" && approval !== "sale");
+      }
+    } catch {
+      awaitingQuotationApproval = false;
+    }
+  }
   const headline = trackerHeadline(order.status, tracker.steps);
   const badgeLabel =
     order.status === "SUBMITTED"
       ? "Order Submitted"
-      : partPaid && order.status === "AWAITING_PAYMENT"
-        ? "Part paid"
-        : dealerStatusLabel(order.status);
+      : awaitingQuotationApproval
+        ? "Awaiting quotation approval"
+        : partPaid && order.status === "AWAITING_PAYMENT"
+          ? "Part paid"
+          : dealerStatusLabel(order.status);
   const badgeTone =
     order.status === "CANCELLED" || order.status === "REJECTED"
       ? "danger"
@@ -283,6 +358,20 @@ export default async function DealerOrderPage({ params }: { params: Promise<{ id
   const stored = new Map(order.documents.map((document) => [document.kind, document]));
   const booked = orderIsBooked(order.status);
   const confirmedPayment = order.payments.some((payment) => payment.status === "CONFIRMED");
+  const settlementBadge = fullySettled
+    ? { label: "Fully settled", tone: "ok" as const }
+    : partiallySettled
+      ? { label: "Partially settled", tone: "partial" as const }
+      : { label: "Unsettled", tone: "open" as const };
+  const settlementNotice = fullySettled
+    ? booked
+      ? "This order is fully settled and has been booked. No further payment is required."
+      : awaitingQuotationApproval
+        ? "Payment is complete. Booking continues once quotation approval is finished."
+        : "Payment is complete. Your order is awaiting processing."
+    : settlement.additionalCreditCents > 0 && settlement.outstandingCents > 0
+      ? `Available customer credit (${formatKes(settlement.additionalCredit)}) may be applied when verified payments cover the remainder. It is not deducted from the outstanding balance until allocated.`
+      : `Your order will automatically be booked once confirmed payments and eligible customer credit cover the full PFI value${awaitingQuotationApproval ? ", and quotation approval is complete" : ""}.`;
   const fileDoc = (kind: string, title: string) => {
     const ready = stored.has(kind);
     return {
@@ -307,7 +396,9 @@ export default async function DealerOrderPage({ params }: { params: Promise<{ id
       key: "pfi" as const,
       title: "Pro Forma Invoice (PFI)",
       href: order.proforma ? `/api/orders/${order.id}/pfi` : null,
-      ...docState("pfi", tracker.steps, order.status, Boolean(order.proforma)),
+      ...(order.proforma && (order.proforma.revision ?? 1) > 1
+        ? { label: "Revised", tone: "processing" as const }
+        : docState("pfi", tracker.steps, order.status, Boolean(order.proforma))),
       action: "view" as const,
     },
     fileDoc("etims-invoice", "eTIMS invoice"),
@@ -353,9 +444,27 @@ export default async function DealerOrderPage({ params }: { params: Promise<{ id
           </div>
 
           {/* Pay on this page pays this order, not the oldest PFI the layout picks. */}
-          <PayPfiProvider value={payPfiForOrder(order)}>
+          <PayPfiProvider
+            value={
+              fullySettled || awaitingQuotationApproval
+                ? null
+                : payPfiForOrder(order, {
+                    allocatedCreditCents,
+                    awaitingQuotationApproval,
+                    availableCreditLabel: creditSummary?.availableLabel ?? null,
+                    availableCreditStatus: creditSummary?.statusLabel ?? null,
+                    availableCreditKnown: creditSummary?.availableKnown ?? false,
+                  })
+            }
+          >
             <DealerHeroActions />
           </PayPfiProvider>
+          {fullySettled && !booked && !awaitingQuotationApproval ? (
+            <p className="ot__funded-note">Payment complete. Your order is awaiting processing.</p>
+          ) : null}
+          {fullySettled && awaitingQuotationApproval ? (
+            <p className="ot__funded-note">Payment complete. Your order is awaiting quotation approval.</p>
+          ) : null}
         </div>
       </section>
 
@@ -508,127 +617,226 @@ export default async function DealerOrderPage({ params }: { params: Promise<{ id
             </div>
           </article>
 
-          <aside className="ot__side">
-            {payments.length ? (
-              <article className="ot__card">
-                <header className="ot__card-head">
-                  <div className="ot__card-title">
-                    <span className="ot__card-icon" aria-hidden>
-                      <Wallet size={18} strokeWidth={2.2} />
-                    </span>
-                    <h2>Payments</h2>
-                  </div>
-                </header>
-                <dl className="ot__pay-sum">
-                  <div className="ot__pay-sum-cell">
-                    <dt>Paid</dt>
-                    <dd>{formatKes(centsToAmount(totals.confirmedCents))}</dd>
-                  </div>
-                  <div className="ot__pay-sum-cell">
-                    <dt>Waiting</dt>
-                    <dd>{formatKes(centsToAmount(totals.waitingCents))}</dd>
-                  </div>
-                  <div className="ot__pay-sum-cell">
-                    <dt>Balance</dt>
-                    <dd>{totals.balanceCents == null ? "—" : formatKes(centsToAmount(totals.balanceCents))}</dd>
-                  </div>
-                </dl>
-                <ul className="ot__pays">
-                  {payments.map((p) => {
-                    const account = bankAccountByNumber(p.bankAccountNumber);
-                    const tone = p.status === "CONFIRMED" ? "good" : p.status === "REJECTED" ? "bad" : "wait";
-                    const label =
-                      p.status === "CONFIRMED" ? "Confirmed" : p.status === "REJECTED" ? "Flagged" : "Waiting for Trinity";
-                    return (
-                      <li key={p.id} className="ot__pay">
-                        <div className="ot__pay-main">
-                          <strong>
-                            {p.method === "MPESA_CODE" ? `M-PESA · ${p.mpesaCode}` : `Manual · ${p.bankReference ?? "no reference"}`}
-                          </strong>
-                          <span className="ot__pay-meta">
-                            {formatDateTime(p.createdAt)}
-                            {account ? ` · ${account.bank.split(" ")[0]} ${account.accountNumber}` : ""}
-                          </span>
-                          {p.status === "REJECTED" && p.reviewNote ? (
-                            <span className="ot__pay-note">Flagged: “{p.reviewNote}”</span>
-                          ) : null}
-                        </div>
-                        <div className="ot__pay-side">
-                          <b>{formatKes(p.amount)}</b>
-                          <em className={`ot__pay-chip is-${tone}`}>{label}</em>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </article>
-            ) : null}
-            <article className="ot__card">
-              <header className="ot__card-head">
-                <div className="ot__card-title">
-                  <span className="ot__card-icon" aria-hidden>
-                    <FileText size={18} strokeWidth={2.2} />
-                  </span>
-                  <h2>Documents</h2>
-                </div>
-              </header>
+          <article className="ot__card ot__docs-card">
+            <header className="ot__card-head">
+              <div className="ot__card-title">
+                <span className="ot__card-icon" aria-hidden>
+                  <FileText size={18} strokeWidth={2.2} />
+                </span>
+                <h2>Documents</h2>
+              </div>
+            </header>
 
-              <ul className="ot__docs">
-                {docs.map((doc) => {
-                  return (
-                    <li key={doc.key} className="ot__doc">
-                      <span className="ot__doc-icon" aria-hidden>
-                        <FileText size={16} strokeWidth={2.2} />
-                      </span>
-                      <div className="ot__doc-copy">
-                        <strong>{doc.title}</strong>
-                        {doc.href ? null : (
-                          <em className={`ot__pill is-${doc.tone}`}>{doc.label}</em>
+            <ul className="ot__docs">
+              {docs.map((doc) => {
+                return (
+                  <li key={doc.key} className="ot__doc">
+                    <span className="ot__doc-icon" aria-hidden>
+                      <FileText size={16} strokeWidth={2.2} />
+                    </span>
+                    <div className="ot__doc-copy">
+                      <strong>{doc.title}</strong>
+                      <em className={`ot__pill is-${doc.tone}`}>{doc.label}</em>
+                      {doc.key === "pfi" && latestAmendment ? (
+                        <AmendmentNotice
+                          amendment={{
+                            createdAtLabel: formatDateTime(latestAmendment.createdAt),
+                            beforePms: qtyFromAmendmentJson(latestAmendment.beforeJson, "PMS"),
+                            afterPms: qtyFromAmendmentJson(latestAmendment.afterJson, "PMS"),
+                            beforeAgo: qtyFromAmendmentJson(latestAmendment.beforeJson, "AGO"),
+                            afterAgo: qtyFromAmendmentJson(latestAmendment.afterJson, "AGO"),
+                            beforeValue: valueFromAmendmentJson(latestAmendment.beforeJson),
+                            afterValue: valueFromAmendmentJson(latestAmendment.afterJson),
+                            pfiNumber: latestAmendment.pfiNumber,
+                            pfiRevision: latestAmendment.pfiRevision,
+                          }}
+                        />
+                      ) : null}
+                    </div>
+                    {doc.href ? (
+                      <a
+                        className="ot__doc-action"
+                        href={doc.href}
+                        target="_blank"
+                        rel="noopener"
+                        download={doc.action === "download" ? true : undefined}
+                      >
+                        {doc.action === "download" ? (
+                          <>
+                            Download
+                            <Download size={14} strokeWidth={2.2} aria-hidden />
+                          </>
+                        ) : (
+                          <>
+                            View
+                            <ExternalLink size={14} strokeWidth={2.2} aria-hidden />
+                          </>
                         )}
-                      </div>
-                      {doc.href ? (
-                        <a
-                          className="ot__doc-action"
-                          href={doc.href}
-                          target="_blank"
-                          rel="noopener"
-                          download={doc.action === "download" ? true : undefined}
-                        >
-                          {doc.action === "download" ? (
-                            <>
-                              Download
-                              <Download size={14} strokeWidth={2.2} aria-hidden />
-                            </>
-                          ) : (
-                            <>
-                              View
-                              <ExternalLink size={14} strokeWidth={2.2} aria-hidden />
-                            </>
-                          )}
-                        </a>
-                      ) : (
-                        <button
-                          type="button"
-                          className="ot__doc-action is-disabled"
-                          disabled
-                          aria-disabled="true"
-                          title={
-                            doc.tone === "ready"
-                              ? "Download will be available once the order is booked"
-                              : "Document not available yet"
-                          }
-                        >
-                          Download
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        className="ot__doc-action is-disabled"
+                        disabled
+                        aria-disabled="true"
+                        title={
+                          doc.tone === "ready"
+                            ? "Download will be available once the order is booked"
+                            : "Document not available yet"
+                        }
+                      >
+                        {doc.action === "view" ? "View" : "Download"}
+                        {doc.action === "view" ? (
+                          <ExternalLink size={14} strokeWidth={2.2} aria-hidden />
+                        ) : (
                           <Download size={14} strokeWidth={2.2} aria-hidden />
-                        </button>
-                      )}
+                        )}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </article>
+        </div>
+
+        <article className="ot__card ot__settle">
+          <header className="ot__card-head">
+            <div className="ot__card-title">
+              <span className="ot__card-icon" aria-hidden>
+                <Wallet size={18} strokeWidth={2.2} />
+              </span>
+              <h2>Payment &amp; Credit Summary</h2>
+            </div>
+            <span className={`ot__settle-pill is-${settlementBadge.tone}`}>{settlementBadge.label}</span>
+          </header>
+          <div className="ot__settle-grid">
+            <div className="ot__settle-cell is-blue">
+              <span className="ot__settle-ico" aria-hidden>
+                <Coins size={18} strokeWidth={2.1} />
+              </span>
+              <div className="ot__settle-copy">
+                <div className="ot__settle-label">Full PFI Value</div>
+                <div className="ot__settle-amount">{settlement.pfiValue ? formatKes(settlement.pfiValue) : "—"}</div>
+              </div>
+            </div>
+            <div className="ot__settle-cell is-green">
+              <span className="ot__settle-ico" aria-hidden>
+                <Check size={18} strokeWidth={2.4} />
+              </span>
+              <div className="ot__settle-copy">
+                <div className="ot__settle-label">Confirmed Payments</div>
+                <div className="ot__settle-amount">{formatKes(settlement.receipted)}</div>
+              </div>
+            </div>
+            <div className="ot__settle-cell is-blue">
+              <span className="ot__settle-ico" aria-hidden>
+                <Layers size={18} strokeWidth={2.1} />
+              </span>
+              <div className="ot__settle-copy">
+                <div className="ot__settle-label">Customer Credit Applied</div>
+                <div className="ot__settle-amount">{formatKes(settlement.allocatedCredit)}</div>
+              </div>
+            </div>
+            <div className="ot__settle-cell is-plain">
+              <span className="ot__settle-ico" aria-hidden>
+                <Hourglass size={18} strokeWidth={2.1} />
+              </span>
+              <div className="ot__settle-copy">
+                <div className="ot__settle-label">Pending Verification</div>
+                <div className="ot__settle-amount">{formatKes(settlement.pending)}</div>
+              </div>
+            </div>
+            <div className="ot__settle-cell is-plain">
+              <span className="ot__settle-ico" aria-hidden>
+                <Calculator size={18} strokeWidth={2.1} />
+              </span>
+              <div className="ot__settle-copy">
+                <div className="ot__settle-label">Total Settled</div>
+                <div className="ot__settle-amount">
+                  {formatKes(
+                    centsToAmount(
+                      Math.min(settlement.actualSettledCents, settlement.pfiValueCents ?? settlement.actualSettledCents),
+                    ),
+                  )}
+                </div>
+              </div>
+            </div>
+            <div className="ot__settle-cell is-gold">
+              <span className="ot__settle-ico" aria-hidden>
+                <Wallet size={18} strokeWidth={2.1} />
+              </span>
+              <div className="ot__settle-copy">
+                <div className="ot__settle-label">Outstanding Balance</div>
+                <div className="ot__settle-amount">{formatKes(settlement.outstanding)}</div>
+              </div>
+            </div>
+          </div>
+          <div
+            className="ot__settle-progress"
+            aria-label={`Settlement ${settledPct}%. Confirmed payments ${formatKes(settlement.receipted)}. Customer credit applied ${formatKes(settlement.allocatedCredit)}.`}
+          >
+            <div className="ot__settle-progress-head">
+              <h3>Payment Settlement Progress</h3>
+              <span className="ot__settle-pct">{settledPct}%</span>
+            </div>
+            <div className="ot__settle-bar">
+              <span style={{ width: `${settledPct}%` }}>
+                <i style={{ width: `${receiptShare}%` }} />
+                <b style={{ width: `${creditShare}%` }} />
+              </span>
+            </div>
+            {settlement.allocatedCreditCents > 0 ? (
+              <div className="ot__settle-legend">
+                <span>
+                  <i className="is-r" /> Receipted
+                </span>
+                <span>
+                  <i className="is-a" /> Credit applied
+                </span>
+              </div>
+            ) : null}
+          </div>
+          <p className="ot__settle-note">
+            <Info size={16} strokeWidth={2.2} aria-hidden />
+            <span>{settlementNotice}</span>
+          </p>
+          {payments.length ? (
+            <details className="ot__settle-txns">
+              <summary>Payment transactions ({payments.length})</summary>
+              <ul className="ot__pays">
+                {payments.map((p) => {
+                  const account = bankAccountByNumber(p.bankAccountNumber);
+                  const tone = p.status === "CONFIRMED" ? "good" : p.status === "REJECTED" ? "bad" : "wait";
+                  const label =
+                    p.status === "CONFIRMED" ? "Confirmed" : p.status === "REJECTED" ? "Flagged" : "Waiting for Trinity";
+                  return (
+                    <li key={p.id} className="ot__txn">
+                      <div className="ot__pay-main">
+                        <strong>
+                          {p.method === "MPESA_CODE"
+                            ? `M-PESA · ${p.mpesaCode}`
+                            : `Manual · ${p.bankReference ?? "no reference"}`}
+                        </strong>
+                        <span className="ot__pay-meta">
+                          {formatDateTime(p.createdAt)}
+                          {account ? ` · ${account.bank.split(" ")[0]} ${account.accountNumber}` : ""}
+                        </span>
+                        {p.status === "REJECTED" && p.reviewNote ? (
+                          <span className="ot__pay-note">Flagged: “{p.reviewNote}”</span>
+                        ) : null}
+                      </div>
+                      <div className="ot__pay-side">
+                        <b>{formatKes(p.amount)}</b>
+                        <em className={`ot__pay-chip is-${tone}`}>{label}</em>
+                      </div>
                     </li>
                   );
                 })}
               </ul>
-            </article>
-          </aside>
-        </div>
+            </details>
+          ) : null}
+        </article>
       </div>
     </div>
   );

@@ -27,9 +27,38 @@ import {
 import { parseDriverRecordIds } from "@/lib/orders/transport";
 import { DEALER_ORDERING_UNAVAILABLE, dealerCommercialOrdersBlockedReason } from "@/lib/security/launch-mode";
 import { notifyOrderChanged } from "@/lib/orders/live";
+import { submitAmendmentProcess } from "@/lib/orders/amendment";
+import { canUser } from "@/lib/permissions";
 
 /** What the dealer forms get back: a message to show, or null when the action went through. */
 export type ActionResult = { error: string } | null;
+
+export async function submitOrderAmendmentAction(input: {
+  orderId: string;
+  expectedVersion: number;
+  reason: string;
+  lines: Array<{ product: "PMS" | "AGO"; quantityLitres: number }>;
+  driverRecordIds: number[];
+  warehouseKey?: string | null;
+}): Promise<{ ok: true; processId: string } | { ok: false; error: string }> {
+  const session = await requireInternal();
+  if (!canUser(session.user, "orders", "act")) {
+    return { ok: false, error: "You do not have permission to amend orders." };
+  }
+  try {
+    const process = await submitAmendmentProcess({
+      ...input,
+      actorId: session.user.id,
+    });
+    // Do not revalidate/live-refresh here — the processing modal is open; refreshing
+    // mid-run (or during a Turbopack restart) tears down the page. Success/close reloads.
+    return { ok: true, processId: process.id };
+  } catch (error) {
+    if (error instanceof OrderInputError) return { ok: false, error: error.message };
+    const message = error instanceof Error ? error.message : "Amendment could not be started.";
+    return { ok: false, error: message };
+  }
+}
 
 function liveRefresh(orderId: string) {
   after(() => notifyOrderChanged(orderId));

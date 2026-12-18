@@ -26,7 +26,13 @@ import {
 } from "lucide-react";
 import { useFormStatus } from "react-dom";
 import { placeOrderAction } from "@/lib/orders/actions";
-import { deliveryWindow, MAX_LITRES, MIN_LITRES_PER_PRODUCT, typedLitres } from "@/lib/orders/order-input";
+import {
+  deliveryWindow,
+  litresFieldDisplay,
+  MAX_LITRES,
+  MIN_LITRES_PER_PRODUCT,
+  typedLitres,
+} from "@/lib/orders/order-input";
 import { formatMoney, pfiTotals } from "@/lib/orders/pfi-totals";
 import { DEALER_FORECOURT_SRC } from "@/lib/dealer/hero";
 import { DealerHeroMedia } from "@/components/dealer/dealer-hero-media";
@@ -400,7 +406,8 @@ export function PlaceOrderForm({
                           aria-label="PMS litres"
                           inputMode="numeric"
                           autoComplete="off"
-                          value={pms.toLocaleString("en-US")}
+                          placeholder="0"
+                          value={litresFieldDisplay(pms)}
                           onChange={(e) => setPms(typedLitres(e.target.value))}
                           onFocus={(e) => e.target.select()}
                         />
@@ -455,7 +462,8 @@ export function PlaceOrderForm({
                           aria-label="AGO litres"
                           inputMode="numeric"
                           autoComplete="off"
-                          value={ago.toLocaleString("en-US")}
+                          placeholder="0"
+                          value={litresFieldDisplay(ago)}
                           onChange={(e) => setAgo(typedLitres(e.target.value))}
                           onFocus={(e) => e.target.select()}
                         />

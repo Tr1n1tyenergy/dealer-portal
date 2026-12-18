@@ -3,7 +3,7 @@
 **Purpose:** Document local codebase changes that are **not yet pushed** to GitHub (`Tr1n1tyenergy/dealer-portal`).  
 **Workflow:** Update this file whenever we change local code. Keep everything on the same local feature commit until we explicitly push.
 
-**Branch (intended):** `feature/dealer-side-hero-plus-users-page-rebuild` (prior WIP also lived on `feature/odoo-external-id-mapping`)  
+**Branch:** `feature/phase-2a-customer-credit` (Phase 1 amendment + Phase 2A credit; local WIP only — not on `origin`)  
 **Do not push** until the team approves.
 
 ---
@@ -40,6 +40,17 @@ Move portal → Odoo quotation create from numeric/hardcoded IDs to **Odoo Exter
 | `.env.example` | Document External ID env overrides (placeholders only) |
 | `.gitignore` | Keep secret env files ignored (without ignoring `.env.example`) |
 | `docs/local-wip-changelog.md` | This file |
+| `src/lib/orders/amendment/*` | Staff order amendment eligibility, pricing, durable process |
+| `src/lib/orders/financial-settlement.ts` | Reusable V/R/A/C settlement (booking uses R+committed A) |
+| `src/lib/credit/*` | Phase 2A verify/sync/allocate/surplus + actions |
+| `src/app/intelligence/retail/(home)/customer-credit/**` | Mockups 06/07 staff credit pages |
+| `prisma/migrations/20261215120000_customer_credit_phase2a/` | Credit snapshot / txn / allocation tables |
+| `docs/phase-2a-odoo-credit-capability.md` | Gate 0 Odoo credit write capability |
+| `docs/phase-2a-completion-report.md` | Phase 2A §30 completion report |
+| `src/components/staff/order-amendment-panel.tsx` | Edit / review / processing / success modals |
+| `src/app/intelligence/retail/order-amendment.css` | Amendment modal styles |
+| `src/app/api/orders/[id]/amendment/**` | Amendment process poll + preview APIs |
+| `prisma/migrations/20261214111400_order_amendment_phase1/` | version, amendments, PFI revisions |
 | `src/lib/orders/lifecycle-notify/*` | Durable order lifecycle email outbox |
 | `prisma/migrations/20261209150000_order_lifecycle_notifications/` | `OrderLifecycleEvent` + `OrderNotificationDelivery` |
 | `src/app/api/internal/order-notifications/drain/route.ts` | Secured outbox drain (cron / Bearer) |
@@ -187,6 +198,282 @@ Other product.template candidates kept for reference only.
 ---
 
 ## Entry log
+
+### 2026-12-17 — Approve and book ABC DO-2026-000065
+- S01563 was HOD-approved, then booking continued. The order is with the depot. Delivery is KPCKS/OUT/00096.
+
+### 2026-12-17 — Book Beekey DO-2026-000055 with the KES 9,110 credit
+- MISC/2026/12/0002 credits Beekey Jeyen Ltd KES 9,110 on the debtor account (ref A1687155). That credit, with the KES 2,098,590 already receipted on S01549, covered the order. The order is booked. Delivery is LakeO/OUT/00462. The credit note line stays open until the invoice exists.
+- No wallet reservation was posted.
+
+### 2026-12-17 — Auto-book when a receipt plus wallet credit covers the order
+- Confirming a short receipt still reserves wallet credit when the two together cover the PFI. The order was left on Awaiting payment, so booking never started. It now moves to Payment confirmed and follows the same booking path as an order covered by wallet credit alone.
+- Files: `src/lib/orders/service.ts`, `src/lib/orders/internal-order-actions.ts`, `src/app/intelligence/retail/(home)/orders/[id]/page.tsx`.
+
+### 2026-12-17 — Remove ABC test payment on DO-2026-000065
+- Deleted the unconfirmed KES 0.92 manual submission (reference SUIOUIOUIO). No Odoo receipt existed. The order is back to Awaiting payment so the dealer can submit it again.
+
+### 2026-12-17 — Dealer payment-sent confirmation
+- The Pay PFI success state is a centered confirmation: amount, reference, where it was paid, and an awaiting-confirmation status. The Done button spans the dialog.
+- Those styles travel with the popup markup, because a stale stylesheet was still painting the old green tick.
+- Files: `src/components/dealer/pay-pfi-panel.tsx`, `src/components/dealer/pay-pfi-panel.css`.
+
+### 2026-12-17 — Clear ABC demo receivable
+- ABC Supplies Limited is a portal test customer. Open test invoices and receipts left a Total Receivable of KES 659,900.86. Those lines were matched, and the leftover was cleared with MISC/2026/12/0001. Total Receivable is now KES 3.10 in ABC’s favour, from the live KES 3.00 advance and the KES 0.10 left on the KES 1.50 receipt. The prepayment wallet was not changed.
+- Two unposted draft credit notes, RINV/2026/00050 and RINV/2026/00053, were removed so they cannot be posted later.
+
+### 2026-12-17 — Staff order tracker sits in the middle of its card
+- On the staff order page, the progress bar is slightly larger and sits at the vertical center of the tracking card, with the circles still on one line.
+- Files: `src/app/intelligence/retail/staff-orders.css`.
+
+### 2026-12-17 — Apply a delivered order's receipt to its invoice
+- After depot documents are sent, the portal matches the order's receipts to the invoice and consumes that amount from the prepayment wallet. A second call does not match or consume again.
+- Files: `src/lib/integrations/odoo/live-client.ts`, `src/lib/integrations/odoo/types.ts`, `src/lib/integrations/odoo/client.ts`, `src/lib/orders/invoice-settlement.ts`, `src/lib/orders/wallet-consumption.ts`, `src/lib/orders/kpc-delivery.ts`.
+
+### 2026-12-17 — Production Retail still crashed on a null order id
+- The first guard never ran. Prisma throws while reading a payment whose order id is null, because the live client still treats that field as required (P2032, ref 4124373111).
+- A `not: null` filter is also rejected by that client. Hotfix merged as PR 129. Retail home now reads those payments with SQL that joins the order, so a payment with no order is never loaded. The local feed still shows those advances.
+- Files on main: `src/app/intelligence/retail/(home)/page.tsx`.
+
+### 2026-12-17 — Production Retail crash hotfix
+- Production Retail crashed because a confirmed payment had no order and the live home page still read the dealer from that order. Hotfix is merged as PR 127. The local feed already names the dealer and the advance instead.
+- Files on main: `src/app/intelligence/retail/(home)/page.tsx`, `src/lib/orders/service.ts`.
+
+### 2026-12-16 — Staff home no longer crashes on advance receipts
+- A confirmed advance has no order. The staff home activity feed names the dealer and the advance instead of reading a missing order.
+- Payment review notes also skip a missing order instead of throwing.
+- Files: `src/app/intelligence/retail/(home)/page.tsx`, `src/lib/retail/staff-home.ts`, `src/lib/orders/service.ts`.
+
+### 2026-12-16 — Order status bars sit on one line
+- Circles on order trackers share one horizontal line, and each connector meets the circle at that same height.
+- Files: `staff-orders.css`, `order-tracking.css`, `dealer-dashboard.css`, `depot-order-detail.css`, `depot-orders.css`.
+
+### 2026-12-16 — Removed the Credit Transactions tab
+- Customer Credit Management now has Dealer Credit Overview and Advance Payments only. An old transactions link opens the dealer list.
+- Files: `customer-credit/page.tsx`, `src/lib/credit/service.ts`.
+
+### 2026-12-16 — Customer Credit pager has more room
+- The dealer list footer has more padding, and the page numbers sit further apart.
+- Files: `staff-customer-credit.css`, `advance-payments-panel.tsx`.
+
+### 2026-12-16 — Sync from Odoo shows a loading state
+- The Customer Credit “Sync from Odoo” button spins and reads “Syncing…” until the Odoo sync finishes. It cannot be submitted again while that is running.
+- Files: `src/components/staff/sync-from-odoo-button.tsx`, `customer-credit/page.tsx`, `staff-customer-credit.css`.
+
+### 2026-12-16 — Staff home Needs Action includes advance payments
+- Pending standalone advances appear in Needs Action next to order payment confirmations, newest first.
+- Review opens that advance’s receipt page directly.
+- Files: `src/lib/retail/staff-home.ts`, `src/app/intelligence/retail/(home)/page.tsx`.
+
+### 2026-12-16 — Phase 3 standalone advance payments
+- Dealers can submit a standalone advance from the dashboard and credit history through the same Pay PFI shell (Make Credit Payment). Submission stays pending and does not post in Odoo or increase available credit.
+- Staff review order payments and advances on the shared full-page Payment Review & Accounting Receipt screen. Order review keeps the four summary cards. Advance review shows only the payment amount and posts with no sale order.
+- Advance Payments is a tab on Customer Credit Management. The same bank reference cannot be receipted on both an order payment and an advance.
+- Pay PFI full-order banner background is Trinity blue #3551A5. The amount and Breakdown stay yellow.
+- Files: `advance-payments.ts`, `advance-actions.ts`, `standalone-prepayment.ts`, `payment-review-editor.tsx`, `pay-pfi-panel.tsx`, customer-credit and dealer credit/dashboard pages, `prisma/migrations/20261216190000_advance_payments`.
+
+### 2026-12-16 — Removed ABC order DO-2026-000053
+- Deleted portal order DO-2026-000053 and its documents, payments, and credit history.
+- Cancelled and removed Odoo sale order S01545 and delivery KPCKS/OUT/00092, which released the reserved 700 L PMS and 700 L AGO. Removed test receipt PEQT/2026/01072. ABC prepayment balance is 0.
+
+### 2026-12-16 — Order page documents and settlement layout
+- Document rows are one line again: title and badge on the left, Download or View on the right. Amendment details stays under the PFI badge.
+- Payment figures use a label line and an amount line. The settlement percentage stays on the right of the progress heading.
+- Files: `orders/[id]/page.tsx`, `order-tracking.css`.
+
+### 2026-12-16 — Dashboard credit card stays in the mockup layout
+- The card was collapsing to one column in the right-hand dashboard slot, so the payment button, stats, and activity rows stacked.
+- Balance stays beside Make Credit Payment, the three stats stay in a row, and each activity title sits above its amount.
+- File: `dealer-dashboard.css`.
+
+### 2026-12-16 — Order page: PFI row and settlement card styling
+- Amendment details sat inside the document grid, so the PFI title, badge, and View action collided. The row is now its own line, with the disclosure underneath.
+- Payment & Credit Summary cards stack each label above its amount, and the settlement percentage sits on the right of the progress heading.
+- Files: `orders/[id]/page.tsx`, `order-tracking.css`.
+
+### 2026-12-16 — Dealer dashboard credit card: totals and recent activity
+- Customer Credit & Payments now matches the updated card: balance beside the disabled Make Credit Payment button, three live totals, and recent payment plus credit-allocation activity.
+- Totals exclude rejected payments. Make Credit Payment stays disabled. See all, history, and activity links go to `/dealer/credit`.
+- Files: `dashboard/page.tsx`, `dealer-dashboard.css`, `lib/credit/dealer-scope.ts`.
+
+### 2026-12-16 — Dealer order tracking: restore layout around credit summary
+- Payment & Credit Summary and the amendment banner had been inserted above Current Order Status, so the tracker’s hero overlap landed on the summary instead of the hero.
+- Status tracker is first again (hero overlap unchanged). Amendment banner removed; before/after history stays on the revised PFI row and reads the stored `pms` / `ago` / `total` snapshot. Documents sits beside Order Details. Summary is full width at the bottom, with horizontal financial cards, settlement progress, and collapsed payment transactions.
+- Files: `orders/[id]/page.tsx`, `order-tracking.css`, `amendment-notice.tsx`.
+
+### 2026-12-16 — Dealer dashboard: restore two-column grid + credit card
+- Lower dashboard was full-width stacks (Fuel, Orders, Prices, Credit, Messages) after the credit card was inserted as a second flex column.
+- Restored the production 1.45fr / 1fr grid: Fuel beside Today’s Prices; Orders and Messages stacked on the left; Customer Credit & Payments spans the right column beside both.
+- Credit card uses the shared card chrome, a warm balance panel, disabled Make Credit Payment (Coming soon), and View Payment History → `/dealer/credit`. Live balance is unchanged.
+- Files: `dashboard/page.tsx`, `dealer-dashboard.css`, `fuel-ordered-panel.tsx`.
+
+### 2026-12-15 — Phase 2B Dealer Credit Visibility (Mockups 11/13/14/15)
+- Dealer-scoped credit reads (`dealer-scope.ts`); `evaluateOrderCreditSettlement` after PFI for Scenario B; AWAITING_PAYMENT→PAYMENT_CONFIRMED when credit alone funds.
+- Dashboard: Credit & Payments card under Today’s Prices (preserve Images 01–02 layout); link to `/dealer/credit`.
+- New Credit & Payment History page (Mockup 13); Make Credit Payment Coming soon.
+- Order page: amendment banner + Payment & Credit Summary from `settlementForOrder`.
+- Pay PFI: Full PFI Order Value primary; Available Customer Credit block; Amount actually paid editable.
+- Files: `lib/credit/dealer-scope.ts`, `lib/credit/service.ts`, `dealer/dashboard`, `dealer/credit`, `orders/[id]`, `pay-pfi-*`, `dealer-credit.css`, tests, `docs/phase-2b-completion-report.md`.
+
+### 2026-12-15 — Customer Credit Sync from Odoo: batch + parallel
+- Sync-all was N sequential Odoo partner reads (~1 RTT each) — felt very slow on ~20 dealers.
+- One batched `res.partner` read for all mapped partners + parallel Neon snapshot upserts (concurrency 8).
+- Files: `credit/service.ts`, `odoo/live-client.ts`, `odoo/client.ts`, `odoo/types.ts`.
+
+### 2026-12-15 — Customer Credit toolbar align + premium table
+- Search / dealer / status filters top-aligned with Sync from Odoo; removed redundant circular refresh.
+- Dealer credit table: inset rounded wrap, gradient header, zebra + hover, refined status/actions.
+- Files: `customer-credit/page.tsx`, `staff-customer-credit.css`.
+
+### 2026-12-15 — Customer Credit: drop stale KPI banner
+- Removed hero-overlapping “last-known stale” notice (Status pills + KPI hints already cover it; allocate live-refreshes).
+- KPIs sit directly on the shared hero overlap; rare partner-share alert moved into the white shell.
+- Files: `customer-credit/page.tsx`, `staff-customer-credit.css`.
+
+### 2026-12-15 — Customer Credit hero matches shared staff plate
+- Drop compact `.scc-hero` overrides; overview + detail use canonical `.so-hero` (same height, padding, `background-position: 42% 30%` canopy crop as Messages/Orders).
+- KPI wrap overlap aligned to Messages (`-3.5rem` / `-2.5rem` mobile).
+- Files: `staff-customer-credit.css`, both `customer-credit` pages.
+
+### 2026-12-15 — Customer Credit overview: stale KPIs + failed sync preserve
+- Available / Dealers-with-credit KPIs include last-known stale (not verified-only zeros); alert clarifies allocate still live-refreshes.
+- Stale window 15m → 2h for overview aging; failed Odoo refresh preserves last-known balances as STALE (no wipe to 0).
+- Stronger KPI card chrome / grid selectors so summary strip reads as cards on the hero.
+- Files: `credit/service.ts`, `customer-credit/page.tsx`, `staff-customer-credit.css`.
+
+### 2026-12-15 — Phase 2A Customer Credit UI correction (mockups 03 / 06)
+- Rebuild overview + detail pages: compact hero, icon KPI cards, single white shell, yellow tabs, dense table/pagination, two-column detail overview.
+- Presentation: unverified balances show — (not KES 0.00); aggregates split verified available vs last-known total; human-readable Odoo codes.
+- Files: `customer-credit/page.tsx`, `customer-credit/[dealerOrgId]/page.tsx`, `staff-customer-credit.css`, `customer-credit-filters.tsx`, `credit/display.ts`, `credit/service.ts`.
+
+### 2026-12-15 — Order Tracking / Staff Actions compact height
+- Shrink top-row cards ~45–50%: tighter heads, Edit Order copy/padding, Book order without long blurb.
+- Compact HOD gate (inline quotation · status + one-line instruction); compact Retry booking button.
+- Staff detail tracker note shows “Awaiting HOD approval” when fulfillment error is HOD gate (UI only).
+- Files: `staff-orders.css`, `order-amendment.css`, `staff-order-actions.tsx`, `order-amendment-panel.tsx`, orders `[id]/page.tsx`.
+
+### 2026-12-15 — Staff nav fit flash + HOD booking gate UI
+- FitNav: cache last fit, ignore zero-width measures, shrink immediately / expand after debounce; `scrollbar-gutter: stable` so skeleton loads don’t widen the header and flash every tab.
+- Book order: HOD / quotation-approval failures render as a structured gold gate callout (quotation + status + next step) with Retry booking — not raw red prose.
+- Files: `staff-portal-shell.tsx`, `staff-portal.css`, `staff-order-actions.tsx`, `staff-orders.css`, orders detail page, `booking-blocker.ts` (+ test).
+
+### 2026-12-15 — Litre quantity fields: allow clearing zero
+- Controlled whole-litre inputs show blank for 0 (`litresFieldDisplay`) so erase/replace works (no stuck `0` → `0751`).
+- Applied on staff Edit Order, dealer place-order, and staff stock-intelligence numeric targets.
+- Files: `order-input.ts` (+ test), `order-amendment-panel.tsx`, `place-order-form.tsx`, `staff-stock-intelligence.tsx`.
+
+### 2026-12-15 — Edit Order: live funded mix + instant over-receipt warn
+- Partial payment opens revised PMS/AGO at max funded mix (not original unpaid litres).
+- Top stats (current mix / order value / credit) and revised card totals update instantly as litres are typed (client `amendedPfiTotals`, same idea as dealer place-order).
+- With receipted funds, revised V is always capped to R (no checkbox) — over-receipt red notice + Review disabled live while editing.
+- Files: `order-amendment-panel.tsx`, `order-amendment.css`.
+
+### 2026-12-15 — Payment-aware Edit Order (fit to amount paid)
+- When receipted funds exist: banner + “Fit quantities to amount paid” + optional cap so revised V ≤ R; projected surplus → customer credit on edit/review.
+- Helper `fit-to-paid.ts` scales PMS/AGO to receipted total without exceeding it.
+- Files: `order-amendment-panel.tsx`, `order-amendment.css`, `fit-to-paid.ts`, order detail props.
+
+### 2026-12-15 — Confirm Payment credit-check notice polish
+- Odoo Credit Check: header + status badge; five metrics on one row (Available / Reserved / Allocated / Outstanding / To allocate); no wrap (horizontal scroll on narrow viewports).
+- Files: `payment-review-editor.tsx`, `staff-payment-confirm.css`.
+
+### 2026-12-15 — Phase 2A Customer Credit (Mockups 06 / 07 / 10)
+- Gate 0 Odoo capability note; Prisma credit snapshot / txn / allocation models + migration.
+- Credit service: verify/sync, surplus audit, ledger reservation allocate; settlement A; booking via R+A.
+- Staff Customer Credit overview + detail pages, SPE `customerCredit` permissions, FitNav item.
+- Confirm Payment modal + credit check on `/payment`; post-receipt allocate-then-book (receipt kept if credit fails).
+- Dealer overpay allowed (capped); hide Pay when settled or awaiting quotation approval.
+- Files: `src/lib/credit/*`, `financial-settlement.ts`, `live-client.ts`, `internal-order-actions.ts`, `amendment/process.ts`, customer-credit pages/CSS, `payment-review-editor.tsx`, `confirm-payment-modal.tsx`, `staff-order-actions.tsx`, `pay-pfi.ts` / panel, `app-modules.ts`, `permissions.ts`, `docs/phase-2a-*.md`, Prisma migration `20261215120000_customer_credit_phase2a`.
+
+### 2026-12-14 — Review Amendment modal premium mockup polish
+- Comparison table with header strip + green change pills; Total Quantity row.
+- Payment card: gold rows for revised value / amount required; green increase; eligible funds.
+- Summary as labeled rows (driver, warehouse, reason, requested by, date/time).
+- Eligibility alert with circular mark; confirm note + Confirm CTA polish; Order Reference chip on review.
+- Files: `order-amendment-panel.tsx`, `order-amendment.css`, order detail page.
+
+### 2026-12-15 — Amendment confirm crash / Load failed hardening
+- Root cause: Turbopack memory restart mid-VALIDATE + unhandled Safari `Load failed` fetch rejections crashed the page.
+- Confirm returns processId faster (no Odoo driver fetch in submit); POST kicks run without awaiting full pipeline.
+- Poll/kick fetches catch network errors; no mid-submit revalidate/live refresh; stale RUNNING reclaim 3m.
+- Files: `order-amendment-panel.tsx`, `amendment/process.ts`, `amendment/route.ts`, `actions.ts`.
+
+### 2026-12-14 — Amend warehouse on PFI + Validate step continuity
+- PFI Source Location now uses the order depot warehouse (not only station map) — Lake Oil amends show `LakeO/Stock`.
+- Booking stock check uses order depot warehouse after amend.
+- Processing: Validate stays running from Confirm until first stage payload (no stop/start flash).
+- Verified Odoo SO S01545 already had Lake Oil warehouse + source location; TRI depot was correct.
+- Files: `pfi-document.ts`, `service.ts`, `order-amendment-panel.tsx`.
+
+### 2026-12-14 — Amend unpaid balance → Awaiting payment (not exception)
+- After amendment, underfunded/unpaid orders stay `AWAITING_PAYMENT` instead of `PAYMENT_EXCEPTION` (“Needs attention”).
+- Healed local `DO-2026-000053` if it was stuck on exception.
+- Files: `amendment/process.ts`.
+
+### 2026-12-14 — Processing + success amendment modals match mockups
+- Confirm switches to Processing UI immediately (no silent wait on Review).
+- Processing: meta chips, rich step list + status pills, live summary/funding, progress bar.
+- Success: navy hero check header, meta chips, change table, funding shortfall, docs pills, next-status box.
+- Files: `order-amendment-panel.tsx`, `order-amendment.css`.
+
+### 2026-12-14 — Review finance values stay on one line
+- Slightly smaller number/label type in comparison + payment cards; `white-space: nowrap` on finance amounts.
+- Files: `order-amendment.css`.
+
+### 2026-12-14 — Review comparison + payment cards match mockup
+- Comparison: card header mark, row icons (fuel/layers/warehouse/coins), yellow revised pills, green change pills.
+- Payment: Original → Increase → Receipted → Credit → Eligible (blue) → Revised/Additional (gold).
+- Files: `order-amendment-panel.tsx`, `order-amendment.css`.
+
+### 2026-12-14 — Review Amendment modal premium polish
+- Matched mockup: wider review dialog, Order Reference + stacked Current Status badge, icon wells on meta chips.
+- True 2×2 card grid; comparison headers Current/Revised (Original/Amendment); green change pills; dual gold finance rows.
+- Eligibility alert, confirm note, Confirm CTA elevation.
+- Files: `order-amendment-panel.tsx`, `order-amendment.css`.
+
+### 2026-12-14 — Edit Order: Review step + overlay scroll fix
+- Review Amendment advances to Review & Confirm when reason is filled (focuses reason if missing).
+- Fixed backdrop: body scroll lock + fixed dim layer (stops “more blue while scrolling”).
+- Review layout closer to mockup (comparison, payment, eligibility, confirm note).
+- Files: `order-amendment-panel.tsx`, `order-amendment.css`.
+
+### 2026-12-14 — Edit Order: loading warehouse override
+- Staff can change loading warehouse on amend (e.g. KPC Nakuru → Lake Oil).
+- Writes Odoo `warehouse_id` + `source_location_id`, sets portal `depotId` so booking/depot stage follow the new terminal; stock check uses the selected warehouse.
+- Files: `order-amendment-panel.tsx`, `amendment/process.ts`, `live-client.ts` `updateDraftQuotation`, `warehouse-stock.ts`, order detail page.
+
+### 2026-12-14 — Ops: delete ABC DO-052 / S01544
+- Portal `DO-2026-000052` (AWAITING_PAYMENT, PFI only) deleted.
+- Odoo draft quotation `S01544` (`hod_approved`) cancelled + unlinked. No pickings, invoices, payments, or stock moves — nothing to restore.
+
+### 2026-12-14 — Edit Order modal: brand colors + locked amend state
+- TRI tokens (`#3551A5` / `#0A235B` / `#FFCC00`) across Edit Order modal blues/golds.
+- Locked quotation: navy/gold “Editing locked” banner; all fields read-only/disabled via fieldset.
+- Files: `order-amendment-panel.tsx`, `order-amendment.css`.
+
+### 2026-12-14 — Edit Order modal matched to Mockup 02
+- Navy header bar with icon mark + white title/subtitle; meta chips (Dealer/Station/Date) + gold status pill.
+- Current/Revised cards, Driver Assignment readonly row, reason + impact info banner, Cancel / Review Amendment gold CTA.
+- Files: `order-amendment-panel.tsx`, `order-amendment.css`.
+
+### 2026-12-14 — Staff Payment Summary: single-row mockup layout
+- Restyled Payment Summary from a wrapping 2×3 grid to one 6-column row with vertical dividers (Order Total, Receipted, Pending, Available Credit, Total Eligible Funds, Funding Shortfall).
+- Matched eligibility banner to mockup (info chip + bold lead). Soft horizontal scroll on narrow widths.
+- Files: `orders/[id]/page.tsx`, `staff-orders.css`, `order-amendment.css`.
+
+### 2026-12-14 — Phase 1: Staff order amendment + draft quotations (no auto HOD)
+- **Decisions:** 1A credit probe + order-local booking; 2A frozen Neon `unitPriceExVat`; 3 remove auto HOD approval on create and from booking loop.
+- **Odoo probe:** `sale.order.line` qty/price writable; partner fields `prepayment_available_balance` / `prepayment_reserved_balance` readable; `credit.prepayment.ledger` has reservation/consumption types but **no production usage** and no verified TRI allocate API → cross-order C **not** used for booking; UI shows verified prepayment balance or Unable to verify.
+- **Create path:** `createQuotation` no longer calls `approveFuelQuotation` (kept for future manual approval). `advanceFuelOrder` throws `QuotationApprovalRequiredError` on draft/pending_hod instead of auto-approving.
+- **Schema:** `DealerOrder.version`; `OrderAmendment`; `OrderAmendmentProcess`; `ProFormaInvoice.revision` + `ProFormaInvoiceRevision`; `PaymentRecord.dealerOrganizationId` (future advance payments). Migration `20261214111400_order_amendment_phase1` applied to prod Neon.
+- **Services:** `financial-settlement.ts`; `amendment/*` (eligibility, pricing, durable process); `updateDraftQuotation` / `getPartnerPrepaymentCredit` on Odoo client; PFI regenerate with archive.
+- **UI:** Staff order payment summary + credit + amendment history; Edit Order → review → processing → success modals (`order-amendment-panel.tsx`, `order-amendment.css`); APIs `/api/orders/[id]/amendment` (+ preview).
+- **Ops limit:** New fully paid orders stay funded until HOD approves quotation in Odoo (or future TRI manual approval); then existing `resumeBookingIfNeeded` books.
+- **Tests:** settlement, frozen pricing, no-HOD source guards; `tsc --noEmit` clean.
+
+### 2026-12-14 — Ops: delete orphan Odoo quotation S01540
+- S01540 (Ninas/Sobea, 5,000 L AGO, KSh 1,101,600) was a draft created manually by Evan Otiato with `origin=quotation:DO-2026-000040`; no portal `DealerOrder` linked (DO-040 already uses S01523; live Sobea order is DO-050 → S01541).
+- Cancelled + unlinked in Odoo; no pickings/invoices. Portal unchanged.
 
 ### 2026-12-14 — Ops: delete ABC DO-048 / DO-049 + restore Kisumu stock
 - Both orders were on **KPC Kisumu** (not Lake Oil) after the abc-station remap.

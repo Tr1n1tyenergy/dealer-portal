@@ -7,6 +7,7 @@ import {
   isDepotAction,
   nairobiToday,
   parseDeliveryDate,
+  litresFieldDisplay,
   parseLitres,
   parseOrderLines,
   parsePaymentAmount,
@@ -134,6 +135,13 @@ describe("typed litres", () => {
     assert.equal(typedLitres(""), 0);
     assert.equal(typedLitres("100001"), 100000);
     assert.equal(typedLitres("99999999999999999999"), 100000);
+  });
+
+  it("displays blank for zero so the field can be cleared while editing", () => {
+    assert.equal(litresFieldDisplay(0), "");
+    assert.equal(litresFieldDisplay(-1), "");
+    assert.equal(litresFieldDisplay(751), "751");
+    assert.equal(litresFieldDisplay(1300), "1,300");
   });
 });
 

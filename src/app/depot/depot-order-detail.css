@@ -204,9 +204,12 @@
 }
 
 .dp-order__progress.so-progress--detail .so-progress__line {
-  --so-dot-r: 1.2rem;
-  top: calc(1.2rem - 0.1rem) !important;
-  height: 0.22rem !important;
+  --so-dot: 2.4rem;
+  --so-line: 0.22rem;
+  top: calc((var(--so-dot) - var(--so-line)) / 2) !important;
+  left: calc(50% + (var(--so-dot) / 2) - 1px) !important;
+  width: calc(100% - var(--so-dot) + 2px) !important;
+  height: var(--so-line) !important;
   background-color: #d7e0ec !important;
   background-image: none !important;
   border-radius: 999px;

@@ -35,6 +35,7 @@ describe("APP_MODULES", () => {
       [
         "Home",
         "Orders",
+        "Customer Credit",
         "Analytics",
         "Messages",
         "Support",
@@ -84,6 +85,7 @@ describe("canUser", () => {
       PERMISSION_MODULES.map((m) => m.label),
       [
         "Orders",
+        "Customer Credit",
         "Analytics",
         "Messages",
         "Support",
@@ -110,6 +112,8 @@ describe("canUser", () => {
     assert.equal(canAccessAppModule(staff("SALES_PERSON_EXECUTIVE"), "dealer"), false);
     assert.equal(canAccessAppModule(staff("SALES_PERSON_EXECUTIVE"), "depot"), false);
     assert.equal(canUser(staff("SALES_PERSON_EXECUTIVE"), "orders", "act"), true);
+    assert.equal(canUser(staff("SALES_PERSON_EXECUTIVE"), "customerCredit", "view"), true);
+    assert.equal(canUser(staff("SALES_PERSON_EXECUTIVE"), "customerCredit", "act"), true);
     assert.equal(canUser(staff("SALES_PERSON_EXECUTIVE"), "adminUsers", "view"), false);
   });
 

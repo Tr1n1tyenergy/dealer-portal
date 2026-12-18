@@ -22,11 +22,15 @@ function nextStepCopy(type: OrderLifecycleEventType, forDealer: boolean): string
   const dealer: Partial<Record<OrderLifecycleEventType, string>> = {
     ORDER_SUBMITTED: "We are preparing your quotation and pro forma invoice.",
     QUOTATION_READY: "Your pro forma invoice will follow shortly.",
+    ORDER_AMENDED: "Your order quantities or transport details were updated. Review the revised PFI before paying.",
     PFI_ISSUED: "Please submit payment confirmation from your dealer portal.",
     AWAITING_PAYMENT: "Submit payment confirmation when funds have been sent.",
     PAYMENT_CONFIRMATION_SUBMITTED: "Finance will verify your payment confirmation.",
     PAYMENT_CONFIRMED: "Thank you. Your payment has been recorded.",
     PAYMENT_REJECTED: "Please review the note and resubmit payment details if needed.",
+    ADVANCE_PAYMENT_SUBMITTED: "Trinity will verify this transfer before it becomes available credit.",
+    ADVANCE_PAYMENT_RECEIPTED: "The funds are now eligible customer credit for future orders.",
+    ADVANCE_PAYMENT_REJECTED: "This transfer was not receipted. Available credit is unchanged.",
     ORDER_PARTIALLY_FUNDED: "A balance remains. Submit another payment confirmation when ready.",
     ORDER_FULLY_FUNDED: "Your order is fully funded and will proceed to booking.",
     ORDER_BOOKED: "Loading documents are being prepared for the depot.",
@@ -37,8 +41,12 @@ function nextStepCopy(type: OrderLifecycleEventType, forDealer: boolean): string
   };
   const staff: Partial<Record<OrderLifecycleEventType, string>> = {
     ORDER_SUBMITTED: "Quotation sync and PFI issuance will follow automatically.",
+    ORDER_AMENDED: "Review the revised PFI and financial position on the order page.",
     ODOO_SYNC_FAILED: "Retry sync from the order page if needed.",
     PAYMENT_CONFIRMATION_SUBMITTED: "Review and confirm or flag the payment in TRI.",
+    ADVANCE_PAYMENT_SUBMITTED: "Review the advance payment under Customer Credit.",
+    ADVANCE_PAYMENT_RECEIPTED: "Available credit was refreshed from Odoo. No order was created.",
+    ADVANCE_PAYMENT_REJECTED: "The advance payment was not receipted.",
     PAYMENT_REJECTED: "Dealer may resubmit after correction.",
     ORDER_FULLY_FUNDED: "Booking and KRA documents will proceed automatically when ready.",
     DEPOT_DOCS_RECEIVED: "Depot can start loading.",
@@ -50,19 +58,27 @@ function nextStepCopy(type: OrderLifecycleEventType, forDealer: boolean): string
 
 export function renderLifecycleEmail(input: {
   type: OrderLifecycleEventType;
-  orderId: string;
+  orderId: string | null;
   payload: LifecyclePayload;
   kind: RecipientKind;
 }): { subject: string; html: string; templateKey: string } {
   const forDealer = input.kind === "DEALER";
-  const urls = orderUrls(input.orderId);
-  const orderUrl = forDealer ? urls.dealer : urls.staff;
+  const advance = input.type.startsWith("ADVANCE_PAYMENT_");
+  const urls = input.orderId ? orderUrls(input.orderId) : null;
+  const base = appBaseUrl();
+  const orderUrl = advance
+    ? forDealer
+      ? `${base}/dealer/credit`
+      : `${base}/intelligence/retail/customer-credit?tab=advance`
+    : forDealer
+      ? urls?.dealer ?? `${base}/dealer/dashboard`
+      : urls?.staff ?? `${base}/intelligence/retail/orders`;
   const subject = subjectForEvent(input.type, input.payload.orderReference);
   const headline = headlineForEvent(input.type);
   const p = input.payload;
 
   const rows: [string, string][] = [
-    ["Order", p.orderReference],
+    [advance ? "Advance payment" : "Order", p.orderReference],
     ["Dealer", p.dealerName],
     ["Station", p.stationName],
   ];
@@ -93,13 +109,22 @@ export function renderLifecycleEmail(input: {
   }
   if (p.note && (!forDealer || input.type !== "PAYMENT_REJECTED" || Boolean(p.note))) {
     // Dealers get a sanitized note only for payment rejection / actionable events — still escape.
-    if (!forDealer || ["PAYMENT_REJECTED", "PAYMENT_CONFIRMATION_SUBMITTED", "ORDER_PARTIALLY_FUNDED"].includes(input.type)) {
+    if (
+      !forDealer ||
+      ["PAYMENT_REJECTED", "PAYMENT_CONFIRMATION_SUBMITTED", "ORDER_PARTIALLY_FUNDED", "ADVANCE_PAYMENT_REJECTED"].includes(
+        input.type
+      )
+    ) {
       rows.push(["Note", p.note]);
     }
   }
   rows.push(["When", new Date(p.occurredAt).toLocaleString("en-GB", { timeZone: "Africa/Nairobi" })]);
 
-  const who = forDealer ? "your order" : `order for ${p.dealerName}`;
+  const who = advance
+    ? "advance payment"
+    : forDealer
+      ? "your order"
+      : `order for ${p.dealerName}`;
   const next = nextStepCopy(input.type, forDealer);
   const cell = "padding:6px 16px 6px 0;color:#334155;vertical-align:top";
 
@@ -122,7 +147,7 @@ export function renderLifecycleEmail(input: {
       </table>
       <p style="color:#475569;line-height:1.55;margin:0 0 20px"><strong>What happens next:</strong> ${escapeHtml(next)}</p>
       <a href="${escapeHtml(orderUrl)}" style="display:inline-block;background:${YELLOW};color:${NAVY};text-decoration:none;font-weight:700;padding:12px 18px;border-radius:12px">${
-        forDealer ? "View order" : "Open order"
+        advance ? (forDealer ? "View credit" : "Open advance payments") : forDealer ? "View order" : "Open order"
       }</a>
       <p style="color:#94a3b8;font-size:12px;margin:24px 0 0">Trinity Energy · Retail Intelligence</p>
     </div>

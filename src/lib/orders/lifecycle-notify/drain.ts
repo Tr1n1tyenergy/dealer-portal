@@ -95,7 +95,7 @@ export async function drainOrderNotificationOutbox(
         payload = JSON.parse(row.event.payloadJson) as LifecyclePayload;
       } catch {
         payload = {
-          orderReference: row.event.orderId,
+          orderReference: row.event.orderId ?? "Advance payment",
           dealerName: "Dealer",
           stationName: "Station",
           occurredAt: row.event.createdAt.toISOString(),

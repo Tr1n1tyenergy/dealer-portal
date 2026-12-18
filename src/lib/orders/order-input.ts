@@ -43,6 +43,15 @@ export function typedLitres(text: string): number {
   return digits === "" ? 0 : Math.min(MAX_LITRES, Number(digits));
 }
 
+/**
+ * Controlled display for whole-litre quantity inputs.
+ * Zero renders blank so the digit can be erased (avoids stuck "0" → "0751").
+ */
+export function litresFieldDisplay(litres: number): string {
+  if (!Number.isFinite(litres) || litres <= 0) return "";
+  return Math.floor(litres).toLocaleString("en-US");
+}
+
 export function parseOrderLines(input: {
   pms: unknown;
   ago: unknown;

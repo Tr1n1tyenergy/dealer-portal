@@ -7,6 +7,7 @@ import {
   ClipboardList,
   FileText,
   Fuel,
+  Info,
   Landmark,
   Layers,
   MapPin,
@@ -17,21 +18,38 @@ import { canUser } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { requireInternal } from "@/lib/session";
 import { formatKes } from "@/lib/orders/money";
-import { bankAccountByNumber, centsToAmount, paymentTotals } from "@/lib/orders/payments";
+import { bankAccountByNumber, centsToAmount, paymentTotals, toCents } from "@/lib/orders/payments";
 import { odooPaymentsEnabled } from "@/lib/integrations/odoo/config";
 import { stageOf, statusLabel } from "@/lib/orders/stages";
-import { paymentSummary, stepCompletionTimes } from "@/lib/orders/staff-views";
+import { stepCompletionTimes } from "@/lib/orders/staff-views";
 import { dealerTrackerSteps, trackerStepSecondary } from "@/lib/orders/state-machine";
 import { scheduleBookingResume } from "@/lib/orders/internal-order-actions";
 import { scheduleOdooNoteDrain } from "@/lib/orders/odoo-notes";
 import { bookingRunning } from "@/lib/orders/booking-lock";
 import { StaffOrderDetailGrid } from "@/components/staff/staff-order-bottom-row";
 import { StaffOrderActions, type StaffWaitingPayment } from "@/components/staff/staff-order-actions";
+import { OrderAmendmentPanel } from "@/components/staff/order-amendment-panel";
 import { OrderTransportPanel } from "@/components/orders/order-transport";
 import { transportFromOrder } from "@/lib/orders/transport";
 import { OrderLiveRefresh } from "@/components/orders/order-live-refresh";
 import { stationDisplayName } from "@/lib/stations/display";
+import {
+  isOrderAmendableStatus,
+  amendmentBlockedReason,
+  listAmendmentWarehouses,
+  resolveOrderWarehouseKey,
+} from "@/lib/orders/amendment";
+import {
+  computeOrderSettlement,
+  unavailableExternalCredit,
+  verifiedExternalCredit,
+} from "@/lib/orders/financial-settlement";
+import { getOdooClient } from "@/lib/integrations/odoo/client";
+import { resolveOdooPartnerId } from "@/lib/dealers/registry";
+import { compareDriverRecords } from "@/lib/orders/transport";
+import { parseBookingBlocker } from "@/lib/orders/booking-blocker";
 import "@/app/intelligence/retail/staff-orders.css";
+import "@/app/intelligence/retail/order-amendment.css";
 
 /** Book order / auto-resume may call Odoo fulfill; keep above the platform default 60s. */
 export const maxDuration = 300;
@@ -90,27 +108,122 @@ export default async function StaffOrderDetailsPage({
   const order = await prisma.dealerOrder.findUnique({
     where: { id },
     include: {
-      dealerOrganization: { select: { name: true, users: { where: { status: "ACTIVE" }, select: { email: true }, take: 1 } } },
-      station: { select: { name: true, tradingName: true } },
-      depot: { select: { name: true } },
+      dealerOrganization: {
+        select: {
+          name: true,
+          odooPartnerId: true,
+          users: { where: { status: "ACTIVE" }, select: { email: true }, take: 1 },
+        },
+      },
+      station: { select: { name: true, tradingName: true, odooPartnerId: true, code: true } },
+      depot: { select: { name: true, code: true } },
       createdBy: { select: { email: true } },
       lines: true,
       transports: { orderBy: { position: "asc" } },
       proforma: true,
       payments: { orderBy: { createdAt: "desc" } },
       documents: { orderBy: { createdAt: "desc" } },
+      amendments: { orderBy: { createdAt: "desc" }, take: 20 },
       history: { orderBy: { createdAt: "desc" }, include: { actor: { select: { firstName: true, lastName: true } } } },
     },
   });
   if (!order) notFound();
 
+  let externalCredit = unavailableExternalCredit();
+  let odooApprovalStatus: string | null = null;
+  const odoo = getOdooClient();
+  try {
+    const partnerId = resolveOdooPartnerId(order.station.odooPartnerId, order.dealerOrganization.odooPartnerId);
+    if (odoo.mode === "live" && partnerId) {
+      const credit = await odoo.getPartnerPrepaymentCredit(partnerId);
+      if (credit) {
+        externalCredit = verifiedExternalCredit({
+          prepaymentAvailable: credit.prepaymentAvailable,
+          prepaymentReserved: credit.prepaymentReserved,
+          verifiedAt: credit.verifiedAt,
+        });
+      }
+    } else if (odoo.mode === "mock") {
+      externalCredit = verifiedExternalCredit({
+        prepaymentAvailable: "0.00",
+        prepaymentReserved: "0.00",
+        verifiedAt: new Date().toISOString(),
+      });
+    }
+  } catch {
+    externalCredit = unavailableExternalCredit("Odoo credit verification failed.");
+  }
+  if (order.odooQuotationId && odoo.mode === "live") {
+    try {
+      const q = await odoo.getQuotation(order.odooQuotationId);
+      odooApprovalStatus = q?.approvalStatus ?? null;
+    } catch {
+      odooApprovalStatus = null;
+    }
+  } else if (odoo.mode === "mock" && order.odooQuotationId) {
+    odooApprovalStatus = "draft";
+  }
+  const { getCommittedAllocationCents } = await import("@/lib/credit/allocations");
+  const allocatedCreditCents = await getCommittedAllocationCents(order.id);
+  const settlement = computeOrderSettlement({
+    pfiAmount: order.proforma?.amount ?? order.amountDue,
+    payments: order.payments,
+    allocatedCreditCents,
+    additionalCreditCents:
+      externalCredit.status === "verified" && externalCredit.prepaymentAvailable
+        ? toCents(externalCredit.prepaymentAvailable) ?? 0
+        : 0,
+    externalCredit,
+  });
+
+  const amendBlocked = amendmentBlockedReason({
+    status: order.status,
+    hasQuotation: Boolean(order.odooQuotationId),
+    odooApprovalStatus,
+  });
+  /** Show Edit Order whenever the order lifecycle allows it (mockup). Odoo approval blocks confirm, not the button. */
+  const showEditOrder = isOrderAmendableStatus(order.status);
+  const canAmend = showEditOrder && !amendBlocked;
+  let drivers: Array<{
+    id: number;
+    driverName: string;
+    driverNo: string;
+    driverEpra: string | null;
+    truckPlate: string | null;
+    capacityLitres: number;
+  }> = [];
+  if (mayAct && showEditOrder) {
+    try {
+      const catalog = await odoo.listDriverRecords();
+      drivers = [...catalog].sort(compareDriverRecords).map((d) => ({
+        id: d.id,
+        driverName: d.driverName,
+        driverNo: d.driverNo,
+        driverEpra: d.driverEpra,
+        truckPlate: d.truckPlate,
+        capacityLitres: d.capacityLitres,
+      }));
+    } catch {
+      drivers = order.transports.map((t) => ({
+        id: t.odooDriverRecordId,
+        driverName: t.driverName,
+        driverNo: t.driverNo,
+        driverEpra: t.driverEpra,
+        truckPlate: t.truckPlate,
+        capacityLitres: t.capacityLitres,
+      }));
+    }
+  }
+  const originalPms = order.lines.find((l) => l.product === "PMS")?.quantityLitres ?? 0;
+  const originalAgo = order.lines.find((l) => l.product === "AGO")?.quantityLitres ?? 0;
+
   const tracker = dealerTrackerSteps(order.status);
   const stepTimes = stepCompletionTimes(order.history);
   const currentStep = tracker.steps.findIndex((s) => s.state === "active" || s.state === "attention");
   const stageNumber = currentStep === -1 ? tracker.steps.length : currentStep + 1;
+  const hodApprovalOutstanding = parseBookingBlocker(order.fulfillmentError)?.kind === "hod";
   const litres = order.lines.reduce((sum, line) => sum + line.quantityLitres, 0);
   const byProduct = order.lines.map((line) => `${line.quantityLitres.toLocaleString("en-US")} L ${line.product}`).join(" · ");
-  const pay = paymentSummary(order.proforma?.amount ?? order.amountDue, order.payments);
   const totals = paymentTotals(order.proforma?.amount ?? order.amountDue, order.payments);
   const outstanding = totals.balanceCents == null ? "—" : formatKes(centsToAmount(totals.balanceCents));
   const openPayments = order.payments
@@ -131,7 +244,7 @@ export default async function StaffOrderDetailsPage({
     actor ? [actor.firstName, actor.lastName].filter(Boolean).join(" ") || "Staff" : "System";
 
   // Safety net if a prior confirm/book was cut off; Confirm & Receipt schedules booking via after().
-  if (mayAct && bookingReady) {
+  if (mayAct && (bookingReady || order.status === "AWAITING_PAYMENT")) {
     scheduleBookingResume(order.id, session.user.id);
   }
   // Odoo notes waiting on an earlier Odoo problem get another try (only notes already due).
@@ -192,7 +305,9 @@ export default async function StaffOrderDetailsPage({
                   const note =
                     step.state === "done"
                       ? shortWhen(stepTimes[index]) ?? "Done"
-                      : trackerStepSecondary(step);
+                      : isCurrent && step.key === "booked" && hodApprovalOutstanding
+                        ? "Awaiting HOD approval"
+                        : trackerStepSecondary(step);
                   return (
                     <li
                       key={step.key}
@@ -269,6 +384,43 @@ export default async function StaffOrderDetailsPage({
                     : null
                 }
                 showDepotNote={mayAct && depotNoteStatuses.includes(order.status)}
+                editOrder={
+                  mayAct && showEditOrder ? (
+                    <OrderAmendmentPanel
+                      orderId={order.id}
+                      orderReference={order.reference}
+                      dealerName={order.dealerOrganization.name}
+                      stationName={stationName}
+                      orderDateLabel={when(order.createdAt) ?? ""}
+                      statusLabel={statusLabel(order.status)}
+                      version={order.version}
+                      mayAct={mayAct}
+                      canAmend={canAmend}
+                      amendBlockedReason={amendBlocked}
+                      originalPms={originalPms}
+                      originalAgo={originalAgo}
+                      originalTotal={order.proforma?.amount ?? order.amountDue}
+                      originalDriverId={order.transports[0]?.odooDriverRecordId ?? null}
+                      drivers={drivers}
+                      warehouses={listAmendmentWarehouses()}
+                      currentWarehouseKey={
+                        resolveOrderWarehouseKey({
+                          depotCode: order.depot?.code,
+                          stationCode: order.station.code,
+                        }) ?? listAmendmentWarehouses()[0]?.key ?? "KPC_NAKURU"
+                      }
+                      actorLabel={
+                        [session.user.firstName, session.user.lastName].filter(Boolean).join(" ") ||
+                        session.user.email ||
+                        "Staff"
+                      }
+                      receiptedCents={settlement.receiptedCents}
+                      receiptedLabel={settlement.receipted}
+                      unitPricePms={order.lines.find((l) => l.product === "PMS")?.unitPriceExVat ?? null}
+                      unitPriceAgo={order.lines.find((l) => l.product === "AGO")?.unitPriceExVat ?? null}
+                    />
+                  ) : null
+                }
               />
             </section>
           </div>
@@ -313,20 +465,142 @@ export default async function StaffOrderDetailsPage({
 
                 <section className="so-card sod-pay-card" id="payment">
                   <div className="so-card__head"><span className="so-ico"><Layers size={15} /></span> Payment Summary</div>
-                  <div className="sod-summary">
+                  <div className="sod-summary sod-summary--row" role="group" aria-label="Payment summary figures">
                     <div className="sod-summary__cell">
-                      <div className="sod-summary__label">Amount Paid</div>
-                      <div className="sod-summary__value">{formatKes(pay.paid)}</div>
+                      <div className="sod-summary__label">Order Total (PFI)</div>
+                      <div className="sod-summary__value">{formatKes(settlement.pfiValue)}</div>
                     </div>
                     <div className="sod-summary__cell">
-                      <div className="sod-summary__label">Amount Due</div>
-                      <div className="sod-summary__value">{pay.due == null ? "—" : formatKes(pay.due)}</div>
+                      <div className="sod-summary__label">Receipted Payments</div>
+                      <div className="sod-summary__value">{formatKes(settlement.receipted)}</div>
                     </div>
                     <div className="sod-summary__cell">
-                      <div className="sod-summary__label">Order Total</div>
-                      <div className="sod-summary__value">{formatKes(order.proforma?.amount ?? order.amountDue)}</div>
+                      <div className="sod-summary__label">Pending Verification</div>
+                      <div className="sod-summary__value">{formatKes(settlement.pending)}</div>
+                    </div>
+                    <div className="sod-summary__cell">
+                      <div className="sod-summary__label">Available Credit</div>
+                      <div className="sod-summary__value">
+                        {settlement.externalCredit.status === "verified"
+                          ? formatKes(settlement.externalCredit.prepaymentAvailable)
+                          : "Unable to verify"}
+                      </div>
+                    </div>
+                    <div className="sod-summary__cell">
+                      <div className="sod-summary__label">Total Eligible Funds</div>
+                      <div className="sod-summary__value">{formatKes(settlement.eligibleSettlement)}</div>
+                    </div>
+                    <div className="sod-summary__cell">
+                      <div className="sod-summary__label">Funding Shortfall</div>
+                      <div className="sod-summary__value">{formatKes(settlement.outstanding)}</div>
                     </div>
                   </div>
+                  {!settlement.financiallyEligibleForBooking ? (
+                    <p className="sod-pay-hint">
+                      <span className="sod-pay-hint__ico" aria-hidden>
+                        <Info size={14} strokeWidth={2.4} />
+                      </span>
+                      <span className="sod-pay-hint__body">
+                        <strong>Not Eligible for Booking</strong>
+                        <span>
+                          Awaiting sufficient receipted payments and/or customer credit to cover the full order value.
+                        </span>
+                      </span>
+                    </p>
+                  ) : order.fulfillmentError ? (
+                    (() => {
+                      const blocker = parseBookingBlocker(order.fulfillmentError);
+                      if (blocker?.kind === "hod") {
+                        return (
+                          <p className="sod-pay-hint">
+                            <span className="sod-pay-hint__ico" aria-hidden>
+                              <Info size={14} strokeWidth={2.4} />
+                            </span>
+                            <span className="sod-pay-hint__body">
+                              <strong>{blocker.title}</strong>
+                              <span>
+                                {blocker.quotation
+                                  ? `${blocker.quotation} is still “${blocker.status}”. Approve in Odoo, then retry booking in Staff Actions.`
+                                  : blocker.detail}
+                              </span>
+                            </span>
+                          </p>
+                        );
+                      }
+                      return (
+                        <p className="sod-pay-hint">
+                          <span className="sod-pay-hint__ico" aria-hidden>
+                            <Info size={14} strokeWidth={2.4} />
+                          </span>
+                          <span className="sod-pay-hint__body">
+                            <strong>{blocker?.title ?? "Booking issue"}</strong>
+                            <span>{blocker?.detail ?? order.fulfillmentError}</span>
+                          </span>
+                        </p>
+                      );
+                    })()
+                  ) : (
+                    <p className="sod-pay-hint sod-pay-hint--ok">
+                      <span className="sod-pay-hint__ico" aria-hidden>
+                        <Info size={14} strokeWidth={2.4} />
+                      </span>
+                      <span className="sod-pay-hint__body">
+                        <strong>Financially funded.</strong>
+                        <span> Booking proceeds only after quotation approval and operational checks.</span>
+                      </span>
+                    </p>
+                  )}
+                </section>
+
+                <section className="so-card">
+                  <div className="so-card__head">
+                    <span className="so-ico">
+                      <ClipboardList size={15} />
+                    </span>{" "}
+                    Order Amendment History
+                  </div>
+                  {order.amendments.length === 0 ? (
+                    <p className="so-preview__hint">No amendments recorded.</p>
+                  ) : (
+                    <div className="oam-history">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>Reference</th>
+                            <th>When</th>
+                            <th>Reason</th>
+                            <th>PMS</th>
+                            <th>AGO</th>
+                            <th>Value</th>
+                            <th>Outcome</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {order.amendments.map((amd) => {
+                            const before = JSON.parse(amd.beforeJson) as { pms?: number; ago?: number; total?: string };
+                            const after = JSON.parse(amd.afterJson) as { pms?: number; ago?: number; total?: string };
+                            return (
+                              <tr key={amd.id}>
+                                <td>{amd.reference}</td>
+                                <td>{when(amd.createdAt)}</td>
+                                <td>{amd.reason}</td>
+                                <td>
+                                  {(before.pms ?? 0).toLocaleString()} → {(after.pms ?? 0).toLocaleString()} L
+                                </td>
+                                <td>
+                                  {(before.ago ?? 0).toLocaleString()} → {(after.ago ?? 0).toLocaleString()} L
+                                </td>
+                                <td>
+                                  {formatKes(before.total ?? null)} → {formatKes(after.total ?? null)}
+                                </td>
+                                <td>{amd.financialOutcome ?? amd.bookingOutcome ?? "—"}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </section>
               </>
             }

@@ -17,6 +17,7 @@ import "@/app/intelligence/retail/staff-portal-hero.css";
 export type StaffPortalNavKey =
   | "home"
   | "orders"
+  | "customer-credit"
   | "analytics"
   | "messages"
   | "support"
@@ -27,6 +28,7 @@ export type StaffPortalNavKey =
 
 function activeKey(pathname: string): StaffPortalNavKey {
   if (pathname.startsWith("/intelligence/retail/orders")) return "orders";
+  if (pathname.startsWith("/intelligence/retail/customer-credit")) return "customer-credit";
   if (pathname.startsWith("/intelligence/retail/analytics")) return "analytics";
   if (pathname.startsWith("/intelligence/retail/messaging")) return "messages";
   if (pathname.startsWith("/intelligence/retail/support")) return "support";
@@ -42,31 +44,87 @@ function activeKey(pathname: string): StaffPortalNavKey {
 
 type NavItem = { key: StaffPortalNavKey; href: string; label: string };
 
+/** Survive soft navigations / skeleton scrollbar flashes without remounting FitNav. */
+const fitCache = new Map<string, number>();
+
+function navFitCacheKey(items: NavItem[]) {
+  return items.map((it) => it.key).join("|");
+}
+
 /** Tabs that don't fit the header width move into "More" (8.2: nothing gets cut off). */
 function FitNav({ items, active }: { items: NavItem[]; active: StaffPortalNavKey }) {
   const navRef = useRef<HTMLElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState(items.length);
+  const cacheKey = navFitCacheKey(items);
+  const cached = fitCache.get(cacheKey);
+  // Never start at items.length — that flashes every tab (incl. Stock Sale Reporting) before measure.
+  const [fit, setFit] = useState(() => cached ?? Math.min(6, items.length));
   const [open, setOpen] = useState(false);
+  const fitRef = useRef(fit);
+  const growTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  fitRef.current = fit;
 
   useLayoutEffect(() => {
     const nav = navRef.current;
     const measure = measureRef.current;
     if (!nav || !measure) return;
-    const run = () => {
+
+    const measureFit = () => {
       const gap = parseFloat(getComputedStyle(nav).columnGap) || 0;
       const els = Array.from(measure.children) as HTMLElement[];
+      if (els.length < 2) return null;
+      const moreEl = els[els.length - 1];
       const widths = els.slice(0, -1).map((el) => el.offsetWidth + gap);
-      setFit(fitCount(widths, nav.clientWidth, els[els.length - 1].offsetWidth + gap));
+      const moreWidth = moreEl.offsetWidth + gap;
+      const available = nav.clientWidth;
+      // Layout not ready yet (fonts / first paint) — keep prior fit.
+      if (available <= 0 || moreWidth <= 0 || widths.some((w) => w <= 0)) return null;
+      return fitCount(widths, available, moreWidth);
     };
+
+    const apply = (next: number) => {
+      fitCache.set(cacheKey, next);
+      setFit(next);
+    };
+
+    const run = () => {
+      const next = measureFit();
+      if (next == null) return;
+      const prev = fitRef.current;
+      if (next < prev) {
+        // Shrinking must be immediate so tabs never spill into the utilities.
+        if (growTimerRef.current) {
+          clearTimeout(growTimerRef.current);
+          growTimerRef.current = null;
+        }
+        apply(next);
+        return;
+      }
+      if (next > prev) {
+        // Expanding is delayed: skeleton pages often drop the scrollbar and briefly
+        // report a wider nav, which would flash every tab instead of More.
+        if (growTimerRef.current) clearTimeout(growTimerRef.current);
+        growTimerRef.current = setTimeout(() => {
+          growTimerRef.current = null;
+          const settled = measureFit();
+          if (settled != null) apply(settled);
+        }, 180);
+        return;
+      }
+      apply(next);
+    };
+
     run();
     void document.fonts?.ready?.then(run);
     const ro = new ResizeObserver(run);
     ro.observe(nav);
     ro.observe(measure);
-    return () => ro.disconnect();
-  }, [items.length]);
+    return () => {
+      ro.disconnect();
+      if (growTimerRef.current) clearTimeout(growTimerRef.current);
+    };
+  }, [items.length, cacheKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -180,6 +238,7 @@ export function StaffPortalShell({
 
   const showHome = canViewNavTab(user, "retailHome") || canAccessRetail(user);
   const showOrders = canUser(user, "orders", "view");
+  const showCustomerCredit = canUser(user, "customerCredit", "view");
   const showAnalytics = canUser(user, "analytics", "view");
   const showMessages = canUser(user, "messaging", "view");
   const showSupport = canUser(user, "support", "view");
@@ -191,6 +250,11 @@ export function StaffPortalShell({
   const navItems: NavItem[] = [
     showHome && { key: "home", href: "/intelligence/retail", label: "Home" },
     showOrders && { key: "orders", href: "/intelligence/retail/orders", label: "Orders" },
+    showCustomerCredit && {
+      key: "customer-credit",
+      href: "/intelligence/retail/customer-credit",
+      label: "Customer Credit",
+    },
     showAnalytics && { key: "analytics", href: "/intelligence/retail/analytics", label: "Analytics" },
     showMessages && { key: "messages", href: "/intelligence/retail/messaging", label: "Messages" },
     showSupport && { key: "support", href: "/intelligence/retail/support", label: "Support" },

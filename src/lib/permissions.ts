@@ -34,6 +34,7 @@ export {
 export type PermissionModule =
   | "analytics"
   | "orders"
+  | "customerCredit"
   | "messaging"
   | "support"
   | "retailUsers"
@@ -105,6 +106,7 @@ export const PERMISSION_MODULES: {
   portal: "staff" | "dealer" | "both" | "admin";
 }[] = [
   { key: "orders", label: "Orders", levels: ["view", "act"], portal: "both" },
+  { key: "customerCredit", label: "Customer Credit", levels: ["view", "act"], portal: "staff" },
   { key: "analytics", label: "Analytics", levels: ["view", "act"], portal: "staff" },
   { key: "messaging", label: "Messages", levels: ["view", "act"], portal: "both" },
   { key: "support", label: "Support", levels: ["view", "act"], portal: "both" },
@@ -150,6 +152,8 @@ const RETAIL_TAB_DEFAULTS: PermissionKey[] = [
   "analytics.act",
   "orders.view",
   "orders.act",
+  "customerCredit.view",
+  "customerCredit.act",
   "messaging.view",
   "messaging.act",
   "support.view",

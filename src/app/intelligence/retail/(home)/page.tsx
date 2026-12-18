@@ -20,6 +20,7 @@ import {
   nextEpraEffectiveAt,
   nairobiTodayStart,
   paymentTasks,
+  confirmedPaymentActivity,
   nairobiYesterdayStart,
   pctChange,
   relativeTimeLabel,
@@ -52,6 +53,7 @@ export default async function StaffHomePage() {
     transitByProduct,
     waitingOrders,
     waitingPaymentOrders,
+    waitingAdvances,
     stationCount,
     closedYesterdayGroups,
     recentHistory,
@@ -96,16 +98,30 @@ export default async function StaffHomePage() {
       orderBy: { updatedAt: "asc" },
     }),
     prisma.dealerOrder.findMany({
-      where: { payments: { some: { status: { in: ["SUBMITTED", "VERIFICATION"] } } } },
+      where: { payments: { some: { status: { in: ["SUBMITTED", "VERIFICATION"] }, kind: "ORDER" } } },
       select: {
         id: true,
         reference: true,
         dealerOrganization: { select: { name: true } },
         payments: {
-          where: { status: { in: ["SUBMITTED", "VERIFICATION"] } },
+          where: { status: { in: ["SUBMITTED", "VERIFICATION"] }, kind: "ORDER" },
           orderBy: { createdAt: "asc" },
           select: { amount: true, method: true, bankAccountNumber: true, odooState: true, odooError: true, createdAt: true },
         },
+      },
+    }),
+    prisma.paymentRecord.findMany({
+      where: { kind: "ADVANCE", orderId: null, status: { in: ["SUBMITTED", "VERIFICATION"] } },
+      select: {
+        id: true,
+        reference: true,
+        amount: true,
+        method: true,
+        bankAccountNumber: true,
+        odooState: true,
+        odooError: true,
+        createdAt: true,
+        dealerOrganization: { select: { name: true } },
       },
     }),
     prisma.station.count(),
@@ -145,6 +161,7 @@ export default async function StaffHomePage() {
             dealerOrganization: { select: { name: true } },
           },
         },
+        dealerOrganization: { select: { name: true } },
       },
     }),
     prisma.stockSaleReport.findMany({
@@ -262,10 +279,21 @@ export default async function StaffHomePage() {
 
   // Only surface tasks that have real outstanding work — never pad with mockup rows.
   const tasks: StaffHomeTask[] = [];
-  // One Needs Action row per order with payments waiting, linking straight to that order.
+  // One Needs Action row per order payment and per advance, each opening its receipt page.
   tasks.push(
     ...paymentTasks(
-      waitingPaymentOrders.map((o) => ({ id: o.id, reference: o.reference, dealerName: o.dealerOrganization.name, payments: o.payments }))
+      waitingPaymentOrders.map((o) => ({ id: o.id, reference: o.reference, dealerName: o.dealerOrganization.name, payments: o.payments })),
+      waitingAdvances.map((p) => ({
+        id: p.id,
+        reference: p.reference ?? "Advance payment",
+        dealerName: p.dealerOrganization?.name ?? "Dealer",
+        amount: p.amount,
+        method: p.method,
+        bankAccountNumber: p.bankAccountNumber,
+        odooState: p.odooState,
+        odooError: p.odooError,
+        createdAt: p.createdAt,
+      }))
     )
   );
   if (missingCount > 0) {
@@ -303,12 +331,10 @@ export default async function StaffHomePage() {
   const feed: FeedItem[] = [];
 
   for (const p of recentPayments) {
+    const activity = confirmedPaymentActivity(p);
     feed.push({
-      id: `pay-${p.id}`,
-      at: p.createdAt,
-      text: `${p.order.dealerOrganization.name} has just paid for ${p.order.reference}`,
-      timeLabel: relativeTimeLabel(p.createdAt, now),
-      href: `/intelligence/retail/orders?q=${encodeURIComponent(p.order.reference)}`,
+      ...activity,
+      timeLabel: relativeTimeLabel(activity.at, now),
       tone: "ok",
       icon: "check",
     });
